@@ -113,7 +113,9 @@ for (const source of [canvasSource, bfsCanvasSource]) assert(source.includes('fr
 assert(canvasSource.includes("GraphNodes") && canvasSource.includes("GraphEdges") && canvasSource.includes("GraphViewport"));
 assert(canvasSource.includes("useReducedMotion") && sharedSource.includes("graphGeometry"));
 const previewSource = fs.readFileSync(`${feature}/DfsMotivationPreview.tsx`, "utf8");
-assert.match(previewSource, /width: embedded \? "100%" : "84vw", height: embedded \? "100%" : "84dvh"/);
+// 枠は共通シェル PlayerPhaseShell が担う。
+const shellSource = fs.readFileSync(`${root}/player/PlayerPhaseShell.tsx`, "utf8");
+assert.match(shellSource, /width: embedded \? "100%" : "84vw", height: embedded \? "100%" : "84dvh"/);
 assert.doesNotMatch(previewSource, /fetch\(|localStorage/);
 const embeddedExit = renderToStaticMarkup(createElement(DfsMotivationCanvas, { canvas: steps.at(-1).canvas, onExit() {} }));
 assert.match(embeddedExit, /<button(?![^>]+disabled=)[^>]*>動きの説明へ進む<\/button>/);

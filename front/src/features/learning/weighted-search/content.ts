@@ -1063,6 +1063,20 @@ export const weightedMaterials = {
         {
           "id": "5-select-C-none",
           "caption": "候補の中で移動コストが最小のC（1）を選びます。",
+          "prediction": {
+            "prompt": "候補の中で、次に選ばれるのは、どれ？",
+            "choices": [
+              {
+                "id": "b",
+                "text": "B（コスト2）"
+              },
+              {
+                "id": "c",
+                "text": "C（コスト1）"
+              }
+            ],
+            "correctChoiceId": "c"
+          },
           "canvas": {
             "data": {
               "mode": "dijkstra",
@@ -1735,6 +1749,24 @@ export const weightedMaterials = {
         {
           "id": "11-relax-B-E",
           "caption": "Bを経由するとEへのコストが4になるので、距離と前の場所を更新します。",
+          "prediction": {
+            "prompt": "Bを経由すると、Eのコストはどうなる？",
+            "choices": [
+              {
+                "id": "to-4",
+                "text": "4に下がる"
+              },
+              {
+                "id": "stay-6",
+                "text": "6のまま変わらない"
+              },
+              {
+                "id": "to-5",
+                "text": "5に下がる"
+              }
+            ],
+            "correctChoiceId": "to-4"
+          },
           "canvas": {
             "data": {
               "mode": "dijkstra",
@@ -2196,6 +2228,20 @@ export const weightedMaterials = {
         {
           "id": "15-select-E-none",
           "caption": "候補の中で移動コストが最小のE（4）を選びます。",
+          "prediction": {
+            "prompt": "候補の中で、次に選ばれるのは、どれ？",
+            "choices": [
+              {
+                "id": "e",
+                "text": "E（コスト4）"
+              },
+              {
+                "id": "f",
+                "text": "F（コスト6）"
+              }
+            ],
+            "correctChoiceId": "e"
+          },
           "canvas": {
             "data": {
               "mode": "dijkstra",
@@ -7310,6 +7356,20 @@ export const weightedMaterials = {
         {
           "id": "5-select-B-none",
           "caption": "候補の中で移動コストと残りの推定コストの合計が最小のB（6）を選びます。",
+          "prediction": {
+            "prompt": "候補の中で、次に選ばれるのは、どれ？",
+            "choices": [
+              {
+                "id": "c",
+                "text": "C（合計8）"
+              },
+              {
+                "id": "b",
+                "text": "B（合計6）"
+              }
+            ],
+            "correctChoiceId": "b"
+          },
           "canvas": {
             "data": {
               "mode": "astar",
@@ -7787,6 +7847,24 @@ export const weightedMaterials = {
         {
           "id": "9-select-D-none",
           "caption": "候補の中で移動コストと残りの推定コストの合計が最小のD（6）を選びます。",
+          "prediction": {
+            "prompt": "候補の中で、次に選ばれるのは、どれ？",
+            "choices": [
+              {
+                "id": "c",
+                "text": "C（合計8）"
+              },
+              {
+                "id": "d",
+                "text": "D（合計6）"
+              },
+              {
+                "id": "e",
+                "text": "E（合計8）"
+              }
+            ],
+            "correctChoiceId": "d"
+          },
           "canvas": {
             "data": {
               "mode": "astar",
@@ -8028,6 +8106,24 @@ export const weightedMaterials = {
         {
           "id": "11-relax-D-F",
           "caption": "Dを経由するとFへのコストが6になるので、距離と前の場所を更新します。",
+          "prediction": {
+            "prompt": "Dを経由すると、Fのコストはどうなる？",
+            "choices": [
+              {
+                "id": "to-6",
+                "text": "6になる"
+              },
+              {
+                "id": "to-8",
+                "text": "8になる"
+              },
+              {
+                "id": "stay",
+                "text": "決まらないまま"
+              }
+            ],
+            "correctChoiceId": "to-6"
+          },
           "canvas": {
             "data": {
               "mode": "astar",

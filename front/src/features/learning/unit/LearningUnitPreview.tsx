@@ -15,8 +15,8 @@ import { AnswerFeedbackNotice } from "../assessment/AnswerFeedback";
 import { playerTokens } from "../player/player.tokens";
 import { unitText } from "./unit.content";
 import { findOptionalPhase } from "./optionalPhases";
-import { OptionalPhaseChip } from "./OptionalPhaseNote";
-import type { UnitPhase, UnitPhaseSummary } from "./unit.types";
+import { OptionalPhaseChip, OptionalPhaseFlowButton } from "./OptionalPhaseNote";
+import type { UnitOptionalPhase, UnitPhase, UnitPhaseSummary } from "./unit.types";
 import { PhaseBridgeScreen } from "../bfs/unit/PhaseBridgeScreen";
 import { UnitFinalResult, UnitResultScreen } from "../bfs/unit/UnitResultScreens";
 import { FeedbackPositionFigure } from "../app/feedback/FeedbackPositionFigure";
@@ -46,6 +46,8 @@ export type LearningUnitPreviewProps = {
   onLearningEvent?: (event: Parameters<LearningObserver>[0] & { phaseKey?: string }) => void;
   rewards?: LearningRewards;
   renderRewards?: (rewards: LearningRewards) => ReactNode;
+  /** 最終リザルトの新着実績の件数予告（バブルソートの2ステージ表示が使う）。 */
+  finalUnlockCount?: number;
   // 実績の提示（#333）。結果画面のバンドと最終リザルトの新着ゾーンの差し込み口。
   renderPhaseAchievements?: (phaseKey: string) => ReactNode;
   renderNewAchievements?: () => ReactNode;
@@ -60,8 +62,8 @@ export type LearningUnitPreviewProps = {
   onCheckPhaseCompleted?: (phaseKey: string, nextPhaseKey: string | null) => void;
   /** フィードバックがこの学習者に適用される見込みがあるか。false の間は結果画面の前進が従来のブリッジへ向かう。 */
   feedbackEnabled?: boolean;
-  renderPhaseFeedbackScreen?: (phaseKey: string, nextPhaseKey: string | null, nav: { goToPhase: (phaseKey: string) => void; goNext: () => void; goBack: () => void; figure: ReactNode }) => ReactNode;
-  renderUnitFeedbackScreen?: (nav: { goBack: () => void; figure: ReactNode }) => ReactNode;
+  renderPhaseFeedbackScreen?: (phaseKey: string, nextPhaseKey: string | null, nav: { goToPhase: (phaseKey: string) => void; goNext: () => void; goBack: () => void; figure: ReactNode; header?: ReactNode; summary?: ReactNode; scene?: ReactNode }) => ReactNode;
+  renderUnitFeedbackScreen?: (nav: { goBack: () => void; figure: ReactNode; summary?: ReactNode }) => ReactNode;
 };
 type UnitPhaseViewProps = LearningInstrumentation & {
   embedded: true;
@@ -79,6 +81,12 @@ type UnitPhaseViewProps = LearningInstrumentation & {
    * 開いている間はその ID を、閉じたら null を渡す。
    */
   onOptionalPhaseActive?: (optionalPhaseId: string | null) => void;
+  /**
+   * 上部の流れの任意フェーズ要素を押したときの「開く」要求。
+   * 任意フェーズの中身を持つ画面だけが、seq の変化を見て自分を開く。
+   * 要求は対象フェーズの画面へ遷移した直後に届く（未訪問なら初回マウント時）。
+   */
+  optionalPhaseOpenRequest?: { phaseId: string; seq: number } | null;
 };
 export type UnitPhaseView = ComponentType<UnitPhaseViewProps>;
 export type LearningUnitDefinition = {
@@ -86,13 +94,61 @@ export type LearningUnitDefinition = {
   readonly phases: readonly UnitPhase[];
   readonly views: Readonly<Record<string, UnitPhaseView>>;
   readonly resultFigure: ReactNode;
+  /**
+   * この単元に中身がある任意フェーズのカタログ ID（unit/optionalPhases）。
+   * 宣言した単元だけ、上部の流れにその任意フェーズの要素が出て、
+   * 押すと中身へ直接移動できる。中身の無い任意フェーズは宣言しない。
+   */
+  readonly optionalPhaseIds?: readonly string[];
   readonly firstAttemptResult?: boolean;
   readonly finalResult: { readonly title: string; readonly closing: string };
   /** BFS の単品プレビューは従来のバックグラウンド再生を維持する。 */
   readonly keepHiddenPlayersRunning?: boolean;
+  /**
+   * 結果画面の差し込み（単元ごとの UnitResultScreens を持つ単元用）。
+   * 未指定時は BFS の UnitResultScreen を resultFigure と一緒に使う。
+   * nextLabel はフィードバック画面が続く場合にだけ「フィードバックを見る」が入る。
+   */
+  readonly renderResultScreen?: (args: {
+    phase: UnitPhase;
+    summary?: UnitPhaseSummary;
+    onNext: () => void;
+    nextLabel?: string;
+    achievements?: ReactNode;
+    goalAchievement?: ReactNode;
+  }) => ReactNode;
+  /**
+   * 最終リザルトの差し込み。未指定時は BFS の UnitFinalResult を使う。
+   * staged は「修了直後の到達かどうか」（再訪時は false）で、バブルソートの
+   * 2ステージ表示が使う。finalUnlockCount はその前進ボタンの件数予告。
+   */
+  readonly renderFinalResult?: (args: {
+    summaries: Readonly<Record<number, UnitPhaseSummary>>;
+    onReviewPhase: (index: number) => void;
+    rewards?: LearningRewards;
+    renderRewards?: (rewards: LearningRewards) => ReactNode;
+    onShowFeedback?: () => void;
+    newAchievements?: ReactNode;
+    goalAchievement?: ReactNode;
+    staged: boolean;
+    finalUnlockCount?: number;
+  }) => ReactNode;
+  /** フィードバック画面へ渡す祝祭ヘッダー（バブルソートの確定形）。 */
+  readonly feedbackHeader?: (args: { phase: UnitPhase; summary?: UnitPhaseSummary; achievements?: ReactNode; goalAchievement?: ReactNode }) => ReactNode;
+  /** フィードバック画面へ渡す要約行。 */
+  readonly feedbackSummary?: (args: { phase: UnitPhase; summary?: UnitPhaseSummary }) => ReactNode;
+  /** フィードバック画面へ渡す、ログと結び付けた場面。作れないフェーズは undefined。 */
+  readonly feedbackScene?: (args: { phase: UnitPhase; index: number; summary?: UnitPhaseSummary }) => ReactNode | undefined;
+  /** 単元フィードバック画面へ渡す要約行。 */
+  readonly unitFeedbackSummary?: (summaries: Readonly<Record<number, UnitPhaseSummary>>) => ReactNode;
+  /**
+   * 結果遷移フェーズの保存確定後、結果画面を経由せずフィードバック画面へ
+   * 直接移る（バブルソートの確定形。称賛はフィードバック画面の頭が担う）。
+   */
+  readonly directFeedbackOnResultComplete?: boolean;
 };
 
-export function LearningUnitPreview({ unit, embedded = false, initialPhaseIndex = 0, initialFurthestIndex, initialUnitComplete = false, initialCompletedPhases = [], initialSummaries = {}, codeDraftBaseKey, onCodeDraftError, onPhaseComplete, onFinalResult, onLearningEvent, rewards, renderRewards, renderPhaseAchievements, renderNewAchievements, renderPhaseGoalAchievement, renderFinalGoalAchievement, onCheckPhaseCompleted, feedbackEnabled = false, renderPhaseFeedbackScreen, renderUnitFeedbackScreen }: LearningUnitPreviewProps & { unit: LearningUnitDefinition }) {
+export function LearningUnitPreview({ unit, finalUnlockCount, embedded = false, initialPhaseIndex = 0, initialFurthestIndex, initialUnitComplete = false, initialCompletedPhases = [], initialSummaries = {}, codeDraftBaseKey, onCodeDraftError, onPhaseComplete, onFinalResult, onLearningEvent, rewards, renderRewards, renderPhaseAchievements, renderNewAchievements, renderPhaseGoalAchievement, renderFinalGoalAchievement, onCheckPhaseCompleted, feedbackEnabled = false, renderPhaseFeedbackScreen, renderUnitFeedbackScreen }: LearningUnitPreviewProps & { unit: LearningUnitDefinition }) {
   const { phases } = unit;
   const first = initialPhaseIndex === null ? null : Math.max(0, Math.min(initialPhaseIndex, phases.length - 1));
   const [screen, setScreen] = useState<Screen>(first === null ? { kind: "final" } : { kind: "phase", index: first });
@@ -102,10 +158,17 @@ export function LearningUnitPreview({ unit, embedded = false, initialPhaseIndex 
   const [summaries, setSummaries] = useState<Readonly<Record<number, UnitPhaseSummary>>>(initialSummaries);
   const [completed, setCompleted] = useState(() => new Set(initialCompletedPhases));
   const [unitComplete, setUnitComplete] = useState(initialUnitComplete || first === null);
-  // 任意フェーズに滞在中かどうかは、上部の流れ表示に同格ノードを足さず、
-  // 滞在中だけ区別チップを出すためにここで持つ（2026-11-28）。
+  // 任意フェーズに滞在中かどうかは、流れの要素の状態表示と、上部の
+  // 区別チップのためにここで持つ（2026-11-28）。
   const [activeOptionalPhaseId, setActiveOptionalPhaseId] = useState<string | null>(null);
   const activeOptionalPhase = findOptionalPhase(activeOptionalPhaseId);
+  // 上部の流れに出す任意フェーズ。この単元に中身があるものだけを単元定義が
+  // 宣言し、名前・位置はカタログから引く（表示側に直書きしない）。
+  const flowOptionalPhases = useMemo(
+    () => (unit.optionalPhaseIds ?? []).map(id => findOptionalPhase(id)).filter((o): o is UnitOptionalPhase => !!o),
+    [unit.optionalPhaseIds],
+  );
+  const [optionalOpenRequest, setOptionalOpenRequest] = useState<{ phaseId: string; seq: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const reviewCounts = useRef<Record<string, number>>({});
@@ -142,6 +205,15 @@ export function LearningUnitPreview({ unit, embedded = false, initialPhaseIndex 
     setScreen({ kind: "phase", index });
   }, [phases]);
 
+  // 流れの任意フェーズ要素を押したとき: 中身を持つフェーズ（アンカーの次の
+  // フェーズ）へ移動し、その画面へ「開く」要求を渡す。進捗の計算には含めない。
+  const openOptionalPhase = useCallback((optional: UnitOptionalPhase) => {
+    const target = phases.findIndex(p => p.phase === optional.anchorPhase + 1);
+    if (target < 0) return;
+    goToPhase(target);
+    setOptionalOpenRequest(current => ({ phaseId: optional.id, seq: (current?.seq ?? 0) + 1 }));
+  }, [phases, goToPhase]);
+
   // ブリッジからの前進は phase_move（forward）として記録し、対象フェーズを開く。
   const proceedFromBridge = useCallback((index: number) => {
     observer.current?.({ eventType: "phase_move", phaseKey: phases[index].id, payload: { from: phases[index - 1].id, to: phases[index].id,
@@ -161,6 +233,7 @@ export function LearningUnitPreview({ unit, embedded = false, initialPhaseIndex 
     // 未完了として404になり、その画面では二度と表示されないため。#202）。
     if (phase.transitionOut === "result") {
       const retrying = failedRef.current?.index === index;
+      const movedToResult = retrying || (screenRef.current.kind === "phase" && screenRef.current.index === index);
       busy.current = true; setSaving(true);
       if (!retrying) {
         observer.current?.({ eventType: "phase_complete", phaseKey: phase.id, payload: { summary } });
@@ -177,6 +250,13 @@ export function LearningUnitPreview({ unit, embedded = false, initialPhaseIndex 
           onCheckPhaseCompleted(phase.id, phases[index + 1]?.id ?? null);
         }
         setFailed(null);
+        // バブルソートの確定形: 保存が確定したら結果画面を経由せずフィードバックへ直接移る。
+        if (unit.directFeedbackOnResultComplete && isCheckPhase(phase) && feedbackEnabled && renderPhaseFeedbackScreen) {
+          const now = screenRef.current;
+          const stillThere = (now.kind === "result" && now.index === index)
+            || (movedToResult && now.kind === "phase" && now.index === index);
+          if (stillThere) setScreen({ kind: "feedback", index });
+        }
       } catch { setFailed({ index, summary }); }
       finally { busy.current = false; setSaving(false); }
       return;
@@ -205,7 +285,7 @@ export function LearningUnitPreview({ unit, embedded = false, initialPhaseIndex 
       }
     } catch { setFailed({ index, summary }); }
     finally { busy.current = false; setSaving(false); }
-  }, [phases, onPhaseComplete, onCheckPhaseCompleted]);
+  }, [phases, onPhaseComplete, onCheckPhaseCompleted, unit, feedbackEnabled, renderPhaseFeedbackScreen]);
 
   const completeHandlers = useMemo(
     () => phases.map((_, index) => (summary?: UnitPhaseSummary) => { void handleComplete(index, summary); }),
@@ -232,6 +312,7 @@ export function LearningUnitPreview({ unit, embedded = false, initialPhaseIndex 
       achievements={visible && phase.transitionOut === "result-in-phase" ? renderPhaseAchievements?.(phase.id) : undefined}
       codeDraftBaseKey={codeDraftBaseKey} onCodeDraftError={onCodeDraftError}
       onOptionalPhaseActive={setActiveOptionalPhaseId}
+      optionalPhaseOpenRequest={optionalOpenRequest}
       onShowFinalResult={() => { if (!busy.current && unitComplete) setScreen({ kind: "final" }); }} />;
   };
 
@@ -267,6 +348,19 @@ export function LearningUnitPreview({ unit, embedded = false, initialPhaseIndex 
             }}>
             {phase.transitionOut === "final" ? "最終チャレンジ" : `${phase.phase}. ${phase.shortName}`}
           </Button>
+          {flowOptionalPhases.filter(optional => optional.anchorPhase === phase.phase).map(optional => {
+            const target = phases.findIndex(p => p.phase === optional.anchorPhase + 1);
+            if (target < 0) return null;
+            // availability: "mission" は、中身を持つフェーズ（最終チャレンジ）に
+            // 挑戦できる状態になってから押せる。進捗の到達範囲（furthest）で判定する。
+            const available = optional.availability === "always" || target <= furthest;
+            return <Fragment key={optional.id}>
+              <ArrowForwardIcon aria-hidden sx={{ fontSize: 14, flexShrink: 0, color: playerTokens.states.completed.stroke }} />
+              <OptionalPhaseFlowButton phase={optional} disabled={!available || saving}
+                active={activeOptionalPhaseId === optional.id}
+                onOpen={() => openOptionalPhase(optional)} />
+            </Fragment>;
+          })}
           </Fragment>;
         })}
         {unitComplete && <>
@@ -285,8 +379,8 @@ export function LearningUnitPreview({ unit, embedded = false, initialPhaseIndex 
           </Button>
         </>}
       </Box>
-      {/* 任意フェーズに滞在している間だけ出す区別表示。流れの列には同格の
-          ノードを足さない（進捗の数え方と現在地の読みを乱さないため）。 */}
+      {/* 任意フェーズに滞在している間だけ出す区別表示。流れの列の要素は
+          破線の下位要素として出し、滞在先の名前と位置はここでも示す。 */}
       {activeOptionalPhase && (
         <Box role="status" sx={{ display: "flex", alignItems: "center", gap: 0.75, flexShrink: 0 }}>
           <OptionalPhaseChip />
@@ -323,30 +417,49 @@ export function LearningUnitPreview({ unit, embedded = false, initialPhaseIndex 
             {renderPhase(index)}
           </Box>
         ))}
-        {screen.kind === "result" && (
-          <UnitResultScreen phase={phases[screen.index]} summary={summaries[screen.index]} figure={unit.resultFigure} firstAttemptOnly={unit.firstAttemptResult}
-            onNext={isCheckPhase(phases[screen.index]) && feedbackEnabled && renderPhaseFeedbackScreen && !saving && !failed
-              ? () => setScreen({ kind: "feedback", index: screen.index })
-              : () => setScreen({ kind: "bridge", index: screen.index + 1 })}
-            achievements={renderPhaseAchievements?.(phases[screen.index].id)}
-            goalAchievement={renderPhaseGoalAchievement?.(phases[screen.index].id)} />
-        )}
+        {screen.kind === "result" && (() => {
+          const resultOnNext = isCheckPhase(phases[screen.index]) && feedbackEnabled && renderPhaseFeedbackScreen && !saving && !failed
+            ? () => setScreen({ kind: "feedback", index: screen.index })
+            : () => setScreen({ kind: "bridge", index: screen.index + 1 });
+          const resultAchievements = renderPhaseAchievements?.(phases[screen.index].id);
+          const resultGoalAchievement = renderPhaseGoalAchievement?.(phases[screen.index].id);
+          return unit.renderResultScreen
+            ? unit.renderResultScreen({
+                phase: phases[screen.index], summary: summaries[screen.index], onNext: resultOnNext,
+                nextLabel: isCheckPhase(phases[screen.index]) && feedbackEnabled && renderPhaseFeedbackScreen ? "フィードバックを見る" : undefined,
+                achievements: resultAchievements, goalAchievement: resultGoalAchievement,
+              })
+            : <UnitResultScreen phase={phases[screen.index]} summary={summaries[screen.index]} figure={unit.resultFigure} firstAttemptOnly={unit.firstAttemptResult}
+                onNext={resultOnNext} achievements={resultAchievements} goalAchievement={resultGoalAchievement} />;
+        })()}
         {screen.kind === "feedback" && renderPhaseFeedbackScreen?.(phases[screen.index].id, phases[screen.index + 1]?.id ?? null, {
           goToPhase: key => { const target = phases.findIndex(p => p.id === key); if (target >= 0) goToPhase(target); },
           goNext: () => setScreen({ kind: "bridge", index: screen.index + 1 }),
           goBack: () => setScreen({ kind: "result", index: screen.index }),
           figure: buildFeedbackFigure(screen.index, false),
+          header: unit.feedbackHeader?.({ phase: phases[screen.index], summary: summaries[screen.index],
+            achievements: renderPhaseAchievements?.(phases[screen.index].id),
+            goalAchievement: renderPhaseGoalAchievement?.(phases[screen.index].id) }),
+          summary: unit.feedbackSummary?.({ phase: phases[screen.index], summary: summaries[screen.index] }),
+          scene: unit.feedbackScene?.({ phase: phases[screen.index], index: screen.index, summary: summaries[screen.index] }),
         })}
         {screen.kind === "bridge" && (
           <PhaseBridgeScreen phase={phases[screen.index]} total={phases.length} onProceed={() => proceedFromBridge(screen.index)} />
         )}
-        {screen.kind === "final" && (
-          <UnitFinalResult phases={phases} result={unit.finalResult} rewards={rewards} renderRewards={renderRewards} newAchievements={renderNewAchievements?.()} summaries={summaries} onReviewPhase={goToPhase}
-            onShowFeedback={feedbackEnabled && renderUnitFeedbackScreen ? () => setScreen({ kind: "unitFeedback" }) : undefined} goalAchievement={renderFinalGoalAchievement?.()} />
+        {screen.kind === "final" && (unit.renderFinalResult
+          ? unit.renderFinalResult({
+              summaries, onReviewPhase: goToPhase, rewards, renderRewards,
+              onShowFeedback: feedbackEnabled && renderUnitFeedbackScreen ? () => setScreen({ kind: "unitFeedback" }) : undefined,
+              newAchievements: renderNewAchievements?.(), goalAchievement: renderFinalGoalAchievement?.(),
+              staged: !(initialUnitComplete || first === null), finalUnlockCount,
+            })
+          : <UnitFinalResult phases={phases} result={unit.finalResult} rewards={rewards} renderRewards={renderRewards} newAchievements={renderNewAchievements?.()} summaries={summaries} onReviewPhase={goToPhase}
+              onShowFeedback={feedbackEnabled && renderUnitFeedbackScreen ? () => setScreen({ kind: "unitFeedback" }) : undefined} goalAchievement={renderFinalGoalAchievement?.()} />
         )}
         {screen.kind === "unitFeedback" && renderUnitFeedbackScreen?.({
           goBack: () => setScreen({ kind: "final" }),
           figure: buildFeedbackFigure(phases.length - 1, true),
+          summary: unit.unitFeedbackSummary?.(summaries),
         })}
       </Box>
     </Box>

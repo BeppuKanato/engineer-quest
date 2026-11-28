@@ -123,7 +123,9 @@ for (const file of [`${unit}/figure/GreedyCoinsDrawing.tsx`, `${feature}/GreedyC
 const drawingSource = fs.readFileSync(`${unit}/figure/GreedyCoinsDrawing.tsx`, "utf8");
 assert(drawingSource.includes("GraphViewport") && drawingSource.includes("playerTokens"));
 const previewSource = fs.readFileSync(`${feature}/GreedyCoinsMotivationPreview.tsx`, "utf8");
-assert.match(previewSource, /width: "84vw", height: "84dvh"/);
+// 枠は共通シェル PlayerPhaseShell が担う（84vw / 84dvh の内枠）。
+const shellSource = fs.readFileSync(`${root}/player/PlayerPhaseShell.tsx`, "utf8");
+assert.match(shellSource, /width: embedded \? "100%" : "84vw", height: embedded \? "100%" : "84dvh"/);
 assert.match(previewSource, /onComplete\?: \(\) => void/);
 assert.doesNotMatch(previewSource, /fetch\(|localStorage/);
 const pageSource = fs.readFileSync(path.resolve(__dirname, "../src/app/learning-preview/[contentId]/page.tsx"), "utf8");

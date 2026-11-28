@@ -1,17 +1,16 @@
 "use client";
 
-import { Box } from "@mui/material";
-
 import { scenePreviewContent, stepPreviewContent } from "./content/previewContent";
 import { GraphCanvas } from "./GraphCanvas";
 import { LearningPlayer } from "./LearningPlayer";
-import { playerTokens } from "./player.tokens";
+import { PlayerPhaseShell } from "./PlayerPhaseShell";
 
+/** プレイヤー土台の単品プレビュー。枠は PlayerPhaseShell に共通化済み（単独表示は 84vw / 84dvh の内枠）。 */
 export function LearningPlayerPreview({ contentId }: { contentId: "step-demo" | "scene-demo" }) {
   const content = contentId === "scene-demo" ? scenePreviewContent : stepPreviewContent;
   return (
-    <Box component="main" sx={{ height: "100dvh", minHeight: 440, bgcolor: playerTokens.background, display: "flex" }}>
+    <PlayerPhaseShell>
       <LearningPlayer content={content} renderCanvas={(canvas) => <GraphCanvas canvas={canvas} />} />
-    </Box>
+    </PlayerPhaseShell>
   );
 }

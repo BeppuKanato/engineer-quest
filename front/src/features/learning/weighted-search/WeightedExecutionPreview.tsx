@@ -1,6 +1,7 @@
 "use client";
 import { Box } from "@mui/material";
 import { LearningPlayer } from "../player/LearningPlayer";
+import { PlayerPhaseShell } from "../player/PlayerPhaseShell";
 import { defineLearningContent, type LearningContent } from "../player/content.types";
 import { playerTokens, type PlayerStatus } from "../player/player.tokens";
 import type { LearningInstrumentation } from "../instrumentation/useLearningVisit";
@@ -64,6 +65,7 @@ export function WeightedMappingCanvas({ canvas }: { canvas: WeightedCanvasState 
   const focus=weightedMaterials[mode].mapping.steps.find(s=>s.canvas.state.operation===op)?.codeFocus ?? [];
   return <Box sx={{display:"grid",gridTemplateColumns:{xs:"1fr",md:"1fr 1fr"},gap:1.5,height:"100%",minHeight:0,overflow:"auto"}}><WeightedCanvas canvas={canvas}/><WeightedCode mode={mode} focused={focus}/></Box>;
 }
+/** 枠は PlayerPhaseShell に共通化済み（単独表示は 84vw / 84dvh の内枠）。3 stage（導入・動きの説明・動きとコード）を1部品で賄う形は維持する。 */
 export function WeightedExecutionPreview({ mode, stage="execution", embedded=false, active=true, onLearningEvent, onComplete, nextLabel }: LearningInstrumentation & { mode: WeightedSearchMode; stage?: "motivation" | "execution" | "mapping"; embedded?: boolean; onComplete?: () => void; nextLabel?: string }) {
-  return <Box component={embedded?"div":"main"} sx={{ height: embedded?"100%":"100dvh", minHeight: embedded?0:480, display:"flex", bgcolor:playerTokens.background }}><LearningPlayer active={active} onLearningEvent={onLearningEvent} content={weightedContents[mode][stage]} renderCanvas={canvas=>stage==="mapping"?<WeightedMappingCanvas canvas={canvas}/>:<WeightedCanvas canvas={canvas}/>} endAction={onComplete?{label:nextLabel??"次へ進む",onClick:onComplete}:undefined}/></Box>;
+  return <PlayerPhaseShell embedded={embedded}><LearningPlayer active={active} onLearningEvent={onLearningEvent} content={weightedContents[mode][stage]} renderCanvas={canvas=>stage==="mapping"?<WeightedMappingCanvas canvas={canvas}/>:<WeightedCanvas canvas={canvas}/>} endAction={onComplete?{label:nextLabel??"次へ進む",onClick:onComplete}:undefined}/></PlayerPhaseShell>;
 }
