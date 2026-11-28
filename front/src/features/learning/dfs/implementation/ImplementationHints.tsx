@@ -5,7 +5,7 @@ import { Box, Button, Chip, Dialog, DialogContent, DialogTitle, Typography } fro
 
 import { playerTokens } from "../../player/player.tokens";
 
-import { ParsonsBoard } from "../../bfs/consolidation/ParsonsBoard";
+import { ParsonsBoard } from "../../consolidation/ParsonsBoard";
 import { dfsCode } from "../code-mapping/dfsCode";
 import { dfsImplementationContent as content } from "./implementation.content";
 import type { HintLevel } from "./implementation";

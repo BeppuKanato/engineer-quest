@@ -25,8 +25,8 @@ const { bfsCode } = load(`${root}/bfs/code-mapping/bfsCode.ts`);
 const { bfsCodeMappingContent: mapping } = load(`${root}/bfs/code-mapping/codeMapping.content.ts`);
 const { createAssessmentState, activeQuestion, answerQuestion, advanceAssessment, assessmentComplete, diagnoseAssessment, sameAnswer } = load(`${root}/assessment/assessment.ts`);
 const { selectReviewContent } = load(`${root}/review/reviewContent.ts`);
-const { ConsolidationGraph } = load(`${root}/bfs/consolidation/ConsolidationGraph.tsx`);
-const { ParsonsBoard } = load(`${root}/bfs/consolidation/ParsonsBoard.tsx`);
+const { ConsolidationGraph } = load(`${root}/consolidation/ConsolidationGraph.tsx`);
+const { ParsonsBoard } = load(`${root}/consolidation/ParsonsBoard.tsx`);
 const { createElement } = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -224,8 +224,10 @@ rejects(broken => broken.questions[6].interchangeableLineGroups.push(["initializ
 console.log("BFS consolidation: independent BFS on all six graphs, reference-code execution for the two new boundary questions, corrected J timing, 11-line Parsons with interchangeable initializers only, shared rendering/review, 0/7 completion and immutable first-attempt diagnosis passed.");
 
 // ボタンの優先順位と近さの契約（#148）: 主な操作は contained の主ボタン、図の高さは上限を設けて回答部を図の直下に寄せる。
-const previewSource = fs.readFileSync(path.resolve(__dirname, "../src/features/learning/bfs/consolidation/BfsConsolidationPreview.tsx"), "utf8");
-const parsonsSource = fs.readFileSync(path.resolve(__dirname, "../src/features/learning/bfs/consolidation/ParsonsBoard.tsx"), "utf8");
+// 2026-11-28 の共通化で画面の器は共通シェル（ConsolidationShell）へ移ったため、バインディングとシェルを合わせて画面契約を確認する。
+const previewSource = fs.readFileSync(path.resolve(__dirname, "../src/features/learning/bfs/consolidation/BfsConsolidationPreview.tsx"), "utf8")
+  + fs.readFileSync(path.resolve(__dirname, "../src/features/learning/consolidation/ConsolidationShell.tsx"), "utf8");
+const parsonsSource = fs.readFileSync(path.resolve(__dirname, "../src/features/learning/consolidation/ParsonsBoard.tsx"), "utf8");
 assert.match(previewSource, /height: "min\(54dvh, 600px\)", flexShrink: 0/, "figure height is fixed by the question and viewport only (#298)");
 assert.match(previewSource, /flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column"/, "question body flows in the middle scroll region (#298)");
 assert.doesNotMatch(previewSource, /marginTop: "auto",/, "safe centering via margin auto is retired (#298)");
@@ -233,8 +235,11 @@ assert.match(previewSource, /borderTop: `1px solid/, "advance actions live in th
 assert.match(previewSource, /variant="contained" onClick=\{\(\) => setSession\(current => advanceAssessment/);
 assert.match(parsonsSource, /variant="contained" disabled=\{disabled\} onClick=\{\(\) => onAnswer/);
 // 正解後の固定契約: 正解した問題は選択肢・ノード・Parsons のいずれも選び直せない。
-assert.match(previewSource, /disabled=\{attempt\?\.correct === true\}/, "choices lock after a correct answer");
-assert.match(previewSource, /question.kind === "node" && !attempt\?\.correct/, "graph locks after a correct answer");
-assert.match(previewSource, /<ParsonsBoard[^>]*disabled=\{attempt\?\.correct === true\}/, "parsons locks after a correct answer");
-assert.match(previewSource, /orderFeedback=\{\{ solutionLineIds: question\.correctAnswer\.lineIds, interchangeableLineGroups: question\.interchangeableLineGroups, active: \(record\?\.attemptCount \?\? 0\) > 0, submittedLineIds: attempt\?\.answer\.kind === "order" \? attempt\.answer\.lineIds : undefined \}\}/, "parsons order feedback is wired (#327, frozen at answer time #354)");
+// 共通化後は器（ConsolidationShell）が interactionDisabled に集約して渡す。導出元もあわせて固定する。
+assert.match(previewSource, /disabled=\{interactionDisabled\}/, "choices lock after a correct answer");
+assert.match(previewSource, /attempt\?\.correct === true/, "the lock derives from the latest attempt being correct");
+assert.match(previewSource, /question.kind === "node" && !interactionDisabled/, "graph locks after a correct answer");
+assert.match(previewSource, /<ParsonsBoard[^>]*disabled=\{interactionDisabled\}/, "parsons locks after a correct answer");
+assert.match(previewSource, /orderFeedback=\{\{ solutionLineIds: parsons\.correctAnswer\.lineIds, interchangeableLineGroups: parsons\.interchangeableLineGroups,/, "parsons order feedback is wired (#327, frozen at answer time #354)");
+assert.match(previewSource, /active: config\.orderFeedbackActive === "attempt" \? !!attempt : \(record\?\.attemptCount \?\? 0\) > 0/, "parsons order feedback activates after an attempt (#327)");
 console.log("BFS consolidation: primary-action buttons and graph-height cap contract passed.");

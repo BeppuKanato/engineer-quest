@@ -30,8 +30,8 @@ const { dfsCodeMappingContent: mapping } = load(root + "/dfs/code-mapping/codeMa
 const { searchGraph } = load(root + "/graphs/searchGraph.ts");
 const { createAssessmentState, answerQuestion, advanceAssessment, assessmentComplete, diagnoseAssessment } = load(root + "/assessment/assessment.ts");
 const { selectReviewContent } = load(root + "/review/reviewContent.ts");
-const { ConsolidationGraph } = load(root + "/bfs/consolidation/ConsolidationGraph.tsx");
-const { ParsonsBoard } = load(root + "/bfs/consolidation/ParsonsBoard.tsx");
+const { ConsolidationGraph } = load(root + "/consolidation/ConsolidationGraph.tsx");
+const { ParsonsBoard } = load(root + "/consolidation/ParsonsBoard.tsx");
 const { parsonsMovableSegments } = load(root + "/bfs/consolidation/parsonsOrderFeedback.ts");
 const plain = value => JSON.parse(JSON.stringify(value));
 

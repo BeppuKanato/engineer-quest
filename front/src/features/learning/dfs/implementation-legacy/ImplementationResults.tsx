@@ -1,5 +1,5 @@
 import { Box, Typography } from "@mui/material";
-import { ConsolidationGraph } from "../../bfs/consolidation/ConsolidationGraph";
+import { ConsolidationGraph } from "../../consolidation/ConsolidationGraph";
 import { bfsImplementationContent } from "../../bfs/implementation-legacy/implementation.content";
 import { resultKinds, type TestOutcome } from "../../bfs/implementation-legacy/implementation";
 import { ImplementationTestResults, type ImplementationTestRow } from "../../implementation/ImplementationTestResults";
