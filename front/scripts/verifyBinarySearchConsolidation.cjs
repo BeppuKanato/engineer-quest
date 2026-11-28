@@ -170,7 +170,7 @@ assert.deepEqual([...q3.lineIds].sort(), [...selectedIds].sort());
 assert.notDeepEqual(plain(q3.lineIds), selectedIds, "Presentation order is shuffled");
 assert.deepEqual(plain(q3.correctAnswer.lineIds), selectedIds, "Answer follows the canonical order of the selected lines");
 assert.equal(q3.interchangeableLineGroups, undefined, "No interchangeable line groups");
-const { ParsonsBoard } = load(file("bfs/consolidation/ParsonsBoard.tsx"));
+const { ParsonsBoard } = load(file("consolidation/ParsonsBoard.tsx"));
 const parsonsHtml = renderToStaticMarkup(React.createElement(ParsonsBoard, { question: q3, code, onAnswer: () => {} }));
 // フェード型: 固定行は正解位置に固定表示され、可動行は初期並びの相対順序のまま残りの位置を埋める。
 assert.deepEqual(plain(q3.fixedLineIds), ["define-function", "return-missing"], "Faded split as designed");
@@ -186,7 +186,7 @@ assert.deepEqual(plain(q3.fixedLineIds), ["define-function", "return-missing"], 
   for (const segment of parsonsMovableSegments(q3.correctAnswer.lineIds, q3.fixedLineIds)) {
     assert.deepEqual([...q3.lineIds.filter(id => segment.includes(id))].sort(), [...segment].sort(), "Solution is reachable by reordering within each segment");
   }
-  const parsonsBoardSource = fs.readFileSync(file("bfs/consolidation/ParsonsBoard.tsx"), "utf8");
+  const parsonsBoardSource = fs.readFileSync(file("consolidation/ParsonsBoard.tsx"), "utf8");
   assert.match(parsonsBoardSource, /data-parsons-fixed="true"/, "board renders fixed rows with the non-operable marker");
 }
 const parsonsText = parsonsHtml.replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
@@ -283,20 +283,24 @@ rejects(broken => broken.questions[indexOf("absent-target")].reviewStepIds = ["m
 rejects(broken => broken.questions[indexOf("why-sorted-matters")].tags = []);
 
 // プレビューの契約: 主ボタンで進み、正解後は入力を固定し、復習はフェーズ4の内容で開く。
-const previewSource = fs.readFileSync(file("binary-search/consolidation/BinarySearchConsolidationPreview.tsx"), "utf8");
+// 2026-11-28 の共通化で画面の器は共通シェル（ConsolidationShell）へ移ったため、バインディングとシェルを合わせて画面契約を確認する。
+const previewSource = fs.readFileSync(file("binary-search/consolidation/BinarySearchConsolidationPreview.tsx"), "utf8")
+  + fs.readFileSync(file("consolidation/ConsolidationShell.tsx"), "utf8");
 assert.match(previewSource, /height: "min\(54dvh, 600px\)", flexShrink: 0/, "figure height is fixed by the question and viewport only (#298)");
 assert.match(previewSource, /flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column"/, "question body flows in the middle scroll region (#298)");
 assert.doesNotMatch(previewSource, /marginTop: "auto",/, "safe centering via margin auto is retired (#298)");
 assert.match(previewSource, /borderTop: `1px solid/, "advance actions live in the fixed bottom zone (#298)");
 assert.match(previewSource, /variant="contained" onClick=\{\(\) => setSession\(current => advanceAssessment/);
-assert.match(previewSource, /disabled=\{attempt\?\.correct === true\}/, "inputs lock after a correct answer");
-assert.match(previewSource, /content=\{binarySearchCodeMappingContent\}/, "review opens the phase-4 content");
+assert.match(previewSource, /disabled=\{interactionDisabled\}/, "inputs lock after a correct answer");
+assert.match(previewSource, /attempt\?\.correct === true/, "the lock derives from the latest attempt being correct");
+assert.match(previewSource, /reviewContent: binarySearchCodeMappingContent/, "review opens the phase-4 content");
 // Parsons の行に現れる lo / hi / mid は、この単元では記号の定義が画面に無いと読めない（Issue #331）。
 const parsonsQuestion = content.questions.find(question => question.kind === "parsons");
 assert(parsonsQuestion.definitions?.includes("lo = 探索範囲の左端の位置") && parsonsQuestion.definitions?.includes("hi = 探索範囲の右端の位置"),
   "Parsons question defines lo and hi on screen");
-assert.match(previewSource, /question\.definitions/, "preview renders the definitions line");
+assert.match(previewSource, /view\.definitions/, "preview renders the definitions line");
 assert(fs.readFileSync(path.resolve(__dirname, "../src/app/learning-preview/[contentId]/page.tsx"), "utf8")
   .includes('contentId === "binary-search-consolidation"'), "Standalone preview is registered");
-assert.match(previewSource, /orderFeedback=\{\{ solutionLineIds: question\.correctAnswer\.lineIds, interchangeableLineGroups: question\.interchangeableLineGroups, active: \(record\?\.attemptCount \?\? 0\) > 0, submittedLineIds: attempt\?\.answer\.kind === "order" \? attempt\.answer\.lineIds : undefined \}\}/, "parsons order feedback is wired (#327, frozen at answer time #354)");
+assert.match(previewSource, /orderFeedback=\{\{ solutionLineIds: parsons\.correctAnswer\.lineIds, interchangeableLineGroups: parsons\.interchangeableLineGroups,/, "parsons order feedback is wired (#327, frozen at answer time #354)");
+assert.match(previewSource, /active: config\.orderFeedbackActive === "attempt" \? !!attempt : \(record\?\.attemptCount \?\? 0\) > 0/, "parsons order feedback activates after an attempt (#327)");
 console.log("Binary-search consolidation verified: transfer tap and full transfer trace from the independent [2,5,8,12,16,23,38,56,72,91] trace, absent-case refutations on the shared 19-31-25 probe path, absent return value -1, 8-line Parsons with no interchangeable lines, unsorted-list premise refutations, soft-gate completion and first-attempt diagnosis.");

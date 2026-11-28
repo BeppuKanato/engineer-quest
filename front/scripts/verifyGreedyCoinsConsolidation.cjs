@@ -29,7 +29,7 @@ const greedy = load(file("greedy-coins/greedyCoins.ts"));
 const { createAssessmentState, activeQuestion, answerQuestion, advanceAssessment, assessmentComplete, diagnoseAssessment, sameAnswer } = load(file("assessment/assessment.ts"));
 const { selectReviewContent } = load(file("review/reviewContent.ts"));
 const { validateGreedyCoinsExecutionCanvas } = load(file("greedy-coins/execution/execution.types.ts"));
-const { ParsonsBoard } = load(file("bfs/consolidation/ParsonsBoard.tsx"));
+const { ParsonsBoard } = load(file("consolidation/ParsonsBoard.tsx"));
 const { GreedyCoinsCheckCanvas } = load(file("greedy-coins/check/GreedyCoinsCheckCanvas.tsx"));
 const { renderToStaticMarkup } = require("react-dom/server");
 const { createElement } = require("react");
@@ -290,16 +290,20 @@ rejects(broken => broken.questions[2].reviewStepIds = ["missing"]);
 rejects(broken => broken.questions[5].tags = []);
 
 // プレビューの契約: 3段組・主ボタンで進み・入力ロック・復習はフェーズ4。
-const previewSource = fs.readFileSync(file("greedy-coins/consolidation/GreedyCoinsConsolidationPreview.tsx"), "utf8");
+// 2026-11-28 の共通化で画面の器は共通シェル（ConsolidationShell）へ移ったため、バインディングとシェルを合わせて画面契約を確認する。
+const previewSource = fs.readFileSync(file("greedy-coins/consolidation/GreedyCoinsConsolidationPreview.tsx"), "utf8")
+  + fs.readFileSync(file("consolidation/ConsolidationShell.tsx"), "utf8");
 assert.match(previewSource, /height: "min\(54dvh, 600px\)", flexShrink: 0/, "figure height is fixed by the question and viewport only (#298)");
 assert.match(previewSource, /flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column"/, "question body flows in the middle scroll region (#298)");
 assert.match(previewSource, /borderTop: `1px solid/, "advance actions live in the fixed bottom zone (#298)");
 assert.match(previewSource, /variant="contained" onClick=\{\(\) => setSession\(current => advanceAssessment/);
-assert.match(previewSource, /disabled=\{attempt\?\.correct === true\}/, "inputs lock after a correct answer");
-assert.match(previewSource, /content=\{greedyCoinsCodeMappingContent\}/, "review opens the phase-4 content");
-assert.match(previewSource, /orderFeedback=\{\{ solutionLineIds: question\.correctAnswer\.lineIds, interchangeableLineGroups: question\.interchangeableLineGroups/, "parsons order feedback is wired with the interchangeable group");
+assert.match(previewSource, /disabled=\{interactionDisabled\}/, "inputs lock after a correct answer");
+assert.match(previewSource, /attempt\?\.correct === true/, "the lock derives from the latest attempt being correct");
+assert.match(previewSource, /reviewContent: greedyCoinsCodeMappingContent/, "review opens the phase-4 content");
+assert.match(previewSource, /orderFeedback=\{\{ solutionLineIds: parsons\.correctAnswer\.lineIds, interchangeableLineGroups: parsons\.interchangeableLineGroups,/, "parsons order feedback is wired (#327, frozen at answer time #354)");
+assert.match(previewSource, /active: config\.orderFeedbackActive === "attempt" \? !!attempt : \(record\?\.attemptCount \?\? 0\) > 0/, "parsons order feedback activates after an attempt (#327)");
 assert(q6.definitions?.includes("amount = 払う金額") && q6.definitions?.includes("remaining = 残額"), "Parsons question defines the variables on screen");
-assert.match(previewSource, /question\.definitions/, "preview renders the definitions line");
+assert.match(previewSource, /view\.definitions/, "preview renders the definitions line");
 assert(fs.readFileSync(path.resolve(__dirname, "../src/app/learning-preview/[contentId]/page.tsx"), "utf8")
   .includes('contentId === "greedy-coins-consolidation"'), "Standalone preview is registered");
 console.log("Greedy-coins consolidation verified: transfer tap and full trace from the independent 342 trace (100x3 then 10, remaining 42, nine coins overall), transfer to other denominations [25,10,5,1] for 41, counterexample greedy [4,1,1] vs optimal [3,3] refutations, faded 8-line Parsons (fixed def/return, one segment) with the append/subtract interchangeable group accepted only adjacently, soft-gate completion and first-attempt diagnosis.");
