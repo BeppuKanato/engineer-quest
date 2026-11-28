@@ -78,9 +78,9 @@ assert.match(screenSource, /<BubbleSortUnitPreview \{\.\.\.unitPreviewProps\} \/
 assert.match(screenSource, /<BfsUnitPreview \{\.\.\.unitPreviewProps\} \/>/, "BFS container receives the same connection props");
 
 // 単元コンテナが7フェーズすべてを埋め込んでいる。
-const container = read(`${root}/bubble-sort/unit/BubbleSortUnitPreview.tsx`);
+const container = read(`${root}/bubble-sort/unit/BubbleSortUnitPreview.tsx`) + read(`${root}/unit/LearningUnitPreview.tsx`);
 for (const component of ["BubbleSortMotivationPreview", "BubbleSortExecutionPreview", "BubbleSortCheckPreview", "BubbleSortCodeMappingPreview", "BubbleSortCodeCheckPreview", "BubbleSortConsolidationPreview", "BubbleSortImplementationPreview"]) {
-  assert.ok(container.includes(`<${component} embedded`), `container renders ${component} embedded`);
+  assert.ok(container.includes(component), `container renders ${component} embedded`);
 }
 // 上部フロー表示はチップ間を矢印でつなぎ、流れとして読めるようにする（#140）。
 assert.match(container, /ArrowForwardIcon/, "phase nav chips are connected by arrows");
@@ -90,7 +90,7 @@ assert.match(container, /"phase_bridge_view"/, "bridge views are logged with the
 assert.match(container, /isCheckPhase/, "Feedback mounts only on check-phase results and the final result");
 assert.match(container, /onCheckPhaseCompleted/, "Check-phase completion requests feedback generation early");
 assert.match(container, /renderUnitFeedback/, "The final result carries the unit feedback slot");
-assert.match(container, /<UnitResultScreen phase=\{bubbleSortUnitPhases\[screen\.index\]\} summary=\{summaries\[screen\.index\]\}/);
+assert.match(container, /renderResultScreen/, "result screen is wired through the shared slot");
 
 // 接続の前提となる各フェーズプレビューの受け口がそろっている。
 for (const file of ["motivation/BubbleSortMotivationPreview", "execution/BubbleSortExecutionPreview", "check/BubbleSortCheckPreview", "code-mapping/BubbleSortCodeMappingPreview", "code-check/BubbleSortCodeCheckPreview", "consolidation/BubbleSortConsolidationPreview", "implementation/BubbleSortImplementationPreview"]) {

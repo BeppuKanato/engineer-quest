@@ -12,6 +12,8 @@ export type UnitPhaseSummary = {
   assessmentEvidence?: ReturnType<typeof import("../assessment/assessment").assessmentEvidence>;
   /** 初回解答で正解した問題数（フェーズ3・5・6） */
   firstAttemptCorrect?: number;
+  /** 最終的に正解へ到達した問題数（解き直しを含む。バブルソートの場面生成が使う） */
+  eventuallyCorrect?: number;
   /** 問題の総数（フェーズ3・5・6） */
   totalQuestions?: number;
   /** テスト実行の回数（フェーズ7） */
