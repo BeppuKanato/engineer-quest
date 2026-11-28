@@ -1,5 +1,5 @@
 "use client";
-import { Alert, Box, Button, Typography, Stack, TextField } from "@mui/material";
+import { Alert, Box, Button, Typography, Stack, TextField, Dialog, DialogContent, DialogTitle } from "@mui/material";
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { LearningUnitPreview, type LearningUnitDefinition, type LearningUnitPreviewProps, type UnitPhaseView } from "../unit/LearningUnitPreview";
 import { weightedMaterials } from "./content";
@@ -12,9 +12,15 @@ import { LearningReviewDialog } from "../review/LearningReviewDialog";
 import { ParsonsBoard } from "../bfs/consolidation/ParsonsBoard";
 import { ImplementationLevelSelector } from "../implementation/ImplementationLevelSelector";
 import { useImplementationInputLevel } from "../implementation/useImplementationInputLevel";
+import { implementationInputLevelText, isImplementationPlaceholderLine, type ImplementationInputLevel } from "../implementation/inputLevel";
+import { useSolutionRevealAttempt } from "../implementation/useSolutionRevealAttempt";
+import { SolutionRevealDialog, SolutionRevealValve } from "../implementation/SolutionReveal";
+import { SOLUTION_REVEAL_FAILURE_THRESHOLD } from "../implementation/answerReveal";
+import { bridgeOptionalPhaseId, findOptionalPhase } from "../unit/optionalPhases";
+import { OptionalPhaseNote } from "../unit/OptionalPhaseNote";
 import { preparePyodide, runCourseMissionTests } from "../../../lib/pyodideRunner";
 import { analyzeExecutionError } from "../../../lib/executionError";
-import { weightedTests, weightedTemplates, validWeightedResult } from "./implementation";
+import { weightedTests, weightedTemplates, validWeightedResult, weightedReferenceCode, weightedBridgeText } from "./implementation";
 import type { WeightedSearchMode } from "../graphs/weightedSearch";
 import { playerTokens } from "../player/player.tokens";
 type PhaseProps=ComponentProps<UnitPhaseView>;
@@ -47,9 +53,37 @@ function Assessment({mode,stage,active=true,onLearningEvent,onComplete,advancePe
   </Box>;
 }
 const hintTexts=["距離表g、前の場所parent、未選択の候補frontierを使います。","最小の候補を選び、ゴールであれば経路を復元し、そうでなければ隣のコストを比較します。","while frontier と if candidate < g.get(v, float('inf')) を使い、条件を満たすときだけ更新します。","経路の復元は、ゴールからparentを逆にたどります。基本のグラフでゴールFに着いたとき、たどる順は F → D → B → A です。まず path = [F] とし、先頭がスタートAになるまで、先頭の場所のparentをpathの先頭に足していくと、[F] → [D, F] → [B, D, F] → [A, B, D, F] と変わります。この最後のpathが、スタートからゴールまでの経路です。"];
-function Implementation({mode,active=true,onLearningEvent,onComplete,onShowFinalResult,codeDraftBaseKey,onCodeDraftError,advancePending}:PhaseProps&{mode:WeightedSearchMode}){
+/**
+ * 橋渡しダイアログの「用意されている行／自分で書く行」の図。
+ * BFS 等と同じ見た目で、行の有無は実際のテンプレート（プレースホルダ行）から決める。
+ */
+function WeightedLevelFillIllustration({template}:{template:string}) {
+  const rows=template.split("\n").filter(line=>line.trim().length>0).slice(0,10).map(line=>({
+    w:Math.min(0.95,Math.max(0.25,line.length/52)),
+    write:isImplementationPlaceholderLine(line),
+  }));
+  const height=24+rows.length*11;
+  return <svg viewBox={`0 0 300 ${height}`} aria-hidden style={{display:"block",width:"100%",height:"auto"}}>
+    <rect x="1" y="1" width="298" height={height-2} rx="8" fill="#f8fafc" stroke="#dbe3ef" strokeWidth="2"/>
+    {rows.map((row,i)=>row.write
+      ? <rect key={i} x="16" y={12+i*11} width={268*row.w} height="7" rx="3.5" fill="#ffffff" stroke="#2563eb" strokeWidth="1.6" strokeDasharray="4 3"/>
+      : <rect key={i} x="16" y={12+i*11} width={268*row.w} height="7" rx="3.5" fill="#94a3b8"/>)}
+  </svg>;
+}
+function Implementation({mode,active=true,onLearningEvent,onComplete,onShowFinalResult,codeDraftBaseKey,onCodeDraftError,advancePending,onOptionalPhaseActive}:PhaseProps&{mode:WeightedSearchMode}){
   const templates=useMemo(()=>weightedTemplates(mode),[mode]),tests=useMemo(()=>weightedTests(mode),[mode]);
-  const {level,code,setCode,selectLevel}=useImplementationInputLevel({draftBaseKey:codeDraftBaseKey??"preview:"+mode,templates,onDraftError:onCodeDraftError});
+  const draftBaseKey=codeDraftBaseKey??"preview:"+mode;
+  const {level,code,setCode,selectLevel}=useImplementationInputLevel({draftBaseKey,templates,onDraftError:onCodeDraftError});
+  // 任意フェーズ6.5「実装の橋渡し」（BFS・DFS・二分探索と同じ型）。
+  const [bridgeOpen,setBridgeOpen]=useState(false);
+  const [solutionOpen,setSolutionOpen]=useState(false);
+  const [bannerDismissed,setBannerDismissed]=useState(false);
+  const {attempt,unlocked:solutionUnlocked,recordFailure,markViewedSolution}=useSolutionRevealAttempt(draftBaseKey);
+  const failedRuns=attempt.failedRuns;
+  useEffect(()=>{onOptionalPhaseActive?.(bridgeOpen?bridgeOptionalPhaseId:null);},[bridgeOpen,onOptionalPhaseActive]);
+  const bridgeOptionalPhase=findOptionalPhase(bridgeOptionalPhaseId);
+  const openSolution=()=>{markViewedSolution();setSolutionOpen(true);};
+  const changeLevel=(next:ImplementationInputLevel)=>{if(running||completed||next===level)return;onLearningEvent?.({eventType:"implementation_level_select",payload:{level:next,previousLevel:level}});selectLevel(next);setOutcomes([]);};
   const [running,setRunning]=useState(false),[ready,setReady]=useState<"loading"|"ready"|"error">("loading"),[outcomes,setOutcomes]=useState<{id:string;passed:boolean;actual?:unknown;error?:string}[]>([]),[runs,setRuns]=useState(0),[hints,setHints]=useState<number[]>([0,0,0,0,0]),[openHint,setOpenHint]=useState<number|null>(null),[passedCode,setPassedCode]=useState<string|null>(null);
   const busy=useRef(false), mounted=useRef(true);
   const [loadRevision,setLoadRevision]=useState(0);
@@ -62,6 +96,7 @@ function Implementation({mode,active=true,onLearningEvent,onComplete,onShowFinal
     const passed=rows.length===tests.length&&rows.every(r=>r.passed);
     onLearningEvent?.({eventType:"implementation_test_result",payload:{count:next,code,level,results:rows.map(r=>({id:r.id,passed:r.passed,error:r.error??(r.passed?null:"mismatch")}))}});
     setRunning(false);busy.current=false;
+    if(!passed)recordFailure();
     if(passed){setPassedCode(code);onLearningEvent?.({eventType:"implementation_complete",payload:{testRuns:next,hintUsage:hints,code,level}});onComplete({code,testRuns:next,hintUsage:hints,inputLevel:level});}
   };
   const hint=(n:number)=>{const next=hints.map((v,i)=>i===n?v+1:v);setHints(next);setOpenHint(n);onLearningEvent?.({eventType:"hint_open",payload:{level:n+1,count:next[n]}});};
@@ -70,6 +105,24 @@ function Implementation({mode,active=true,onLearningEvent,onComplete,onShowFinal
     <Typography fontSize={20} fontWeight={700}>最小コストと経路を返すPython関数を完成させよう</Typography>
     <Typography>戻り値は (最小コスト, 経路リスト)、到達不能は (None, [])。</Typography>
     <ImplementationLevelSelector level={level} disabled={running||completed||advancePending} onChange={next=>{onLearningEvent?.({eventType:"implementation_level_select",payload:{level:next,previousLevel:level}});selectLevel(next);setOutcomes([]);}}/>
+    {!completed&&<Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" justifyContent="center">
+      <Typography sx={{fontSize:14,fontWeight:700}}>{weightedBridgeText.bridgeLabel}：</Typography>
+      {level==="full"
+        ? <Button size="small" onClick={()=>setBridgeOpen(true)} sx={{minHeight:36,color:"#2563eb",fontWeight:700}}>{weightedBridgeText.bridgeButton}</Button>
+        : <>
+            <Button size="small" onClick={()=>changeLevel("full")} sx={{minHeight:36,color:"#2563eb",fontWeight:700}}>{weightedBridgeText.bridgeBackButton}</Button>
+            <Button size="small" onClick={()=>setBridgeOpen(true)} sx={{minHeight:36,color:"#2563eb",fontWeight:700}}>{weightedBridgeText.bridgeChangeButton}</Button>
+          </>}
+    </Stack>}
+    {/* 支援のエスカレーション：テストに2回つまずいたら、橋渡し（型）を一度だけ提案する（BFS 等と同じ）。 */}
+    {!completed&&level==="full"&&failedRuns>=2&&!bannerDismissed&&(
+      <Box role="status" sx={{display:"flex",alignItems:"center",gap:1.5,border:"2px solid #2563eb",borderRadius:2,bgcolor:"#fff",px:2,py:1,width:"100%",maxWidth:1000}}>
+        <Typography component="p" sx={{fontSize:15,fontWeight:700,flex:1}}>{weightedBridgeText.bannerText}</Typography>
+        <Button variant="contained" size="small" onClick={()=>setBridgeOpen(true)} sx={{minHeight:40,fontWeight:800,bgcolor:"#2563eb","&:hover":{bgcolor:"#1d4ed8"}}}>{weightedBridgeText.bridgeButton}</Button>
+        <Button size="small" onClick={()=>setBannerDismissed(true)} sx={{minHeight:40,fontWeight:700}}>{weightedBridgeText.bannerDismiss}</Button>
+      </Box>
+    )}
+    {!completed&&solutionUnlocked&&<SolutionRevealValve onOpen={openSolution}/>}
     <Box sx={{width:"100%",maxWidth:1000,display:"grid",gridTemplateColumns:{xs:"1fr",md:"1fr 1fr"},gap:2}}>
       <TextField multiline minRows={13} fullWidth label="Pythonコード" value={code} disabled={running||completed||advancePending} onChange={e=>{setCode(e.target.value);setOutcomes([]);}} slotProps={{input:{sx:{fontFamily:"monospace",fontSize:14}}}}/>
       <Stack gap={1}>
@@ -82,6 +135,51 @@ function Implementation({mode,active=true,onLearningEvent,onComplete,onShowFinal
     {openHint!==null&&<Box sx={{width:"100%",maxWidth:800,p:1,border:"1px solid #e5e7eb"}}>{openHint<4?<Typography>{hintTexts[openHint]}{mode==="astar"&&openHint===1?" 優先値はg+hです。":""}</Typography>:p&&<ParsonsBoard question={{...p,fixedLineIds:undefined}} code={weightedMaterials[mode].code} onAnswer={answer=>{setOpenHint(null);onLearningEvent?.({eventType:"hint_parsons_answer",payload:{correct:answer.lineIds.join()===p.correctAnswer.lineIds.join()}});}}/>}<Button onClick={()=>setOpenHint(null)}>閉じる</Button></Box>}
     {completed&&<Alert severity="success">すべてのテストを通過しました。</Alert>}
     {completed&&<Button variant="contained" disabled={advancePending} onClick={onShowFinalResult}>単元の結果を見る</Button>}
+    {/* 任意フェーズ6.5「実装の橋渡し」。型のコードはレベル別の下書きに残る。 */}
+    <Dialog open={bridgeOpen} onClose={()=>setBridgeOpen(false)} maxWidth="md" fullWidth>
+      <DialogTitle sx={{fontSize:20,fontWeight:900}}>{weightedBridgeText.bridgeDialogTitle}</DialogTitle>
+      <DialogContent>
+        {bridgeOptionalPhase&&<Box sx={{mb:2}}><OptionalPhaseNote phase={bridgeOptionalPhase}/></Box>}
+        <Typography component="p" sx={{fontSize:15,lineHeight:1.7,mb:2}}>{weightedBridgeText.bridgeDialogLead}</Typography>
+        <Box sx={{display:"grid",gridTemplateColumns:{xs:"1fr",md:"repeat(2, minmax(0, 1fr))"},gap:2}}>
+          {(["skeleton","fill-in"] as const).map(candidate=>(
+            <Box key={candidate} sx={{border:"2px solid #dbe3ef",borderRadius:3,bgcolor:"#fff",p:2.5}}>
+              <Typography component="p" sx={{fontSize:18,fontWeight:900,mb:1}}>{implementationInputLevelText.levels[candidate].label}</Typography>
+              <Box sx={{mb:1.5}}><WeightedLevelFillIllustration template={templates[candidate]}/></Box>
+              <Typography component="p" sx={{fontSize:14,lineHeight:1.7}}>{implementationInputLevelText.levels[candidate].description}</Typography>
+              <Typography component="p" sx={{fontSize:14,fontWeight:700,mb:1.5}}>{implementationInputLevelText.levels[candidate].guide}</Typography>
+              <Box component="pre" aria-hidden sx={{m:0,p:1.5,height:150,bgcolor:"#f8fafc",border:"1px solid #e5e7eb",borderRadius:1.5,fontFamily:"monospace",fontSize:12.5,lineHeight:1.65,whiteSpace:"pre",overflow:"hidden",WebkitMaskImage:"linear-gradient(to right, black 88%, transparent)",maskImage:"linear-gradient(to right, black 88%, transparent)"}}>
+                {templates[candidate].split("\n").slice(0,7).join("\n")}
+                {templates[candidate].split("\n").length>7?"\n…":""}
+              </Box>
+              <Box sx={{display:"flex",justifyContent:"flex-end",mt:1.5}}>
+                <Button variant="contained" disabled={running||completed||level===candidate} onClick={()=>{changeLevel(candidate);setBridgeOpen(false);setBannerDismissed(true);}}
+                  sx={{minHeight:44,px:2.5,fontWeight:800,bgcolor:"#2563eb","&:hover":{bgcolor:"#1d4ed8"}}}>
+                  {level===candidate?"使用中":weightedBridgeText.bridgeUseButton}
+                </Button>
+              </Box>
+            </Box>
+          ))}
+        </Box>
+        <Box sx={{display:"flex",gap:2.5,alignItems:"center",mt:2}}>
+          <Box component="span" sx={{display:"inline-flex",alignItems:"center",gap:0.75,fontSize:14}}>
+            <Box aria-hidden sx={{width:22,height:8,borderRadius:999,bgcolor:"#94a3b8"}}/>用意されている
+          </Box>
+          <Box component="span" sx={{display:"inline-flex",alignItems:"center",gap:0.75,fontSize:14}}>
+            <Box aria-hidden sx={{width:22,height:8,borderRadius:999,bgcolor:"#fff",border:"1.6px dashed #2563eb"}}/>自分で書く
+          </Box>
+        </Box>
+        <Box sx={{mt:3,borderTop:"1px solid #dbe3ef",pt:2}}>
+          {solutionUnlocked
+            ? <Button onClick={()=>{setBridgeOpen(false);openSolution();}} sx={{minHeight:44,fontWeight:800,color:"#2563eb"}}>{weightedBridgeText.exampleButton}</Button>
+            : <Typography component="p" sx={{fontSize:14}}>解法例は、テストに{SOLUTION_REVEAL_FAILURE_THRESHOLD}回つまずくと見られるようになります（現在{failedRuns}回）。ヒントと橋渡しは、いつでも使えます。</Typography>}
+        </Box>
+        <Box sx={{display:"flex",justifyContent:"flex-end",mt:2.5}}>
+          <Button onClick={()=>setBridgeOpen(false)} sx={{minHeight:44,fontWeight:700}}>閉じる</Button>
+        </Box>
+      </DialogContent>
+    </Dialog>
+    <SolutionRevealDialog open={solutionOpen} onClose={()=>setSolutionOpen(false)} title={weightedBridgeText.exampleTitle} note={weightedBridgeText.exampleNote} program={weightedReferenceCode(mode)}/>
   </Box>;
 }
 function makeUnit(mode:WeightedSearchMode):LearningUnitDefinition {
