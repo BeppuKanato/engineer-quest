@@ -62,6 +62,7 @@
     "verify:dfs-code-check": "node scripts/verifyDfsCodeCheck.cjs",
     "verify:dfs-consolidation": "node scripts/verifyDfsConsolidation.cjs",
     "verify:dfs-implementation": "node scripts/verifyDfsImplementation.cjs",
+    "verify:dfs-implementation-figure": "node scripts/verifyDfsImplementationFigure.cjs",
     "verify:dfs-trace": "node scripts/verifyDfsTrace.cjs",
     "verify:dfs-unit": "node scripts/verifyDfsUnitFlow.cjs",
     "verify:bfs-execution": "node scripts/verifyBfsExecution.cjs",
