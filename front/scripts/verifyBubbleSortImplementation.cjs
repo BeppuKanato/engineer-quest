@@ -256,7 +256,9 @@ assert(!runtimeFreeHtml.includes(editorText.syntaxNote), "the nothing-runs note 
 const lineSummaryHtml = renderToStaticMarkup(createElement(ImplementationResults, { outcomes: [{ id: "D1", passed: false, error: "runtime", errorLine: 7 }] }));
 assert(lineSummaryHtml.includes(content.display.messages.runtime + "（7行目付近）"), "test summary names the learner line");
 assert(lineSummaryHtml.includes('data-error-line="7"'), "test summary exposes the error line");
-const errorLinePreviewSource = fs.readFileSync(`${root}/bubble-sort/implementation/BubbleSortImplementationPreview.tsx`, "utf8");
+// 2026-11-28 の共通化で画面の器は共通シェル（StandardImplementationShell）へ移ったため、バインディングとシェルを合わせて画面契約を確認する。
+const errorLinePreviewSource = fs.readFileSync(`${root}/bubble-sort/implementation/BubbleSortImplementationPreview.tsx`, "utf8")
+  + fs.readFileSync(`${root}/implementation/StandardImplementationShell.tsx`, "utf8");
 assert.match(errorLinePreviewSource, /useErrorLineDecoration/, "preview highlights the error line in the editor (#325)");
 assert.match(errorLinePreviewSource, /setErrorLine\(undefined\)/, "changing code or rerunning clears the error line");
 assert(fs.readFileSync(path.resolve(root, "../../app/globals.css"), "utf8").includes(".eq-error-line-highlight"), "the error line highlight has a global style");
@@ -376,7 +378,8 @@ assert(freeMismatchHtml.includes('data-free-error-kind="mismatch"'));
 
   // 画面契約（#149）: エディタはライトテーマ＋枠と見出しで分離し、ダーク基調を持たない。ヒント2はフロー表示、結果の状態はアニメーションで現れる。
   const impl = (file) => fs.readFileSync(`${root}/bubble-sort/implementation/${file}`, "utf8");
-  const previewSource = impl("BubbleSortImplementationPreview.tsx");
+  const previewSource = impl("BubbleSortImplementationPreview.tsx")
+  + fs.readFileSync(`${root}/implementation/StandardImplementationShell.tsx`, "utf8");
   assert.match(previewSource, /theme={LEARNING_EDITOR_THEME}/, "editor uses the shared learning theme");
   assert.match(previewSource, /beforeMount={setupLearningEditor}/, "editor setup is shared");
   assert.match(previewSource, /learningEditorTextCursor/, "editor text cursor is the shared dark I-beam");
