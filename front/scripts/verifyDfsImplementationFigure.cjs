@@ -72,8 +72,7 @@ assert(plainHtml.includes("出発点</text>"));
 
 // 画面側の配線：フェーズ7の図すべてに、そのテストの宝とロボットを渡していること。
 const previewSource = fs.readFileSync(root + "/dfs/implementation/DfsImplementationPreview.tsx", "utf8");
-assert(previewSource.includes("treasures={sampleTest.treasures}"), "問題タブの図に D1 の宝を渡す");
-assert(previewSource.includes("treasures={bandTest?.treasures}"), "ミッションバンドの図に D1 の宝を渡す");
+assert(previewSource.includes("treasures={test.treasures}"), "問題タブ・ミッションバンドの図に、そのテストの宝を渡す");
 assert(previewSource.includes("treasures={sample.treasures}"), "達成モーダルの図に D1 の宝を渡す");
 const resultsSource = fs.readFileSync(root + "/dfs/implementation/ProgramResults.tsx", "utf8");
 assert(resultsSource.includes("treasures={test.treasures}"), "テスト結果の図に、そのテストの宝を渡す");

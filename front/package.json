@@ -76,6 +76,7 @@
     "verify:bfs-unit": "node scripts/verifyBfsUnitFlow.cjs",
     "verify:bfs-free-execution": "node scripts/verifyBfsFreeExecution.cjs",
     "verify:learning-screens": "node scripts/verifyLearningScreens.cjs",
+    "verify:implementation-clears": "node scripts/verifyImplementationClears.cjs",
     "verify:learning-rewards": "node scripts/verifyLearningRewards.cjs",
     "verify:mascot-presentation": "node scripts/verifyMascotPresentation.cjs",
     "verify:response-feedback": "node scripts/verifyResponseFeedback.cjs",

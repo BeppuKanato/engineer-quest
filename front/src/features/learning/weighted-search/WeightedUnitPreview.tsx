@@ -1,6 +1,6 @@
 "use client";
 import { Alert, Box, Button, Typography, Stack, TextField, Dialog, DialogContent, DialogTitle } from "@mui/material";
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { LearningUnitPreview, type LearningUnitDefinition, type LearningUnitPreviewProps, type UnitPhaseView } from "../unit/LearningUnitPreview";
 import { weightedMaterials } from "./content";
 import { WeightedQuestionFigure } from "./WeightedQuestionFigure";
@@ -12,10 +12,12 @@ import { LearningReviewDialog } from "../review/LearningReviewDialog";
 import { ParsonsBoard } from "../bfs/consolidation/ParsonsBoard";
 import { ImplementationLevelSelector } from "../implementation/ImplementationLevelSelector";
 import { useImplementationInputLevel } from "../implementation/useImplementationInputLevel";
-import { implementationInputLevelText, isImplementationPlaceholderLine, type ImplementationInputLevel } from "../implementation/inputLevel";
+import { courseIdFromDraftKey, SOLUTION_REVEAL_FAILURE_THRESHOLD, type ImplementationClearRecord } from "../implementation/answerReveal";
+import { checkUsedAiConsultation } from "../implementation/checkAiConsultation";
 import { useSolutionRevealAttempt } from "../implementation/useSolutionRevealAttempt";
+import { useUserSession } from "@/app/component/userSession";
+import { implementationInputLevelText, isImplementationPlaceholderLine, type ImplementationInputLevel } from "../implementation/inputLevel";
 import { SolutionRevealDialog, SolutionRevealValve } from "../implementation/SolutionReveal";
-import { SOLUTION_REVEAL_FAILURE_THRESHOLD } from "../implementation/answerReveal";
 import { bridgeOptionalPhaseId, findOptionalPhase } from "../unit/optionalPhases";
 import { OptionalPhaseNote } from "../unit/OptionalPhaseNote";
 import { preparePyodide, runCourseMissionTests } from "../../../lib/pyodideRunner";
@@ -78,13 +80,22 @@ function Implementation({mode,active=true,onLearningEvent,onComplete,onShowFinal
   const [bridgeOpen,setBridgeOpen]=useState(false);
   const [solutionOpen,setSolutionOpen]=useState(false);
   const [bannerDismissed,setBannerDismissed]=useState(false);
-  const {attempt,unlocked:solutionUnlocked,recordFailure,markViewedSolution}=useSolutionRevealAttempt(draftBaseKey);
+  const {attempt,unlocked:solutionUnlocked,recordFailure,markViewedSolution,resetAttempt}=useSolutionRevealAttempt(draftBaseKey);
   const failedRuns=attempt.failedRuns;
   useEffect(()=>{onOptionalPhaseActive?.(bridgeOpen?bridgeOptionalPhaseId:null);},[bridgeOpen,onOptionalPhaseActive]);
   const bridgeOptionalPhase=findOptionalPhase(bridgeOptionalPhaseId);
   const openSolution=()=>{markViewedSolution();setSolutionOpen(true);};
   const changeLevel=(next:ImplementationInputLevel)=>{if(running||completed||next===level)return;onLearningEvent?.({eventType:"implementation_level_select",payload:{level:next,previousLevel:level}});selectLevel(next);setOutcomes([]);};
   const [running,setRunning]=useState(false),[ready,setReady]=useState<"loading"|"ready"|"error">("loading"),[outcomes,setOutcomes]=useState<{id:string;passed:boolean;actual?:unknown;error?:string}[]>([]),[runs,setRuns]=useState(0),[hints,setHints]=useState<number[]>([0,0,0,0,0]),[openHint,setOpenHint]=useState<number|null>(null),[passedCode,setPassedCode]=useState<string|null>(null);
+  // 完了記録（clears）。バルブで解法例を見た場合は viewedSolution も含め、
+  // ヒント・AI相談・書き方レベルを記録する（2026-11-28 の共通化で全単元に配線）。
+  const attemptRef=useRef(attempt);attemptRef.current=attempt;
+  const {firebaseUser}=useUserSession();
+  const buildClearRecord=useCallback(async():Promise<ImplementationClearRecord>=>{
+    const current=attemptRef.current;
+    const usedAiConsultation=await checkUsedAiConsultation(async()=>{if(!firebaseUser)throw new Error("unauthenticated");return firebaseUser.getIdToken();},courseIdFromDraftKey(draftBaseKey),current.startedAt);
+    return {completedAt:new Date().toISOString(),viewedSolution:current.viewedSolution,usedAiConsultation,usedHint:hints.some(count=>count>0),inputLevel:level};
+  },[firebaseUser,draftBaseKey,hints,level]);
   const busy=useRef(false), mounted=useRef(true);
   const [loadRevision,setLoadRevision]=useState(0);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
@@ -97,7 +108,7 @@ function Implementation({mode,active=true,onLearningEvent,onComplete,onShowFinal
     onLearningEvent?.({eventType:"implementation_test_result",payload:{count:next,code,level,results:rows.map(r=>({id:r.id,passed:r.passed,error:r.error??(r.passed?null:"mismatch")}))}});
     setRunning(false);busy.current=false;
     if(!passed)recordFailure();
-    if(passed){setPassedCode(code);onLearningEvent?.({eventType:"implementation_complete",payload:{testRuns:next,hintUsage:hints,code,level}});onComplete({code,testRuns:next,hintUsage:hints,inputLevel:level});}
+    if(passed){setPassedCode(code);onLearningEvent?.({eventType:"implementation_complete",payload:{testRuns:next,hintUsage:hints,code,level}});void (async()=>{const record=await buildClearRecord();onComplete({code,testRuns:next,hintUsage:hints,inputLevel:level,clears:[record]});resetAttempt();})();}
   };
   const hint=(n:number)=>{const next=hints.map((v,i)=>i===n?v+1:v);setHints(next);setOpenHint(n);onLearningEvent?.({eventType:"hint_open",payload:{level:n+1,count:next[n]}});};
   const p=weightedMaterials[mode].consolidation.questions.find(q=>q.kind==="parsons") as ParsonsQuestion|undefined;

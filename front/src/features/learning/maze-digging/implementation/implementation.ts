@@ -1,6 +1,7 @@
 import { runCourseMissionTests } from "../../../../lib/pyodideRunner";
 import { analyzeExecutionError } from "../../../../lib/executionError";
 import type { ImplementationInputLevel } from "../../implementation/inputLevel";
+import type { ImplementationClearRecord } from "../../implementation/answerReveal";
 import { mazeCellKey, type MazeGridCanvasState } from "../../player/mazeGrid.types";
 import { mazeDiggingImplementationContent as content, type ImplementationTest } from "./implementation.content";
 
@@ -15,6 +16,8 @@ export type MazeDiggingImplementationSummary = {
   readonly hintUsage: HintUsage;
   /** 完了時点の入力量レベル（Issue #328）。テストと完了条件はレベルによらず同一。 */
   readonly inputLevel: ImplementationInputLevel;
+  /** 完了記録（解法例・ヒント・AI相談・書き方レベル）。2026-11-28 の共通化で全単元に配線。 */
+  readonly clears?: readonly ImplementationClearRecord[];
 };
 
 export const recordHintUsage = (usage: HintUsage, level: HintLevel): HintUsage => {

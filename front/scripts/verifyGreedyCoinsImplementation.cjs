@@ -320,7 +320,8 @@ assert(resultsHtml.includes('data-error-kind="mismatch"'), "Diagnostics classify
 
 // ---- 画面契約: ライトテーマ、トレース接続（#388） ----
 const impl = name => fs.readFileSync(file(`greedy-coins/implementation/${name}`), "utf8");
-const previewSource = impl("GreedyCoinsImplementationPreview.tsx");
+const previewSource = impl("GreedyCoinsImplementationPreview.tsx")
+  + fs.readFileSync(`${root}/implementation/StandardImplementationShell.tsx`, "utf8");
 assert.match(previewSource, /theme=\{LEARNING_EDITOR_THEME\}/, "editor uses the shared learning theme");
 assert.match(previewSource, /beforeMount=\{setupLearningEditor\}/, "editor setup is shared");
 assert(!previewSource.includes("vs-dark"), "editor is light themed");
