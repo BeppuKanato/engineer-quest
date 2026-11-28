@@ -188,7 +188,13 @@ for (const correct of [true, false]) {
 }
 
 for (const preview of ["bfs/check/BfsCheckPreview.tsx", "bfs/code-check/BfsCodeCheckPreview.tsx", "bfs/consolidation/BfsConsolidationPreview.tsx"]) {
-  const source = fs.readFileSync(file(preview), "utf8");
+  // フェーズ3・5の組み立ては共通の器（assessment/）へ移ったため、器とフックも合わせて読む。
+  const source = fs.readFileSync(file(preview), "utf8")
+    + (preview.includes("/check/") || preview.includes("/code-check/")
+      ? fs.readFileSync(file("assessment/CheckPhaseShell.tsx"), "utf8")
+        + fs.readFileSync(file("assessment/CodeCheckPhaseShell.tsx"), "utf8")
+        + fs.readFileSync(file("assessment/useAssessmentPhase.ts"), "utf8")
+      : "");
   assert.match(source, /useAssessmentFeedback\(/, `${preview}: shared response hook`);
   assert.match(source, /!embedded && <AnswerFeedbackNotice\b/, `${preview}: shared persistent message outside the unit`);
   assert.match(source, /<AssessmentReviewButton\b/, `${preview}: prominent shared review action`);

@@ -178,12 +178,13 @@ const hooks = { ...React,
   useRef(initial) { const index = cursor++; return slots[index] ||= { current: initial }; },
   useEffect(effect) { effect(); },
 };
-const ui = createLoader({ react: hooks, "../../assessment/AnswerFeedback": { AnswerFeedbackNotice: () => null, useAssessmentFeedback() {} } });
+const ui = createLoader({ react: hooks, "../../assessment/AnswerFeedback": { AnswerFeedbackNotice: () => null, useAssessmentFeedback() {} }, "./AnswerFeedback": { AnswerFeedbackNotice: () => null, useAssessmentFeedback() {} } });
 const { DfsCheckPreview } = ui(file("dfs/check/DfsCheckPreview.tsx"));
 const Canvas = ui(file("dfs/check/DfsCheckCanvas.tsx")).DfsCheckCanvas;
 const ReviewButton = ui(file("review/AssessmentReviewButton.tsx")).AssessmentReviewButton;
 const ReviewDialog = ui(file("review/LearningReviewDialog.tsx")).LearningReviewDialog;
-const elements = value => !value || typeof value !== "object" ? [] : Array.isArray(value) ? value.flatMap(elements) : [value, ...elements(value.props?.children)];
+// 組み立てが共通の器（CheckPhaseShell）へ移ったため、器の要素だけはその場で展開して従来どおり木をたどる。
+const elements = value => !value || typeof value !== "object" ? [] : Array.isArray(value) ? value.flatMap(elements) : [value, ...elements(value.props?.children), ...(typeof value.type === "function" && value.type.name === "CheckPhaseShell" ? elements(value.type(value.props)) : [])];
 let tree, props;
 const render = () => { cursor = 0; tree = elements(DfsCheckPreview(props)); };
 const canvas = () => tree.find(element => element.type === Canvas).props;
@@ -242,9 +243,9 @@ assert.deepEqual(JSON.parse(JSON.stringify(summaries[0].assessmentEvidence.recor
 
 const overlay = fs.readFileSync(file("assessment/NodeAnswerOverlay.tsx"), "utf8");
 assert.match(overlay, /prefers-reduced-motion: reduce/u); assert.match(overlay, /answer-cue 700ms ease-in-out 2/u);
-const preview = fs.readFileSync(file("dfs/check/DfsCheckPreview.tsx"), "utf8");
-assert.match(preview, /useAssessmentFeedback\(dfsCheckContent, session, active && !reviewOpen\)/u);
-assert.match(preview, /AnswerFeedbackNotice assessmentId=\{dfsCheckContent.id\}/u);
+const preview = fs.readFileSync(file("dfs/check/DfsCheckPreview.tsx"), "utf8") + fs.readFileSync(file("assessment/CheckPhaseShell.tsx"), "utf8") + fs.readFileSync(file("assessment/useAssessmentPhase.ts"), "utf8");
+assert.match(preview, /useAssessmentFeedback\(content, session, active && !reviewOpen\)/u);
+assert.match(preview, /AnswerFeedbackNotice assessmentId=\{content.id\}/u);
 assert(!/fetch\(|localStorage|sessionStorage/u.test(preview), "The preview does not persist progress");
 for (const relative of ["bfs/check/BfsCheckCanvas.tsx", "dfs/check/DfsCheckCanvas.tsx"]) assert.match(fs.readFileSync(file(relative), "utf8"), /<NodeAnswerOverlay/u);
 console.log("DFS check verified: 8 questions in 4 cycles (push order, visit order choice, no-add judgments, termination), original DFS snapshots/review, soft gate and retries, immutable first results, callback locking, shared answer controls, feedback wiring and standalone scope.");
