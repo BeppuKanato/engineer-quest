@@ -170,7 +170,9 @@ assert.match(renderer, /prefers-reduced-motion: reduce/u);
 assert.match(renderer, /bgcolor: changed \? playerTokens.focus : "transparent"/u);
 assert.match(renderer, /Math.max\(620/u);
 const entry = fs.readFileSync(file(`${feature}/GreedyCoinsCodeMappingPreview.tsx`), "utf8");
-assert.match(entry, /84vw/u); assert.match(entry, /84dvh/u);
+// 枠は共通シェル PlayerPhaseShell が担う。
+assert.match(fs.readFileSync(`${root}/player/PlayerPhaseShell.tsx`, "utf8"), /84vw/u);
+assert.match(fs.readFileSync(`${root}/player/PlayerPhaseShell.tsx`, "utf8"), /84dvh/u);
 assert.match(entry, /onComplete\?: \(\) => void/u); assert.match(entry, /endAction/u);
 assert(!/fetch\(|localStorage/u.test(entry));
 console.log(`Greedy-coins code mapping verified: ${content.steps.length} frames (define + 43 CPython line executions), byte-exact 8-line contract greedy-coins-v1, all CPython lines/locals, 9 phase-2 checkpoints on the result.append(coin) line, shared rendering and standalone preview.`);

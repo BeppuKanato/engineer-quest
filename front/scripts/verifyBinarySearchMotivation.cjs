@@ -138,7 +138,9 @@ const canvasSource = fs.readFileSync(`${feature}/BinarySearchMotivationCanvas.ts
 assert(canvasSource.includes("ArrayDrawing") && canvasSource.includes("GraphViewport") && canvasSource.includes("PhaseNextButton"));
 assert(!/#[0-9a-fA-F]{6}/.test(canvasSource), "No raw HEX colors in the unit canvas");
 const previewSource = fs.readFileSync(`${feature}/BinarySearchMotivationPreview.tsx`, "utf8");
-assert.match(previewSource, /width: "84vw", height: "84dvh"/);
+// 枠は共通シェル PlayerPhaseShell が担う（84vw / 84dvh の内枠）。
+const shellSource = fs.readFileSync(`${root}/player/PlayerPhaseShell.tsx`, "utf8");
+assert.match(shellSource, /width: embedded \? "100%" : "84vw", height: embedded \? "100%" : "84dvh"/);
 // 接続ポートは単元フロー（接続Issue）向けの任意 props。単品では未指定で従来どおり動き、外部通信や保存は持たない。
 assert.match(previewSource, /onComplete\?: \(\) => void/);
 assert.doesNotMatch(previewSource, /fetch\(|localStorage/);
