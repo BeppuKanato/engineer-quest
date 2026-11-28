@@ -165,6 +165,10 @@ export function AiConsultationPanel({
         anchor="right"
         open={open}
         onClose={() => setOpen(false)}
+        // MUI の Drawer 本体の z-index は drawer（1200）で、アプリヘッダーは
+        // drawer + 1（1201）のため、そのままではパネルの上部がヘッダーの裏に
+        // 隠れる。パネル全体を見せるため、ヘッダーより上に上げる。
+        sx={{ zIndex: 1300 }}
         PaperProps={{ sx: { width: "min(430px, 94vw)", display: "flex", flexDirection: "column" } }}
       >
         <Box sx={{ bgcolor: "#eff6ff", px: 2, pt: 1.5, pb: 1, borderBottom: "1px solid #bfdbfe", flexShrink: 0 }}>
