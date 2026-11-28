@@ -1,6 +1,6 @@
 "use client";
 import { Alert, Box, Button, Typography, Stack, TextField } from "@mui/material";
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { LearningUnitPreview, type LearningUnitDefinition, type LearningUnitPreviewProps, type UnitPhaseView } from "../unit/LearningUnitPreview";
 import { weightedMaterials } from "./content";
 import { WeightedQuestionFigure } from "./WeightedQuestionFigure";
@@ -12,6 +12,10 @@ import { LearningReviewDialog } from "../review/LearningReviewDialog";
 import { ParsonsBoard } from "../bfs/consolidation/ParsonsBoard";
 import { ImplementationLevelSelector } from "../implementation/ImplementationLevelSelector";
 import { useImplementationInputLevel } from "../implementation/useImplementationInputLevel";
+import { courseIdFromDraftKey, type ImplementationClearRecord } from "../implementation/answerReveal";
+import { checkUsedAiConsultation } from "../implementation/checkAiConsultation";
+import { useSolutionRevealAttempt } from "../implementation/useSolutionRevealAttempt";
+import { useUserSession } from "@/app/component/userSession";
 import { preparePyodide, runCourseMissionTests } from "../../../lib/pyodideRunner";
 import { analyzeExecutionError } from "../../../lib/executionError";
 import { weightedTests, weightedTemplates, validWeightedResult } from "./implementation";
@@ -49,8 +53,19 @@ function Assessment({mode,stage,active=true,onLearningEvent,onComplete,advancePe
 const hintTexts=["距離表g、前の場所parent、未選択の候補frontierを使います。","最小の候補を選び、ゴールであれば経路を復元し、そうでなければ隣のコストを比較します。","while frontier と if candidate < g.get(v, float('inf')) を使い、条件を満たすときだけ更新します。","経路の復元は、ゴールからparentを逆にたどります。基本のグラフでゴールFに着いたとき、たどる順は F → D → B → A です。まず path = [F] とし、先頭がスタートAになるまで、先頭の場所のparentをpathの先頭に足していくと、[F] → [D, F] → [B, D, F] → [A, B, D, F] と変わります。この最後のpathが、スタートからゴールまでの経路です。"];
 function Implementation({mode,active=true,onLearningEvent,onComplete,onShowFinalResult,codeDraftBaseKey,onCodeDraftError,advancePending}:PhaseProps&{mode:WeightedSearchMode}){
   const templates=useMemo(()=>weightedTemplates(mode),[mode]),tests=useMemo(()=>weightedTests(mode),[mode]);
-  const {level,code,setCode,selectLevel}=useImplementationInputLevel({draftBaseKey:codeDraftBaseKey??"preview:"+mode,templates,onDraftError:onCodeDraftError});
+  const draftBaseKey=codeDraftBaseKey??"preview:"+mode;
+  const {level,code,setCode,selectLevel}=useImplementationInputLevel({draftBaseKey,templates,onDraftError:onCodeDraftError});
   const [running,setRunning]=useState(false),[ready,setReady]=useState<"loading"|"ready"|"error">("loading"),[outcomes,setOutcomes]=useState<{id:string;passed:boolean;actual?:unknown;error?:string}[]>([]),[runs,setRuns]=useState(0),[hints,setHints]=useState<number[]>([0,0,0,0,0]),[openHint,setOpenHint]=useState<number|null>(null),[passedCode,setPassedCode]=useState<string|null>(null);
+  // 完了記録（clears）。解法例のバルブはこの単元には無いため viewedSolution は常に false で、
+  // ヒント・AI相談・書き方レベルを記録する（2026-11-28 の共通化で全単元に配線）。
+  const {attempt,resetAttempt}=useSolutionRevealAttempt(draftBaseKey);
+  const attemptRef=useRef(attempt);attemptRef.current=attempt;
+  const {firebaseUser}=useUserSession();
+  const buildClearRecord=useCallback(async():Promise<ImplementationClearRecord>=>{
+    const current=attemptRef.current;
+    const usedAiConsultation=await checkUsedAiConsultation(async()=>{if(!firebaseUser)throw new Error("unauthenticated");return firebaseUser.getIdToken();},courseIdFromDraftKey(draftBaseKey),current.startedAt);
+    return {completedAt:new Date().toISOString(),viewedSolution:current.viewedSolution,usedAiConsultation,usedHint:hints.some(count=>count>0),inputLevel:level};
+  },[firebaseUser,draftBaseKey,hints,level]);
   const busy=useRef(false), mounted=useRef(true);
   const [loadRevision,setLoadRevision]=useState(0);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
@@ -62,7 +77,7 @@ function Implementation({mode,active=true,onLearningEvent,onComplete,onShowFinal
     const passed=rows.length===tests.length&&rows.every(r=>r.passed);
     onLearningEvent?.({eventType:"implementation_test_result",payload:{count:next,code,level,results:rows.map(r=>({id:r.id,passed:r.passed,error:r.error??(r.passed?null:"mismatch")}))}});
     setRunning(false);busy.current=false;
-    if(passed){setPassedCode(code);onLearningEvent?.({eventType:"implementation_complete",payload:{testRuns:next,hintUsage:hints,code,level}});onComplete({code,testRuns:next,hintUsage:hints,inputLevel:level});}
+    if(passed){setPassedCode(code);onLearningEvent?.({eventType:"implementation_complete",payload:{testRuns:next,hintUsage:hints,code,level}});void (async()=>{const record=await buildClearRecord();onComplete({code,testRuns:next,hintUsage:hints,inputLevel:level,clears:[record]});resetAttempt();})();}
   };
   const hint=(n:number)=>{const next=hints.map((v,i)=>i===n?v+1:v);setHints(next);setOpenHint(n);onLearningEvent?.({eventType:"hint_open",payload:{level:n+1,count:next[n]}});};
   const p=weightedMaterials[mode].consolidation.questions.find(q=>q.kind==="parsons") as ParsonsQuestion|undefined;
