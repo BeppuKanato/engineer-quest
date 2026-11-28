@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "verify:learning-player": "node scripts/verifyLearningPlayer.cjs",
+    "verify:predictions": "node scripts/verifyPredictions.cjs",
     "verify:bfs-motivation": "node scripts/verifyBfsMotivation.cjs",
     "verify:dfs-motivation": "node scripts/verifyDfsMotivation.cjs",
     "verify:wall-extension-motivation": "node scripts/verifyWallExtensionMotivation.cjs",
