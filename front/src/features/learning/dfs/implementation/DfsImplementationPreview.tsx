@@ -43,7 +43,7 @@ function DfsOrderCelebration() {
   const graph = graphFromInput(graphInputText(sample.inputText));
   const visitIndex = Object.fromEntries(sample.expected.map((node, index) => [node, index + 1]));
   return <GraphFigure nodes={graph.nodes} edges={graph.edges} start={graph.start}
-    distances={visitIndex} animate label="訪れた順に場所が広がる図" />;
+    distances={visitIndex} animate treasures={sample.treasures} startRobot label="訪れた順に場所が広がる図" />;
 }
 
 /** 橋渡しカードのイラスト。実線の行＝もう書かれている、青い点線の空白＝自分で書く場所。 */
@@ -257,7 +257,7 @@ export function DfsImplementationPreview({ embedded = false, onComplete, onLearn
         return <Box sx={{ flexShrink: 0, border: "2px solid #2563eb", borderRadius: 3, bgcolor: "#fff", px: 2, py: 1.25 }}>
           <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
             {bandGraph && <Box aria-hidden sx={{ width: 96, height: 96, flexShrink: 0, borderRadius: 1.5, overflow: "hidden" }}>
-              <GraphFigure nodes={bandGraph.nodes} edges={bandGraph.edges} start={bandGraph.start} label="" />
+              <GraphFigure nodes={bandGraph.nodes} edges={bandGraph.edges} start={bandGraph.start} treasures={bandTest?.treasures} startRobot label="" />
             </Box>}
             <Box sx={{ minWidth: 0 }}>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
@@ -413,14 +413,14 @@ export function DfsImplementationPreview({ embedded = false, onComplete, onLearn
               <Typography component="p" sx={{ fontSize: 14, fontWeight: 700, mt: 1.5 }}>{content.statement.exampleInputLabel}</Typography>
               <Box component="pre" sx={{ m: 0, mt: 0.5, p: 1.5, bgcolor: "#f8fafc", border: "1px solid #e5e7eb", borderRadius: 1.5, fontFamily: "monospace", fontSize: 15 }}>{sampleTest.inputText}</Box>
               <Box aria-hidden sx={{ height: 190, mt: 1, border: "1px solid #e5e7eb", borderRadius: 1, overflow: "hidden" }}>
-                <GraphFigure {...graphFromInput(graphInputText(sampleTest.inputText))} label={content.statement.exampleInputLabel} />
+                <GraphFigure {...graphFromInput(graphInputText(sampleTest.inputText))} treasures={sampleTest.treasures} startRobot label={content.statement.exampleInputLabel} />
               </Box>
               <Typography component="p" sx={{ fontSize: 16, fontWeight: 900, mt: 2.5 }}>{content.statement.outputLabel}</Typography>
               <Typography component="p" sx={{ fontSize: 15, lineHeight: 1.8, mt: 0.5 }}>{content.statement.outputFormat}</Typography>
               <Typography component="p" sx={{ fontSize: 14, fontWeight: 700, mt: 1.5 }}>{content.statement.exampleOutputLabel}</Typography>
               <Box component="pre" sx={{ m: 0, mt: 0.5, p: 1.5, bgcolor: "#f8fafc", border: "1px solid #e5e7eb", borderRadius: 1.5, fontFamily: "monospace", fontSize: 15 }}>{expectedOutputText(sampleTest)}</Box>
               <Box aria-hidden sx={{ height: 190, mt: 1, border: "1px solid #e5e7eb", borderRadius: 1, overflow: "hidden" }}>
-                <GraphFigure {...graphFromInput(graphInputText(sampleTest.inputText))} distances={Object.fromEntries(sampleTest.expected.map((node, index) => [node, index + 1]))} label={content.statement.exampleOutputLabel} />
+                <GraphFigure {...graphFromInput(graphInputText(sampleTest.inputText))} distances={Object.fromEntries(sampleTest.expected.map((node, index) => [node, index + 1]))} treasures={sampleTest.treasures} startRobot label={content.statement.exampleOutputLabel} />
               </Box>
             </>}
             <Typography component="p" sx={{ fontSize: 16, fontWeight: 900, mt: 2.5 }}>{content.statement.constraintsLabel}</Typography>
