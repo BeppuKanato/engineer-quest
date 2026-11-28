@@ -3,9 +3,9 @@
 import { Box } from "@mui/material";
 import { useReducedMotion } from "framer-motion";
 
-import { GraphEdges, GraphNodes, GraphViewport } from "../../player/GraphDrawing";
-import { playerTokens } from "../../player/player.tokens";
-import type { ConsolidationGraph as Graph } from "./consolidation.graphs";
+import { GraphEdges, GraphNodes, GraphViewport } from "../player/GraphDrawing";
+import { playerTokens } from "../player/player.tokens";
+import type { ConsolidationGraph as Graph } from "../bfs/consolidation/consolidation.graphs";
 
 /** ノード・辺は共通描画のみ。出発点の注記と回答ボタンだけを重ねる。 */
 export function ConsolidationGraph({ graph, start, onSelect, minHeight = 320 }: { graph: Graph; start: string; onSelect?: (id: string) => void; minHeight?: number }) {

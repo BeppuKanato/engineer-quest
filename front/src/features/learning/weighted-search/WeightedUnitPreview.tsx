@@ -9,7 +9,7 @@ import { activeQuestion, advanceAssessment, answerQuestion, assessmentComplete, 
 import { useAssessmentObservation } from "../instrumentation/useAssessmentObservation";
 import { AnswerFeedbackNotice, useAssessmentFeedback } from "../assessment/AnswerFeedback";
 import { LearningReviewDialog } from "../review/LearningReviewDialog";
-import { ParsonsBoard } from "../bfs/consolidation/ParsonsBoard";
+import { ParsonsBoard } from "../consolidation/ParsonsBoard";
 import { ImplementationLevelSelector } from "../implementation/ImplementationLevelSelector";
 import { useImplementationInputLevel } from "../implementation/useImplementationInputLevel";
 import { preparePyodide, runCourseMissionTests } from "../../../lib/pyodideRunner";

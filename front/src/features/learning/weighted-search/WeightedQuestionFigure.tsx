@@ -1,6 +1,6 @@
 import { Box, Typography } from "@mui/material";
 import type { AssessmentAnswer, AssessmentContent, ParsonsQuestion } from "../assessment/assessment";
-import { ParsonsBoard } from "../bfs/consolidation/ParsonsBoard";
+import { ParsonsBoard } from "../consolidation/ParsonsBoard";
 import { parsonsMovableSegments } from "../bfs/consolidation/parsonsOrderFeedback";
 import type { WeightedSearchMode } from "../graphs/weightedSearch";
 import { weightedMaterials } from "./content";

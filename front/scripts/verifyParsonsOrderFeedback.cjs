@@ -20,7 +20,7 @@ function load(filename) {
 }
 const root = path.resolve(__dirname, "../src/features/learning");
 const { parsonsKeepLineIds, isParsonsOrderCorrect } = load(`${root}/bfs/consolidation/parsonsOrderFeedback.ts`);
-const { ParsonsBoard } = load(`${root}/bfs/consolidation/ParsonsBoard.tsx`);
+const { ParsonsBoard } = load(`${root}/consolidation/ParsonsBoard.tsx`);
 const { createElement } = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const sorted = set => [...set].sort();

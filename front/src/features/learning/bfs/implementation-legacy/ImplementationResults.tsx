@@ -2,7 +2,7 @@ import { Box, Typography } from "@mui/material";
 
 import { ImplementationTestResults, type ImplementationTestRow } from "../../implementation/ImplementationTestResults";
 import { playerTokens } from "../../player/player.tokens";
-import { ConsolidationGraph } from "../consolidation/ConsolidationGraph";
+import { ConsolidationGraph } from "../../consolidation/ConsolidationGraph";
 import { bfsImplementationContent as content } from "./implementation.content";
 import { resultKinds, type TestOutcome } from "./implementation";
 
