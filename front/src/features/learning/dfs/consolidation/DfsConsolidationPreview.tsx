@@ -1,121 +1,41 @@
 "use client";
-import { assessmentEvidence } from "../../assessment/assessment";
 
-import { Box, Button, Typography } from "@mui/material";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { DiagnosisResult } from "../../app/DiagnosisResult";
-import { PhaseNextButton } from "../../app/PhaseNextButton";
-import { AnswerFeedbackNotice, useAssessmentFeedback } from "../../assessment/AnswerFeedback";
-import { useAssessmentCompletion } from "../../assessment/useAssessmentCompletion";
-import {
-  activeQuestion, advanceAssessment, answerQuestion, assessmentComplete, createAssessmentState, diagnoseAssessment, type AssessmentAnswer,
-} from "../../assessment/assessment";
-import { ConsolidationGraph } from "../../bfs/consolidation/ConsolidationGraph";
-import { ParsonsBoard, parsonsQuestionBodySx } from "../../bfs/consolidation/ParsonsBoard";
-import { useAssessmentObservation } from "../../instrumentation/useAssessmentObservation";
+import type { ReactNode } from "react";
+
+import type { AssessmentAnswer } from "../../assessment/assessment";
+import { ConsolidationGraph } from "../../consolidation/ConsolidationGraph";
+import { ConsolidationShell, type ConsolidationShellConfig } from "../../consolidation/ConsolidationShell";
 import type { LearningInstrumentation } from "../../instrumentation/useLearningVisit";
 import type { UnitPhaseSummary } from "../../unit/unit.types";
-import { playerTokens } from "../../player/player.tokens";
-import { AssessmentReviewButton } from "../../review/AssessmentReviewButton";
-import { LearningReviewDialog } from "../../review/LearningReviewDialog";
 import { DfsCodeMappingCanvas } from "../code-mapping/DfsCodeMappingCanvas";
 import { dfsCodeMappingContent } from "../code-mapping/codeMapping.content";
 import { dfsConsolidationContent as content, type DfsConsolidationQuestion } from "./consolidation.content";
 
+type Canvas = Parameters<typeof DfsCodeMappingCanvas>[0]["canvas"];
+
+const config: ConsolidationShellConfig<typeof content, DfsConsolidationQuestion, UnitPhaseSummary, Canvas> = {
+  content,
+  sectionLabel: "DFSの応用問題",
+  outerLabel: content.stageName,
+  Figure: ({ question, submit, interactionDisabled }) => question.kind === "parsons" ? null : (
+    <ConsolidationGraph {...question.scene} minHeight={0}
+      onSelect={question.kind === "node" && !interactionDisabled ? (id: string) => submit({ kind: "node", nodeId: id } as AssessmentAnswer) : undefined} />
+  ),
+  reviewContent: dfsCodeMappingContent,
+  renderReviewCanvas: canvas => <DfsCodeMappingCanvas canvas={canvas} />,
+  // DFS は完了通知が共通フック経由で、操作不可の判定も「正解済み」基準（従来の挙動をそのまま残す）。
+  completionViaHook: true,
+  interaction: "recordSolved",
+  orderFeedbackActive: "attempt",
+  diagnosisFooter: "retryAndNext",
+  gateReviewOnActive: true,
+};
+
+/** 画面の器は共通シェル（ConsolidationShell）へ寄せた（2026-11-28 共通化）。 */
 export function DfsConsolidationPreview({ embedded = false, active = true, onLearningEvent, onComplete, onNext, nextLabel, advancePending = false, achievements }: LearningInstrumentation & {
   embedded?: boolean; onComplete?: (summary: UnitPhaseSummary) => void; onNext?: () => void; nextLabel?: string;
   advancePending?: boolean; achievements?: ReactNode;
 } = {}) {
-  const [session, setSession] = useState(() => createAssessmentState(content));
-  const [review, setReview] = useState<DfsConsolidationQuestion | null>(null);
-  const captionRef = useRef<HTMLParagraphElement>(null);
-  const question = activeQuestion(content, session);
-  const complete = assessmentComplete(content, session);
-  const record = session.records.find(entry => entry.questionId === question?.id);
-  const attempt = record?.attempts.at(-1);
-  const diagnosis = complete ? diagnoseAssessment(content, session) : null;
-  const advanceLabel = session.position === content.questions.length - 1 ? "結果を見る" : "次の問題へ";
-
-  useAssessmentObservation(content, session, onLearningEvent, active, review?.id);
-  useAssessmentFeedback(content, session, active && !review);
-  useAssessmentCompletion(complete, diagnosis?.correct ?? 0, content.questions.length, onComplete, assessmentEvidence(content, session));
-
-  useEffect(() => {
-    captionRef.current?.focus({ preventScroll: question?.kind === "parsons" && (record?.attemptCount ?? 0) > 0 });
-  }, [question?.id, question?.kind, complete, record?.attemptCount]);
-
-  function submit(answer: AssessmentAnswer) {
-    if (!question) return;
-    setSession(current => current.records.find(entry => entry.questionId === question.id)?.solved
-      ? current : answerQuestion(content, current, question.id, answer));
-  }
-
-  function advance() {
-    if (question) setSession(current => advanceAssessment(content, current, question.id));
-  }
-
-  return <Box component={embedded ? "div" : "main"} aria-label={content.stageName}
-    sx={{ minHeight: embedded ? 0 : "100dvh", height: embedded ? "100%" : undefined, display: "grid", placeItems: "center", bgcolor: playerTokens.background, color: playerTokens.text }}>
-    <Box component="section" aria-label={complete ? "応用問題の結果" : "DFSの応用問題"}
-      sx={{ width: embedded ? "100%" : "84vw", height: embedded ? "100%" : "84dvh", minHeight: embedded ? 0 : 500, p: 1, display: "flex", flexDirection: "column" }}>
-      <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column",
-        ...(question?.kind === "parsons" ? parsonsQuestionBodySx : {}) }}>
-        <Typography ref={captionRef} component="p" tabIndex={-1} aria-live="polite" aria-atomic="true"
-          sx={{ fontWeight: 700, textAlign: "center", fontSize: "clamp(18px, 1.5vw, 30px)", flexShrink: 0,
-            minHeight: question?.kind === "parsons" ? 0 : "3em", display: "grid", alignItems: "center", mb: 1, outline: "none" }}>
-          {diagnosis ? "応用問題の結果" : question?.prompt}
-        </Typography>
-        {!embedded && <AnswerFeedbackNotice assessmentId={content.id} />}
-        {question && question.kind !== "parsons" && <>
-          <Box sx={{ width: "100%", height: "min(54dvh, 600px)", flexShrink: 0, display: "flex" }}>
-            <ConsolidationGraph {...question.scene} minHeight={0}
-              onSelect={question.kind === "node" && !record?.solved ? nodeId => submit({ kind: "node", nodeId }) : undefined} />
-          </Box>
-          <Typography component="p" sx={{ textAlign: "center", fontSize: 16, fontWeight: 700, flexShrink: 0, my: 1 }}>{question.instruction}</Typography>
-          {question.kind === "choice" && <Box role="group" aria-label="解答の選択肢"
-            sx={{ display: "flex", flexShrink: 0, flexWrap: "wrap", gap: 1, justifyContent: "center" }}>
-            {question.choices.map(choice => <Button key={choice.id} type="button" variant="outlined" disableRipple disabled={record?.solved} data-choice-id={choice.id}
-              onClick={() => submit({ kind: "choice", choiceId: choice.id })}
-              sx={{ border: `2px solid ${playerTokens.focus}`, borderRadius: 999, color: playerTokens.text, bgcolor: playerTokens.surface,
-                fontSize: 16, fontWeight: 700, minHeight: 48, px: 2,
-                "&:hover": { bgcolor: playerTokens.layers.layer0, border: `2px solid ${playerTokens.focus}` } }}>
-              {choice.text}
-            </Button>)}
-          </Box>}
-        </>}
-        {question?.kind === "parsons" && <ParsonsBoard key={question.id} question={question} code={content.code} onAnswer={submit}
-          scrollable disabled={record?.solved} instruction={question.instruction}
-          attemptActions={attempt && {
-            correct: attempt.correct, message: attempt.correct ? question.correctFeedback : question.incorrectFeedback,
-            advanceLabel, onReview: () => setReview(question), onAdvance: advance,
-          }}
-          orderFeedback={{
-            solutionLineIds: question.correctAnswer.lineIds, interchangeableLineGroups: question.interchangeableLineGroups,
-            active: !!attempt, submittedLineIds: attempt?.answer.kind === "order" ? attempt.answer.lineIds : undefined,
-          }} />}
-        {diagnosis && <DiagnosisResult diagnosis={diagnosis} reviewLabel={content.reviewLabel}
-          onReviewTag={tag => setReview(content.questions.find(item => item.tags.includes(tag)) ?? null)}>
-          {achievements}
-        </DiagnosisResult>}
-      </Box>
-      {/* 下部の固定ゾーン（#298、他単元と共通）: 回答中は再回答の注記と進行操作、診断後は解き直しと次への導線を置く。 */}
-      {question && question.kind !== "parsons" && attempt && <Box sx={{ flexShrink: 0, borderTop: `1px solid ${playerTokens.layers.layer1}`, mt: 1 }}>
-        {!attempt.correct && <Typography component="p" sx={{ textAlign: "center", mt: 1, flexShrink: 0 }}>再回答するか、正解していなくても次へ進めます。結果には初回の回答を使います。</Typography>}
-        <Box sx={{ mt: 1, flexShrink: 0, display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "center" }}>
-          {!attempt.correct && <AssessmentReviewButton label={content.reviewLabel} onClick={() => setReview(question)} />}
-          <Button variant="contained" onClick={advance} sx={{ minHeight: 48, px: 3, fontSize: 16, fontWeight: 700,
-            bgcolor: playerTokens.focus, color: playerTokens.surface, "&:hover": { bgcolor: playerTokens.states.processing.stroke } }}>
-            {advanceLabel}
-          </Button>
-        </Box>
-      </Box>}
-      {diagnosis && <Box sx={{ flexShrink: 0, borderTop: `1px solid ${playerTokens.layers.layer1}`, mt: 1, pt: 1, display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 1 }}>
-        <Button variant="outlined" onClick={() => setSession(createAssessmentState(content))}
-          sx={{ color: playerTokens.text, borderColor: playerTokens.control, minHeight: 48 }}>もう一度解く</Button>
-        {onNext && <PhaseNextButton label={nextLabel ?? "次へ進む"} disabled={advancePending} onClick={onNext} />}
-      </Box>}
-    </Box>
-    {active && review && <LearningReviewDialog content={dfsCodeMappingContent} stepIds={review.reviewStepIds} onLearningEvent={onLearningEvent}
-      renderCanvas={canvas => <DfsCodeMappingCanvas canvas={canvas} />} onClose={() => setReview(null)} />}
-  </Box>;
+  return <ConsolidationShell config={config} embedded={embedded} onLearningEvent={onLearningEvent} active={active}
+    onComplete={onComplete} onNext={onNext} nextLabel={nextLabel} advancePending={advancePending} diagnosisChildren={achievements} />;
 }
