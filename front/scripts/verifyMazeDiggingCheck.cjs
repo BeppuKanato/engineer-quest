@@ -221,12 +221,13 @@ const hooks = { ...React,
   useRef(initial) { const index = cursor++; return slots[index] ||= { current: initial }; },
   useEffect() {},
 };
-const ui = createLoader({ react: hooks, "../../assessment/AnswerFeedback": { AnswerFeedbackNotice: () => null, useAssessmentFeedback() {} } });
+const ui = createLoader({ react: hooks, "../../assessment/AnswerFeedback": { AnswerFeedbackNotice: () => null, useAssessmentFeedback() {} }, "./AnswerFeedback": { AnswerFeedbackNotice: () => null, useAssessmentFeedback() {} } });
 const { MazeDiggingCheckPreview } = ui(file("maze-digging/check/MazeDiggingCheckPreview.tsx"));
 const Canvas = ui(file("maze-digging/check/MazeDiggingCheckCanvas.tsx")).MazeDiggingCheckCanvas;
 const ReviewButton = ui(file("review/AssessmentReviewButton.tsx")).AssessmentReviewButton;
 const ReviewDialog = ui(file("review/LearningReviewDialog.tsx")).LearningReviewDialog;
-const elements = value => !value || typeof value !== "object" ? [] : Array.isArray(value) ? value.flatMap(elements) : [value, ...elements(value.props?.children)];
+// 組み立てが共通の器（CheckPhaseShell）へ移ったため、器の要素だけはその場で展開して従来どおり木をたどる。
+const elements = value => !value || typeof value !== "object" ? [] : Array.isArray(value) ? value.flatMap(elements) : [value, ...elements(value.props?.children), ...(typeof value.type === "function" && value.type.name === "CheckPhaseShell" ? elements(value.type(value.props)) : [])];
 let tree;
 const render = () => { cursor = 0; tree = elements(MazeDiggingCheckPreview({})); };
 const canvasProps = () => tree.find(element => element.type === Canvas).props;
@@ -272,13 +273,13 @@ for (const q of [count, deadEnd, total]) {
 assert(tree.some(element => element.props?.children === content.completion.caption), "Completion shows the completion caption");
 assert.equal(canvasProps().questionId, undefined);
 
-const previewSource = fs.readFileSync(file("maze-digging/check/MazeDiggingCheckPreview.tsx"), "utf8");
+const previewSource = fs.readFileSync(file("maze-digging/check/MazeDiggingCheckPreview.tsx"), "utf8") + fs.readFileSync(file("assessment/CheckPhaseShell.tsx"), "utf8") + fs.readFileSync(file("assessment/useAssessmentPhase.ts"), "utf8");
 // レイアウト契約（#298）: 3段組。図は固定高の枠の中で表示し、進行操作は下部の固定ゾーンに置く。
 assert.match(previewSource, /height: "min\(54dvh, 600px\)", flexShrink: 0/, "check canvas sits in a fixed-height frame (#298)");
 assert.match(previewSource, /flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column"/, "check body flows in the middle scroll region (#298)");
 assert.match(previewSource, /borderTop: `1px solid/, "advance actions live in the fixed bottom zone (#298)");
 assert.match(previewSource, /aria-label="解答の選択肢"/, "choice questions render a labelled choice group");
-assert.match(previewSource, /advanceAssessment\(mazeDiggingCheckContent, current, question\.id\)/);
+assert.match(previewSource, /advanceAssessment\(content, current, question\.id\)/);
 assert.match(previewSource, /"結果を見る" : "次の問題へ"/);
 assert(fs.readFileSync(path.resolve(__dirname, "../src/app/learning-preview/[contentId]/page.tsx"), "utf8")
   .includes('contentId === "maze-digging-check"'), "Standalone preview is registered");
