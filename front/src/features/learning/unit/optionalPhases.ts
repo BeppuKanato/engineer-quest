@@ -10,16 +10,17 @@ import type { UnitOptionalPhase } from "./unit.types";
  * 1.5 / 6.5 専用の分岐を表示側に書かない。
  *
  * 中身の用意状況（2026-11-28 時点）:
- * - 予測・実験（1.5）: 独立した画面・遷移先は無い（独立フェーズ化はしない
- *   ことが決まった）。予測の設問は全9単元のフェーズ2のステップ内にある
- *   （G1-a の仕組み。非採点で、評価・完了・毎日の復習に数えない）。
- *   波マップの置き場所と推薦の受け口は表示側がこのカタログを読む。
  * - 実装の橋渡し（6.5）: フェーズ7の画面内ダイアログとして BFS・DFS・
  *   二分探索・ダイクストラ・A* にある。他単元（バブルソート・穴掘り法・
  *   棒倒し法・貪欲法）のフェーズ7にはまだ無い。
+ *
+ * 1.5「予測・実験」は 2026-11-28 の Kanato の決定で、任意フェーズとしての
+ * 概念自体を廃止した。予測は独立フェーズに切り出さず、フェーズ2内の
+ * 予測パートとして全9単元に実装する方針に変わったため、カタログにも
+ * 載せない（波マップ・流れ・推薦のどこにも 1.5 は出ない）。予測の設問は
+ * 非採点で、評価・完了・毎日の復習に数えない（G1-a の仕組み）。
  */
 export const unitOptionalPhases: readonly UnitOptionalPhase[] = [
-  { id: "optional-prediction", name: "予測・実験", anchorPhase: 1, side: "above", timing: "予想してみよう", icon: "prediction", availability: "always" },
   { id: "optional-bridge", name: "実装の橋渡し", anchorPhase: 6, side: "below", timing: "段階6のあと", icon: "bridge", availability: "mission" },
 ];
 
