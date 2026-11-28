@@ -129,6 +129,8 @@ assert.match(renderer, /prefers-reduced-motion: reduce/u);
 assert.match(renderer, /bgcolor: changed \? playerTokens.focus : "transparent"/u);
 assert.match(renderer, /Math.max\(620/u);
 const entry = fs.readFileSync(file(`${feature}/DfsCodeMappingPreview.tsx`), "utf8");
-assert.match(entry, /84vw/u); assert.match(entry, /84dvh/u);
+// 枠は共通シェル PlayerPhaseShell が担う。
+assert.match(fs.readFileSync(`${root}/player/PlayerPhaseShell.tsx`, "utf8"), /84vw/u);
+assert.match(fs.readFileSync(`${root}/player/PlayerPhaseShell.tsx`, "utf8"), /84dvh/u);
 assert(!/fetch\(|localStorage/u.test(entry));
 console.log("DFS code mapping verified: 68 frames, byte-exact 12-line contract, all CPython lines/locals, 17 original checkpoints, intermediate pop/mark states, shared rendering and standalone controls.");

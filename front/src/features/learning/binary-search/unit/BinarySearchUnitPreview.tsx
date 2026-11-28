@@ -1,6 +1,7 @@
 "use client";
 
 import { LearningUnitPreview, type LearningUnitDefinition, type LearningUnitPreviewProps } from "../../unit/LearningUnitPreview";
+import { bridgeOptionalPhaseId } from "../../unit/optionalPhases";
 import { BinarySearchCheckPreview } from "../check/BinarySearchCheckPreview";
 import { BinarySearchCodeCheckPreview } from "../code-check/BinarySearchCodeCheckPreview";
 import { BinarySearchCodeMappingPreview } from "../code-mapping/BinarySearchCodeMappingPreview";
@@ -29,6 +30,7 @@ const binarySearchUnit = {
   },
   resultFigure: <BinarySearchResultFigure />,
   finalResult: binarySearchImplementationContent.result,
+  optionalPhaseIds: [bridgeOptionalPhaseId],
   keepHiddenPlayersRunning: true,
   // 結果画面は単元専用の UnitResultScreens（到達図を内包する確定形）を差し込む。
   renderResultScreen: ({ phase, summary, onNext, achievements, goalAchievement }) => (

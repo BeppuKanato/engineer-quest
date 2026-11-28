@@ -1,4 +1,4 @@
-import { defineLearningContent, type LearningStep } from "../../player/content.types";
+import { defineLearningContent, type LearningStep, type StepPrediction } from "../../player/content.types";
 import {
   bubbleSortComparisons, bubbleSortMainValues, runBubbleSort,
 } from "../bubbleSort";
@@ -52,6 +52,19 @@ comparisons.forEach((comparison, index) => {
     caption: `${comparison.pair[0]} と ${comparison.pair[1]} を比べて、${comparison.swapped ? "入れ替えます" : "そのままにします"}。`,
     // その周の間は、まだ確定した範囲はない（確定は周の終わりのステップで示す）。
     canvas: snapshot(comparison.after, pair, values.length - (comparison.pass - 1), comparison.swapped ? pair : null),
+    // 予測（非採点。評価・完了・毎日の復習には数えない）。正解は比較記録の swapped から決まる。
+    ...(comparison.pass === 1 && comparison.j <= 1
+      ? {
+          prediction: {
+            prompt: `${comparison.pair[0]} と ${comparison.pair[1]} を比べます。どうなる？`,
+            choices: [
+              { id: "swap", text: "入れ替える" },
+              { id: "stay", text: "そのままにしておく" },
+            ],
+            correctChoiceId: comparison.swapped ? "swap" : "stay",
+          } satisfies StepPrediction,
+        }
+      : {}),
   });
   const isLastOfPass = index === comparisons.length - 1 || comparisons[index + 1].pass !== comparison.pass;
   if (isLastOfPass) {
@@ -59,6 +72,20 @@ comparisons.forEach((comparison, index) => {
       id: `pass-end-${comparison.pass}`,
       caption: passEndCaptions[comparison.pass - 1],
       canvas: snapshot(comparison.after, null, values.length - comparison.pass, null),
+      // 予測（非採点）。この周で右端に決まる値は、比較後の配列の右端の値。
+      ...(comparison.pass === 1
+        ? {
+            prediction: {
+              prompt: "この周で、右端に決まるのはどの数？",
+              choices: [
+                { id: "left2", text: String(comparison.after[comparison.after.length - 3]) },
+                { id: "left1", text: String(comparison.after[comparison.after.length - 2]) },
+                { id: "fixed", text: String(comparison.after[comparison.after.length - 1]) },
+              ],
+              correctChoiceId: "fixed",
+            } satisfies StepPrediction,
+          }
+        : {}),
     });
   }
 });

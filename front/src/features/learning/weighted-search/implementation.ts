@@ -42,3 +42,22 @@ export function weightedTemplates(mode:WeightedSearchMode) {
   return {full:lines[0].text+"\n    raise NotImplementedError # ここを書く\n",skeleton:replace(["select-min","candidate","update-distance","update-parent","add-frontier","reconstruct"]), "fill-in":replace(["select-min","update-distance","update-parent"])};
 }
 export const weightedReferenceCode=(mode:WeightedSearchMode)=>weightedMaterials[mode].code.lines.map(line=>line.text).join("\n");
+/**
+ * 任意フェーズ6.5「実装の橋渡し」の文言。語彙は BFS 等の freeForm と揃え、
+ * ダイアログのリード文だけ関数形の課題（引数・戻り値）に合わせて書く。
+ * 型の中身は weightedTemplates（フェーズ5のコード行から生成）が担う。
+ */
+export const weightedBridgeText = {
+  bridgeLabel: "実装の橋渡し",
+  bridgeButton: "型を使う（橋渡し）",
+  bridgeChangeButton: "型を変える",
+  bridgeBackButton: "自由に書くに戻る",
+  bridgeDialogTitle: "実装の橋渡し（任意フェーズ 6.5）",
+  bridgeDialogLead: "型を使うと、関数の引数や戻り値、処理の骨格が用意された状態から書けます。型のコードは、今のコードとは別の下書きに残ります。",
+  bridgeUseButton: "この型で書く",
+  bannerText: "詰まってきたら、型（橋渡し）を使って書くこともできます。",
+  bannerDismiss: "閉じる",
+  exampleButton: "お手本を見る",
+  exampleTitle: "お手本（考え方の確認用）",
+  exampleNote: "お手本は、フェーズ6までで学んだ考え方をプログラムの形にしたものです。写すためではなく、考え方を確認するために見ましょう。",
+} as const;

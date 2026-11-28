@@ -1,4 +1,4 @@
-import { defineLearningContent, type LearningStep } from "../../player/content.types";
+import { defineLearningContent, type LearningStep, type StepPrediction } from "../../player/content.types";
 import {
   binarySearchMainTarget, binarySearchMainValues, binarySearchProbes, runBinarySearch, type BinarySearchProbe,
 } from "../binarySearch";
@@ -66,6 +66,22 @@ function probeCells(probe: BinarySearchProbe, droppedSide: "left" | "right" | nu
   });
 }
 
+/**
+ * 予測（非採点。評価・完了・毎日の復習には数えない。#487 の扱いを全単元へ適用）。
+ * 真ん中の値と、その前後の値を選択肢にする。正解は probes の記録から決まる。
+ */
+function midPrediction(probe: BinarySearchProbe, prompt: string): StepPrediction {
+  return {
+    prompt,
+    choices: [
+      { id: "left", text: String(values[probe.mid - 1]) },
+      { id: "mid", text: String(probe.value) },
+      { id: "right", text: String(values[probe.mid + 1]) },
+    ],
+    correctChoiceId: "mid",
+  };
+}
+
 const steps: LearningStep<BinarySearchExecutionCanvasState>[] = [
   {
     id: "introduce", caption: `数字が小さい順に並んでいることが前提の探し方で、${target} を探します。`,
@@ -89,6 +105,11 @@ probes.forEach((probe, index) => {
   steps.push({
     id: `probe-${nth}-mid`, caption: midCaption,
     canvas: snapshot({ lo: probe.lo, hi: probe.hi, mid: probe.mid, cells: probeCells(probe, null) }),
+    ...(index === 0
+      ? { prediction: midPrediction(probe, "最初に真ん中に来るのは、どの数字？") }
+      : index === 1
+        ? { prediction: midPrediction(probe, "新しい真ん中に来るのは、どの数字？") }
+        : {}),
   });
   if (probe.outcome === "hit") {
     steps.push({
@@ -108,6 +129,18 @@ probes.forEach((probe, index) => {
       ? `${probe.value} は ${target} より小さいので、左側には ${target} はありません。`
       : `${probe.value} は ${target} より大きいので、右側には ${target} はありません。`,
     canvas: snapshot({ lo: probe.lo, hi: probe.hi, mid: probe.mid, cells: probeCells(probe, side) }),
+    ...(index === 0
+      ? {
+          prediction: {
+            prompt: `${probe.value} は探している ${target} より${probe.value < target ? "小さい" : "大きい"}。次に捨てるのは、どちらの側？`,
+            choices: [
+              { id: "left", text: "左側（真ん中より小さい側）" },
+              { id: "right", text: "右側（真ん中より大きい側）" },
+            ],
+            correctChoiceId: side,
+          } satisfies StepPrediction,
+        }
+      : {}),
   });
   // 捨てた直後の確定した範囲は、次の比較の範囲（probes の次の記録）で表す。
   const next = probes[index + 1];
