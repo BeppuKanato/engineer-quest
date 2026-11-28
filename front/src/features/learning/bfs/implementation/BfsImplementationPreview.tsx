@@ -57,7 +57,7 @@ const config: ProgramImplementationConfig<ProgramTest, TestOutcome, FreeExecutio
  * 「問題」タブにも常駐する。旧・関数形は implementation-legacy に保存。
  * 画面の器は共通シェル（ProgramImplementationShell）へ寄せた（2026-11-28 共通化）。
  */
-export function BfsImplementationPreview({ embedded = false, onComplete, onLearningEvent, codeDraftBaseKey, onCodeDraftError, onShowFinalResult, onOptionalPhaseActive }: LearningInstrumentation & { embedded?: boolean; onComplete?: (summary: BfsImplementationSummary) => void; codeDraftBaseKey?: string; onCodeDraftError?: (failed: boolean) => void; onShowFinalResult?: () => void; onOptionalPhaseActive?: (optionalPhaseId: string | null) => void }) {
+export function BfsImplementationPreview({ embedded = false, onComplete, onLearningEvent, codeDraftBaseKey, onCodeDraftError, onShowFinalResult, onOptionalPhaseActive, optionalPhaseOpenRequest }: LearningInstrumentation & { embedded?: boolean; onComplete?: (summary: BfsImplementationSummary) => void; codeDraftBaseKey?: string; onCodeDraftError?: (failed: boolean) => void; onShowFinalResult?: () => void; onOptionalPhaseActive?: (optionalPhaseId: string | null) => void; optionalPhaseOpenRequest?: { phaseId: string; seq: number } | null }) {
   return <ProgramImplementationShell config={config} embedded={embedded} onComplete={onComplete} onLearningEvent={onLearningEvent}
-    codeDraftBaseKey={codeDraftBaseKey} onCodeDraftError={onCodeDraftError} onShowFinalResult={onShowFinalResult} onOptionalPhaseActive={onOptionalPhaseActive} />;
+    codeDraftBaseKey={codeDraftBaseKey} onCodeDraftError={onCodeDraftError} onShowFinalResult={onShowFinalResult} onOptionalPhaseActive={onOptionalPhaseActive} optionalPhaseOpenRequest={optionalPhaseOpenRequest} />;
 }

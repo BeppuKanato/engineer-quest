@@ -151,10 +151,11 @@ export type ProgramImplementationShellProps<TTest extends ProgramTestLike, TOutc
     onCodeDraftError?: (failed: boolean) => void;
     onShowFinalResult?: () => void;
     onOptionalPhaseActive?: (optionalPhaseId: string | null) => void;
+    optionalPhaseOpenRequest?: { phaseId: string; seq: number } | null;
   };
 
 export function ProgramImplementationShell<TTest extends ProgramTestLike, TOutcome extends ProgramOutcomeLike, TFreeResult extends ProgramFreeResultLike>(
-  { config, embedded = false, onComplete, onLearningEvent, codeDraftBaseKey, onCodeDraftError, onShowFinalResult, onOptionalPhaseActive }: ProgramImplementationShellProps<TTest, TOutcome, TFreeResult>,
+  { config, embedded = false, onComplete, onLearningEvent, codeDraftBaseKey, onCodeDraftError, onShowFinalResult, onOptionalPhaseActive, optionalPhaseOpenRequest }: ProgramImplementationShellProps<TTest, TOutcome, TFreeResult>,
 ) {
   const { content, text } = config;
   // 下書きキーはプログラム形式専用にする（関数形の下書きと混ざらない）。
@@ -178,6 +179,11 @@ export function ProgramImplementationShell<TTest extends ProgramTestLike, TOutco
   // 任意フェーズ（実装の橋渡し）に滞在していることを、プレイヤー上部の
   // 区別表示へ知らせる（2026-11-28、任意フェーズの汎用仕組み）。
   useEffect(() => { onOptionalPhaseActive?.(bridgeOpen ? bridgeOptionalPhaseId : null); }, [bridgeOpen, onOptionalPhaseActive]);
+  // プレイヤー上部の流れの要素から「実装の橋渡しを開く」要求が来たら、
+  // 既存の橋渡しダイアログをそのまま開く（開閉の仕組みは一本のまま）。
+  useEffect(() => {
+    if (optionalPhaseOpenRequest?.phaseId === bridgeOptionalPhaseId) setBridgeOpen(true);
+  }, [optionalPhaseOpenRequest]);
   const bridgeOptionalPhase = findOptionalPhase(bridgeOptionalPhaseId);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [celebrationDismissed, setCelebrationDismissed] = useState(false);

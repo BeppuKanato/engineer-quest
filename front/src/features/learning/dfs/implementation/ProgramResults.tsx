@@ -119,7 +119,7 @@ export function ProgramResults({ outcomes, diagnostics = outcomes, stale = false
           <Box>
             <Typography component="p" sx={{ fontSize: 14, fontWeight: 700, mb: 0.5 }}>{labels.inputLabel}</Typography>
             <Box sx={{ height: 170, border: "1px solid #e5e7eb", borderRadius: 1, overflow: "hidden" }}>
-              <GraphFigure nodes={graph.nodes} edges={graph.edges} start={graph.start} label={`${test.label}の入力`} />
+              <GraphFigure nodes={graph.nodes} edges={graph.edges} start={graph.start} treasures={test.treasures} startRobot label={`${test.label}の入力`} />
             </Box>
             <Box component="pre" sx={{ m: 0, mt: 0.75, p: 1.25, bgcolor: "#f8fafc", border: "1px solid #e5e7eb", borderRadius: 1.5, fontFamily: "monospace", fontSize: 14 }}>{test.inputText}</Box>
           </Box>

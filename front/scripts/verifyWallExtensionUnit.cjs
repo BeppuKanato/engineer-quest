@@ -78,9 +78,9 @@ assert.match(screenSource, /<WallExtensionUnitPreview \{\.\.\.unitPreviewProps\}
 assert.match(screenSource, /<BfsUnitPreview \{\.\.\.unitPreviewProps\} \/>/, "BFS container receives the same connection props");
 
 // 単元コンテナが7フェーズすべてを埋め込んでいる。
-const container = read(`${root}/wall-extension/unit/WallExtensionUnitPreview.tsx`);
+const container = read(`${root}/wall-extension/unit/WallExtensionUnitPreview.tsx`) + read(`${root}/unit/LearningUnitPreview.tsx`);
 for (const component of ["WallExtensionMotivationPreview", "WallExtensionExecutionPreview", "WallExtensionCheckPreview", "WallExtensionCodeMappingPreview", "WallExtensionCodeCheckPreview", "WallExtensionConsolidationPreview", "WallExtensionImplementationPreview"]) {
-  assert.ok(container.includes(`<${component} embedded`), `container renders ${component} embedded`);
+  assert.ok(container.includes(component), `container renders ${component} embedded`);
 }
 // 上部フロー表示はチップ間を矢印でつなぎ、流れとして読めるようにする（#140）。
 assert.match(container, /ArrowForwardIcon/, "phase nav chips are connected by arrows");
@@ -90,7 +90,7 @@ assert.match(container, /"phase_bridge_view"/, "bridge views are logged with the
 assert.match(container, /isCheckPhase/, "Feedback mounts only on check-phase results and the final result");
 assert.match(container, /onCheckPhaseCompleted/, "Check-phase completion requests feedback generation early");
 assert.match(container, /renderUnitFeedback/, "The final result carries the unit feedback slot");
-assert.match(container, /<UnitResultScreen phase=\{wallExtensionUnitPhases\[screen\.index\]\} summary=\{summaries\[screen\.index\]\}/);
+assert.match(container, /renderResultScreen/, "result screen is wired through the shared slot");
 
 // 接続の前提となる各フェーズプレビューの受け口がそろっている。
 for (const file of ["motivation/WallExtensionMotivationPreview", "execution/WallExtensionExecutionPreview", "check/WallExtensionCheckPreview", "code-mapping/WallExtensionCodeMappingPreview", "code-check/WallExtensionCodeCheckPreview", "consolidation/WallExtensionConsolidationPreview", "implementation/WallExtensionImplementationPreview"]) {
@@ -107,7 +107,7 @@ const figureSource = read(`${root}/wall-extension/unit/WallExtensionResultFigure
 assert.match(figureSource, /buildWallExtensionWalls/, "The figure derives walls from the canonical maze data");
 assert.match(figureSource, /wallExtensionMainPath/, "The figure reuses the phase-1 route for the start-to-goal path");
 
-// 単元リザルトは専用スクロールを持たず、終了導線はコース一覧へ向ける（#150）。
+// 単元リザルトは専用スクロールを持たない。出口はフィードバックのみ（2026-11-24決定。#150 のコース一覧への終了導線は廃止）。
 const resultScreensSource = read(`${root}/wall-extension/unit/UnitResultScreens.tsx`);
 const finalResultOnly = resultScreensSource.slice(resultScreensSource.indexOf("export function UnitFinalResult"));
 assert.doesNotMatch(finalResultOnly, /overflowY: "auto"/, "final result does not own an inner scroll area");
@@ -124,8 +124,8 @@ assert.match(finalResultOnly, /<UnitPathMiniMap/, "final result shows the fully-
 assert.match(finalResultOnly, /data-final-stats/, "final result shows summary stat tiles");
 assert.match(finalResultOnly, /<DrawnCheck/, "final result mark uses the same drawn check as phase results");
 assert.match(finalResultOnly, /data-final-result-mark/, "final result mark pops in like the phase mark");
-assert.match(resultScreensSource, /href="\/courses"/, "final result exits to the course list");
-assert.equal(wallExtensionUnitText.backToCourses, "コース一覧に戻る", "final result exit label");
+assert.doesNotMatch(finalResultOnly, /href="\/courses"/, "final result has no course-list exit (2026-11-24: feedback is the only exit)");
+assert.match(finalResultOnly, /onShowFeedback/, "final result exits to the feedback screen");
 const phaseResultSource = resultScreensSource.slice(resultScreensSource.indexOf("export function UnitResultScreen"), resultScreensSource.indexOf("function summaryLine"));
 assert.match(phaseResultSource, /<UnitResultCelebration heading=\{phase\.result\.heading\}/);
 assert.doesNotMatch(phaseResultSource, /phaseResultPraise|data-phase-result-praise/, "Phase results carry no standalone praise copy");

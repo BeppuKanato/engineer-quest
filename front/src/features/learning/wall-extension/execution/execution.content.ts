@@ -1,8 +1,8 @@
 import { mazeCellKey, type MazeCellKey } from "../../player/mazeGrid.types";
-import { defineLearningContent, type LearningStep } from "../../player/content.types";
+import { defineLearningContent, type LearningStep, type StepPrediction } from "../../player/content.types";
 import {
   buildWallExtensionWalls, wallExtensionAnotherChoices, wallExtensionBorderWalls, wallExtensionExtensions,
-  wallExtensionMainChoices, wallExtensionMainSize, wallExtensionPillars,
+  wallExtensionMainChoices, wallExtensionMainSize, wallExtensionPillars, type WallExtensionExtension,
 } from "../wallExtensionMaze";
 import {
   validateWallExtensionExecutionCanvas, type WallExtensionExecutionCanvasState, type WallExtensionExecutionContent,
@@ -81,6 +81,25 @@ const pillarSteps: LearningStep<WallExtensionExecutionCanvasState>[] = pillarKey
 const allPillarsWalls = [...wallExtensionBorderWalls(size), ...pillarKeys];
 
 /**
+ * 予測（非採点。評価・完了・毎日の復習には数えない）。
+ * 正解は伸長記録の direction そのもの。4方向すべてを選択肢にし、
+ * 真ん中の段の左の柱（上には伸ばさない決まりの適用場面）でも上を選べる形にする。
+ */
+function extensionPrediction(extension: WallExtensionExtension): StepPrediction {
+  const [x, y] = extension.pillar.split(",").map(Number);
+  return {
+    prompt: `${rowLabels[y]}の${columnLabels[x]}の柱から、壁はどの方向へ伸びる？`,
+    choices: [
+      { id: "up", text: "上" },
+      { id: "right", text: "右" },
+      { id: "down", text: "下" },
+      { id: "left", text: "左" },
+    ],
+    correctChoiceId: extension.direction,
+  };
+}
+
+/**
  * 輪の実演用の仮定の盤面。正本の生成過程のうち、真ん中の段の右の柱（6, 4）だけが
  * 下ではなく上へ伸ばした状態で、伸ばした壁（6, 3）が周りの壁とつながり、
  * 間のマス（5, 3）が四方を壁に囲まれて取り残される。
@@ -111,6 +130,7 @@ const steps: [LearningStep<WallExtensionExecutionCanvasState>, ...LearningStep<W
       extension.pillar,
       extension.target,
     ),
+    ...(index === 0 || index === 2 || index === 3 ? { prediction: extensionPrediction(extension) } : {}),
   })),
   {
     id: "complete", caption: "迷路が完成し、すべてのマスがつながりました。",
