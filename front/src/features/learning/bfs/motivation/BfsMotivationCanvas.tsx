@@ -122,7 +122,7 @@ export function BfsMotivationCanvas({ canvas, onExit }: { canvas: MotivationCanv
         transition={{ duration: reducedMotion ? 0 : 0.35, ease: "easeOut" }}
         sx={{ position: "absolute", left: "50%", bottom: 12 }}>
         <PhaseNextButton label={state.exit.label} disabled={!onExit} onClick={() => onExit?.()}
-          ariaLabel={onExit ? state.exit.label : `${state.exit.label}（接続は後続Issueで実装）`} />
+          ariaLabel={state.exit.label} />
       </Box>}
     </Box>
   );
