@@ -1,5 +1,5 @@
 import { mazeCellKey, parseMazeCellKey, type MazeCellKey } from "../../player/mazeGrid.types";
-import { defineLearningContent, type LearningStep } from "../../player/content.types";
+import { defineLearningContent, type LearningStep, type StepPrediction } from "../../player/content.types";
 import {
   buildMazeDiggingInitialGrid, mazeDiggingAllWallKeys, mazeDiggingBacktracks, mazeDiggingMainChoices,
   mazeDiggingMainSize, mazeDiggingWalls, runMazeDigging, solveMazeDiggingPath, type MazeDiggingBacktrack,
@@ -45,6 +45,46 @@ function snapshot(state: Partial<MazeDiggingExecutionCanvasState["state"]>,
   };
 }
 
+const digDirections = [
+  { id: "up", text: "上", dx: 0, dy: -2 },
+  { id: "right", text: "右", dx: 2, dy: 0 },
+  { id: "down", text: "下", dx: 0, dy: 2 },
+  { id: "left", text: "左", dx: -2, dy: 0 },
+] as const;
+
+/**
+ * 予測（非採点。評価・完了・毎日の復習には数えない）。
+ * 選択肢は盤面の内側にある部屋への方向、正解は掘削記録の from→room の向き。
+ */
+function digPrediction(dig: MazeDiggingDig): StepPrediction {
+  const from = parseMazeCellKey(dig.from);
+  const room = parseMazeCellKey(dig.room);
+  const correct = digDirections.find((d) => room.x - from.x === d.dx && room.y - from.y === d.dy)!;
+  return {
+    prompt: `${coordinate(dig.from)} から、次はどの方向へ掘る？`,
+    choices: digDirections
+      .filter((d) => {
+        const nx = from.x + d.dx, ny = from.y + d.dy;
+        return nx >= 1 && nx < size - 1 && ny >= 1 && ny < size - 1;
+      })
+      .map((d) => ({ id: d.id, text: d.text })),
+    correctChoiceId: correct.id,
+  };
+}
+
+/** 予測（非採点）。選択肢は行き止まりの部屋・再開する部屋・スタートの部屋。 */
+function backtrackPrediction(backtrack: MazeDiggingBacktrack): StepPrediction {
+  return {
+    prompt: "行き止まりになりました。どの部屋まで戻って、掘り直す？",
+    choices: [
+      { id: "dead-end", text: coordinate(backtrack.poppedRooms[0]) },
+      { id: "resume", text: coordinate(backtrack.resumeRoom) },
+      { id: "start", text: coordinate(mazeCellKey(1, 1)) },
+    ],
+    correctChoiceId: "resume",
+  };
+}
+
 function digStep(dig: MazeDiggingDig, index: number): LearningStep<MazeDiggingExecutionCanvasState> {
   return {
     id: `dig-${index + 1}`,
@@ -53,6 +93,7 @@ function digStep(dig: MazeDiggingDig, index: number): LearningStep<MazeDiggingEx
       { walls: dig.wallsAfter, processing: dig.room, path: dig.stackPath },
       [{ kind: "cell", id: dig.between }, { kind: "cell", id: dig.room }],
     ),
+    ...(index <= 2 ? { prediction: digPrediction(dig) } : {}),
   };
 }
 
@@ -61,6 +102,7 @@ function backtrackStep(backtrack: MazeDiggingBacktrack, ordinal: number): Learni
     id: `backtrack-${ordinal}`,
     caption: `行き止まりになったので、掘れる部屋がある ${coordinate(backtrack.resumeRoom)} まで戻ります。`,
     canvas: snapshot({ walls: backtrack.wallsAfter, processing: backtrack.resumeRoom, path: backtrack.stackPath }),
+    ...(ordinal === 1 ? { prediction: backtrackPrediction(backtrack) } : {}),
   };
 }
 

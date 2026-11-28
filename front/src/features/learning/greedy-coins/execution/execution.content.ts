@@ -1,4 +1,4 @@
-import { defineLearningContent, type LearningStep } from "../../player/content.types";
+import { defineLearningContent, type LearningStep, type StepPrediction } from "../../player/content.types";
 import {
   greedyCoinsDenominations, greedyCoinsMainAmount, greedyCoinsSelections,
 } from "../greedyCoins";
@@ -51,6 +51,22 @@ function statusesFor(coin: number): GreedyCoinStatus[] {
     index < selectedIndex ? "passed" as const : index === selectedIndex ? "current" as const : "upcoming" as const);
 }
 
+/**
+ * 予測（非採点。評価・完了・毎日の復習には数えない）。
+ * 選択肢は正解の額面と前後の額面。正解と残額は選択記録から決まる。
+ */
+function coinPrediction(index: number): StepPrediction {
+  const selection = selections[index];
+  const remainingBefore = index === 0 ? amount : selections[index - 1].remainingAfter;
+  const center = coins.indexOf(selection.coin);
+  const start = Math.min(Math.max(center - 1, 0), coins.length - 3);
+  return {
+    prompt: `残り${remainingBefore}円。次に使う硬貨は、どれ？`,
+    choices: coins.slice(start, start + 3).map((coin) => ({ id: `coin-${coin}`, text: `${coin}円` })),
+    correctChoiceId: `coin-${selection.coin}`,
+  };
+}
+
 const steps: LearningStep<GreedyCoinsExecutionCanvasState>[] = [
   {
     id: "introduce",
@@ -66,6 +82,7 @@ const steps: LearningStep<GreedyCoinsExecutionCanvasState>[] = [
       selections.slice(0, index + 1).map((entry) => entry.coin),
       selection.coin,
     ),
+    ...(index === 0 || index === 3 || index === 7 ? { prediction: coinPrediction(index) } : {}),
   })),
   {
     id: "summary",
