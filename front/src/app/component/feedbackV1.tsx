@@ -25,6 +25,47 @@ type Result = FeedbackV1Result;
 export type FeedbackV1Kind = "mission" | "create" | "phase" | "unit";
 
 /**
+ * 試作用の表示確認フィクスチャ（ブランチ feat/feedback-screen-order-trial 専用の足場）。
+ * 環境変数 NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE=1 のときだけ、認証と API を経由せず
+ * feedback-result-v2 の構造化セクションを持つ固定結果を返す。実画面で新しい並びを
+ * 確認するためのもので、本採用の際はこの節ごと取り除く。文面は brushup サンドボックスの
+ * BFS 単元フィクスチャ（誤答を含むケース）と同一にし、表示だけを比較できるようにする。
+ */
+const TRIAL_FIXTURE_ENABLED = typeof process !== "undefined" && process.env.NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE === "1";
+const TRIAL_FIXTURE_RESULT: FeedbackV1Result = (() => {
+  const learnBase = "/courses/roadmap/course-algorithm-breadth-first-search-v1/learn";
+  const candidate1 = {
+    candidateId: "candidate-1",
+    nextStep: "動きの確認問題を開いて、「Cを取り出して調べたあと、キューに新しく入るのはどれ？」をもう一度解く",
+    reason: "間違えた問題そのものです。見つけた場所はその場で記録する、と決めてから解くと、タイミングの判断が合っているか、その場で確かめられます。",
+    actionLabel: "動きの確認問題をもう一度解く",
+    actionHref: `${learnBase}?phase=bfs-check`,
+  };
+  const candidate2 = {
+    candidateId: "candidate-2",
+    nextStep: "応用問題を開いて、別のグラフで探索の順番をもう一度追う",
+    reason: "場面が変わっても同じ判断ができるかの確認です。記録のタイミングを迷わなければ、実装で起きた二重数えは起きません。",
+    actionLabel: "応用問題をもう一度解く",
+    actionHref: `${learnBase}?phase=bfs-consolidation`,
+  };
+  return {
+    id: "trial-feedback-unit-bfs", status: "COMPLETED", goalSnapshot: null, conceptSnapshot: null,
+    feedback: {
+      currentState: "幅優先探索（BFS）の単元を、最後の実装まで終えました。近い場所から順に広げていく探索の進め方は、図の問題でもコードでも追えています。",
+      praise: "動きの確認では、7問のうち2問を取り違えました。でも、その2問とも、答えを見る前に自分で考え直して、正しく直せています。とくに「Cを取り出したあと」の問題は、間違えた理由に自分で気づいて直しました。この立て直し方は、最後の実装でも同じように働いていました。",
+      praiseHeadline: "取り違えた2問を、どちらも自分で見直して直し切った",
+      strength: "土台になる動きは、もう固まっています。キューから次に取り出す場所と、新しく見つけた場所を末尾へ入れる判断は、確認問題の初回から全問合っていました。コードの確認でも、行の意味を初回で全問正しく選べています。",
+      strengthHeadline: "取り出す順番と、末尾へ入れる判断は、初回からそろっている",
+      improvement: "では、取り違えた2問に目を向けます。「Cを取り出したあと」では、もう記録済みのEを、もう一度キューに入れようとしました。「Fまでの歩数」では、記録の数え方がずれて、1歩少なく答えています。どちらも原因は同じで、見つけた場所をその場で記録する、という決め方が場面によってぶれています。実装の1回目のテストで同じ場所を二重に数えたのも、このためでした。だから、次の一歩では、この1点だけを確かめます。",
+      improvementHeadline: "ぶれているのは「記録するタイミング」だけ",
+      nextGoal: "初めて見るグラフでも、「見つけた場所をその場で記録する」判断を迷わずできるようになる",
+      nextStep: candidate1.nextStep, reason: candidate1.reason, actionLabel: candidate1.actionLabel, actionHref: candidate1.actionHref,
+      recommendations: [candidate1, candidate2],
+    },
+  };
+})();
+
+/**
  * フィードバック v1 の取得と生成待ちポーリング（#202）。
  * 依頼（POST）は冪等で、先行生成済みなら即返る。生成中は1.5秒間隔で読み直す。
  * 実験割り当てなし（409）は適用外として即座に unavailable。
@@ -49,6 +90,8 @@ export function useFeedbackV1(kind: FeedbackV1Kind, eventId: string) {
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
     setResult(null); setError(false); setUnavailable(false);
+    // 試作用フィクスチャ（上の TRIAL_FIXTURE_RESULT の節を参照）。通常経路では通らない。
+    if (TRIAL_FIXTURE_ENABLED) { setResult(TRIAL_FIXTURE_RESULT); return; }
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     let notFoundRetries = 0;
@@ -107,7 +150,45 @@ export function FeedbackV1({ kind, eventId, onAction }: {
   </Paper>;
 }
 
-export function FeedbackCandidates({ candidates, onAction, framing = "choice", hideFirstAction = false }: { candidates: FeedbackCandidate[]; onAction?: (href: string | null) => boolean; framing?: "choice" | "next"; hideFirstAction?: boolean }) {
+export function FeedbackCandidates({ candidates, onAction, framing = "choice", hideFirstAction = false, presentation = "cards" }: { candidates: FeedbackCandidate[]; onAction?: (href: string | null) => boolean; framing?: "choice" | "next"; hideFirstAction?: boolean; presentation?: "cards" | "lead" }) {
+  // 試行形（2026-12-01、フィードバック画面の原典順試作）：主役1つ＋格下げ。
+  // 候補1だけが見出し・理由・行動ボタンを持つ主役で、候補2以降は「ほかの進み方」
+  // として静かなテキスト行（リンク形）に下げる。同格のカード並列をやめ、
+  // 「次にすること」の答えが画面上で1つに定まるようにする。推薦に専用の
+  // 見出しフィールドは無いため、主役の見出し位置には nextStep（行動文）自体を
+  // 大きく置く——特性信号を載せる見出しの器は、この位置になる。
+  // 観測（FeedbackObservation）は data-feedback-candidate-id で候補を追うため、
+  // 格下げした行にも同じ属性を残す。
+  if (presentation === "lead") {
+    const [lead, ...rest] = candidates;
+    if (!lead) return null;
+    const leadOptionalPhase = findOptionalPhase(lead.actionHref ? new URL(lead.actionHref, "http://localhost").searchParams.get("phase") : null);
+    return <Stack spacing={1.5} aria-label={framing === "next" ? "次の学習" : "次の学習候補（実行は任意）"}>
+      <Typography sx={{ fontSize: 14 }}>{framing === "next"
+        ? "次の学習では、この内容に進みます。"
+        : "取り組むかどうかは自分で選べます。そのまま次へ進むこともできます。"}</Typography>
+      <Paper component="article" variant="outlined" data-feedback-candidate-id={lead.candidateId} sx={{ p: 2, borderRadius: 2 }}>
+        <Typography component="h3" sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{lead.nextStep}</Typography>
+        <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 0.75, overflowWrap: "anywhere" }}>{lead.reason}</Typography>
+        {leadOptionalPhase && <Box sx={{ mt: 1 }}><OptionalPhaseNote phase={leadOptionalPhase} /></Box>}
+        {lead.actionHref && !hideFirstAction && <Button component={Link} href={lead.actionHref} variant="contained"
+          sx={{ mt: 1.5, minHeight: 52, width: "100%", maxWidth: "100%", overflowWrap: "anywhere" }} onClick={event=>{if(onAction?.(lead.actionHref)) event.preventDefault();}}>{lead.actionLabel}</Button>}
+      </Paper>
+      {rest.length > 0 && <Box sx={{ pt: 0.5 }}>
+        <Typography sx={{ fontSize: 14, fontWeight: 800, mb: 0.75 }}>ほかの進み方</Typography>
+        <Stack spacing={1.25}>
+          {rest.map(candidate => { const optionalPhase = findOptionalPhase(candidate.actionHref ? new URL(candidate.actionHref, "http://localhost").searchParams.get("phase") : null); return <Box component="article" key={candidate.candidateId} data-feedback-candidate-id={candidate.candidateId}>
+            {candidate.actionHref
+              ? <Typography component={Link} href={candidate.actionHref} onClick={event=>{if(onAction?.(candidate.actionHref)) event.preventDefault();}}
+                  sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.6, overflowWrap: "anywhere", color: "#2563eb", textDecoration: "underline", textUnderlineOffset: 3 }}>{candidate.nextStep}</Typography>
+              : <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.6, overflowWrap: "anywhere" }}>{candidate.nextStep}</Typography>}
+            <Typography sx={{ fontSize: 14, lineHeight: 1.7, mt: 0.25, overflowWrap: "anywhere" }}>{candidate.reason}</Typography>
+            {optionalPhase && <Box sx={{ mt: 0.75 }}><OptionalPhaseNote phase={optionalPhase} /></Box>}
+          </Box>; })}
+        </Stack>
+      </Box>}
+    </Stack>;
+  }
   return <Stack spacing={1.5} aria-label={framing === "next" ? "次の学習" : "次の学習候補（実行は任意）"}>
     <Typography sx={{ fontSize: 14 }}>{framing === "next"
       ? "次の学習では、この内容に進みます。"
