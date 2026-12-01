@@ -59,7 +59,7 @@ function pickGuideLine(lines: readonly string[], seed: string): string {
 
 /** 区切り1「今回の結果」の入り口。結果を一緒に見にいく誘い。 */
 const GUIDE_LINES_RESULT: readonly string[] = [
-  "結果が出たよ。アルドと一緒に、最初から見ていこう。",
+  "結果が出たよ。僕と一緒に、最初から見ていこう。",
   "おつかれさま。今回の結果が届いたよ。一緒に見よう。",
   "さあ、結果を見てみよう。キミの取り組み、どう記録されてるかな？",
 ];
@@ -68,12 +68,12 @@ const GUIDE_LINES_RESULT: readonly string[] = [
 const GUIDE_LINES_FEEDUP: readonly string[] = [
   "ゴールはあの旗のところ。キミが今いる場所は、どこかな？",
   "キミの現在地、地図の上で確かめてみよう。",
-  "あの旗まで、あとどれくらいかな。アルドと一緒に見てみよう。",
+  "あの旗まで、あとどれくらいかな。僕と一緒に見てみよう。",
 ];
 
 /** 区切り3「できていること・直すところ」の入り口。記録を一緒に読む誘い。 */
 const GUIDE_LINES_FEEDBACK: readonly string[] = [
-  "記録には何て書いてあるかな。アルドと1つずつ読んでいこう。",
+  "記録には何て書いてあるかな。僕と1つずつ読んでいこう。",
   "キミの答えと記録を、並べて読んでみよう。",
   "どこが合ってて、どこがずれたのかな。記録で確かめよう。",
 ];
@@ -83,7 +83,7 @@ const GUIDE_LINES_FEEDBACK: readonly string[] = [
 const GUIDE_LINES_FEEDFORWARD: readonly string[] = [
   "じゃあ、この次は何をやってみようか？",
   "ここから先、キミはどう進みたい？用意されてる一歩を見てみよう。",
-  "次の一歩って、どんなのかな。アルドと一緒に見よう。",
+  "次の一歩って、どんなのかな。僕と一緒に見よう。",
 ];
 
 const headingSx = {
@@ -347,7 +347,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
         // 差し込む本も候補に加える（テンプレート合成。生成文の要約ではなく、
         // 見出しの引用として「見る場所」を暗示する）。
         const feedbackGuideLines = f.improvementHeadline
-          ? [...GUIDE_LINES_FEEDBACK, `記録の『${f.improvementHeadline}』ってところ、アルドも気になるな。一緒に見よう。`]
+          ? [...GUIDE_LINES_FEEDBACK, `記録の『${f.improvementHeadline}』ってところ、僕も気になるな。一緒に見よう。`]
           : GUIDE_LINES_FEEDBACK;
         return (<>
         <SectionHeading icon={<FactCheckIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>できていること・直すところ</SectionHeading>
