@@ -207,11 +207,12 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
     return <Stack spacing={1.5} aria-label={framing === "next" ? "次の学習" : "次の学習候補（実行は任意）"}>
       <Typography sx={{ fontSize: 14 }}>{framing === "next"
         ? "次の学習では、この内容に進みます。"
-        : "取り組むかどうかは自分で選べます。そのまま次へ進むこともできます。"}</Typography>
-      {/* seg5 試作（2026-12-01）：destination（到達点＝旧 nextGoal）がある場合、主役候補の
+        : "取り組むかどうかは自分で選べます。やらずに進むこともできます。"}</Typography>
+      {/* seg5 試作（2026-12-01）：destination（旧 nextGoal）がある場合、主役候補の
           nextStep をカードの外（上）に見出しとして出し（適応箇所②の提示位置）、カードの
-          先頭に到達点の帯を置いて、行動と到達点を対で提示する。destination が無い場合は
-          従来の lead 表示と完全に同じ。 */}
+          先頭に「ここまでできるようになる」の帯を置いて、行動と到達点を対で提示する。
+          destination が無い場合は従来の lead 表示と完全に同じ。帯のラベルは学習者の
+          言葉にする（2026-12-01 夜の所有者レビュー。「到達点」は設計側の用語）。 */}
       {/* アルド試作（2026-12-01）：leadHeading が渡された場合は、見出しの代わりにその
           ノード（呼び出し側が組み立てるアルドの発話＝誘い）をその位置に出す。 */}
       {destination && (leadHeading ?? <Typography component="h3" sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{lead.nextStep}</Typography>)}
@@ -222,7 +223,7 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
               足せないため、トークン値を直接書く（従来節の注記と同じ制約）。 */}
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
             <FlagIcon sx={{ fontSize: 18, color: "#2563eb" }} />
-            <Typography sx={{ fontSize: 14, fontWeight: 800 }}>到達点</Typography>
+            <Typography sx={{ fontSize: 14, fontWeight: 800 }}>ここまでできるようになる</Typography>
           </Box>
           <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.6, mt: 0.5, overflowWrap: "anywhere" }}>{destination}</Typography>
         </Box>}
@@ -250,7 +251,7 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
   return <Stack spacing={1.5} aria-label={framing === "next" ? "次の学習" : "次の学習候補（実行は任意）"}>
     <Typography sx={{ fontSize: 14 }}>{framing === "next"
       ? "次の学習では、この内容に進みます。"
-      : "取り組むかどうかは自分で選べます。そのまま次へ進むこともできます。"}</Typography>
+      : "取り組むかどうかは自分で選べます。やらずに進むこともできます。"}</Typography>
     {candidates.map((candidate,index)=>{const optionalPhase = findOptionalPhase(candidate.actionHref ? new URL(candidate.actionHref, "http://localhost").searchParams.get("phase") : null); return <Paper component="article" variant="outlined" key={candidate.candidateId} data-feedback-candidate-id={candidate.candidateId} sx={{ p: 1.5, borderRadius: 2 }}>
       <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>{index+1}. {candidate.nextStep}</Typography>
       {/* 理由文は「次に何をするかの判断の根拠」で節の本文と同格（2026-11-27 配置変更・案A）。

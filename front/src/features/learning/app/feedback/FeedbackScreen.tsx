@@ -1,11 +1,14 @@
 "use client";
 
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import BuildIcon from "@mui/icons-material/Build";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import DirectionsRunIcon from "@mui/icons-material/DirectionsRun";
+import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
+import FactCheckIcon from "@mui/icons-material/FactCheck";
 import FlagIcon from "@mui/icons-material/Flag";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import MyLocationIcon from "@mui/icons-material/MyLocation";
-import SearchIcon from "@mui/icons-material/Search";
 import { Alert, Box, Button, Stack, Typography } from "@mui/material";
 import confetti from "canvas-confetti";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -23,7 +26,6 @@ import { playerTokens } from "../../player/player.tokens";
 import { findUnitMission } from "../missionRegistry";
 import { missionThumbnailFor } from "../MissionThumbnail";
 import { wavePath, wavePoint } from "../unitPathGeometry";
-import { BFS_REPLAY_COURSE_ID, BfsImprovementReplay, BfsStrengthReplay } from "./BfsFeedbackReplay";
 
 /**
  * 段階表示（小出し）の制御。instant=true の区切りでは、区切り内の全要素が
@@ -57,27 +59,40 @@ const primaryButtonSx = {
  * 第2段は 2026-12-01 の seg5 試作（ブランチ feat/feedback-screen-order-trial）で
  * 分節表示（1要素1画面のスナップスクロール）に置き換えた。設計の正本は
  * brushup サンドボックスの unit-feedback-segmented。区切りは Hattie &
- * Timperley の連鎖（目標→現在地→ギャップ→行動）を学習者が辿れる形：
- *   区切り1 結果＋意味づけ（praise をアルドの吹き出しで。適応箇所①）
- *   区切り2 Feed Up「どこへ向かうか」（単元ミッション＋波マップ＋現在地）
- *   区切り3 Feed Back「何が起きたか」（できていること＋改善点＋ギャップの名指し）
- *   区切り4 Feed Forward「次に何をするか」（ギャップの受け直し＋次の一歩。
- *           nextGoal は「到達点」として行動と対でここに置く）
+ * Timperley の連鎖（目標→現在地→差→行動）を学習者が辿れる形：
+ *   区切り1「今回の結果」（結果＋意味づけ。praise をアルドの吹き出しで。適応箇所①）
+ *   区切り2「ゴールと現在地」（単元ミッション＋波マップ＋現在地）
+ *   区切り3「できていること・直すところ」（強み＋改善＋直すところの名指し）
+ *   区切り4「次にやること」（受け直し＋次の一歩。nextGoal は「ここまで
+ *           できるようになる」として行動と対でここに置く）
  *   区切り5 解放通知（children）＋締め
- * フィールド対応は docs/feedback-screen-seg5-trial-2026-12-01.md を参照。
+ * 区切りの見出しは目次として、内容を一目で示す名詞＋アイコン＋大きな文字に
+ * する（2026-12-01 夜の所有者レビュー）。フィールド対応は
+ * docs/feedback-screen-seg5-trial-2026-12-01.md を参照。
  * 区切り3の締め帯と区切り4の冒頭（bridge）の文は、生成文ではなく表示側の
- * テンプレート合成（定型文）である。
+ * テンプレート合成（定型文）である。学習者向けの画面文言に設計側の用語
+ * （ギャップ等）は使わない。
  * 2026-12-01 のアルド試作（docs/feedback-screen-aldo-trial-2026-12-01.md）：
  * アルドを全区切りの案内役にし、接続とフレーミングの言葉（意味づけ＝praise、
  * bridge、誘い＝主役候補の nextStep）はアルドの発話として出す。本文（事実・
  * 強み・改善）は従来どおり画面の文章のままにして、全てを会話化しない。
- * 演出は「目を引くこと」と「小出しにして一度に出る量を制限すること」のため
- * で、各区切りの提示は全体で約2秒に収め、タップで即時表示、再表示では
- * 演出なしにする（StagingContext）。区切り3では、BFS の場面をアルドの合図で
- * 段階的に変わる「再生」（BfsFeedbackReplay）として出す。
- * 推薦する行動が画面の主ボタンで、「そのまま次へ」の副次的な出口は
- * 生成中・失敗時を含め常時置く（着手は学習者の任意のまま）。ただし推薦先が
- * 次のフェーズそのものの場合は出口を二重に出さず、推薦を次の学習として出す。
+ * 表示側のテンプレート台詞はアルドの声（くだけた口調・一人称「アルド」）に
+ * そろえる。生成文（称賛・強み等）は丁寧語のままで、声の統一はプロンプト側の
+ * 課題として残る（混在は意図せず残っているものとして記録に明記）。
+ * 演出は「目を引くこと」と「小出しにして一度に出る量を制限すること」のため。
+ * 提示の間隔は、要素を1つずつ読んで認識できるペース（拍ごとに約0.8〜1.4秒、
+ * 文章は文単位で文の長さに応じる）に広げ、切り替わりも緩やかにした
+ * （2026-12-01 夜の所有者レビューで、約2秒/区切りは速すぎると判断）。
+ * タップで即時表示、再表示では演出なしにする（StagingContext）。
+ * 区切り3の証拠図は、当初 BFS の場面再生（BfsFeedbackReplay）を置いたが、
+ * 本文が言及するコードが図に無く文章と一致しないため撤去し、演出は文章の
+ * 段階提示（文単位の出現＋コード断片のハイライト）に振った。呼び出し側の
+ * scene（記録場面）がある場合だけ、従来どおり静止図として出す。
+ * 次の一歩の行動ボタンは、その一歩を提示する場所（アルドの吹き出し）に
+ * 同居させる。推薦が画面の主ボタンで、行き先を名指す副次的な出口
+ * （proceedLabel は呼び出し側が行き先名入りの文言を渡す）は生成中・失敗時を
+ * 含め常時置く（着手は学習者の任意のまま）。ただし推薦先が次のフェーズその
+ * ものの場合は出口を二重に出さず、推薦を次の学習として出す。
  * フィードバックが適用されない学習者（割り当てなし等）では、
  * 称賛の段が終わるのを待ってから onUnavailable で本来の導線へ進める。
  */
@@ -174,11 +189,17 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   // そのもの（GPT レビュー §5）。選択の体裁と二重の進むボタンをやめる。
   const actionPhase = f?.actionHref ? new URL(f.actionHref, "http://localhost").searchParams.get("phase") : null;
   const actionIsNext = !!actionPhase && !!nextPhaseKey && actionPhase === nextPhaseKey;
+  const topCandidate = f ? feedbackCandidates(f)[0] : undefined;
+  // 次の一歩をアルドの吹き出し（誘い）として出す場合は、その吹き出しの中に
+  // 行動ボタンを同居させる（2026-12-01 夜の所有者レビュー：一歩の文章と
+  // ボタンが離れていると、押せる場所が分からない）。吹き出しが出る条件は
+  // 区切り4の render と同じ（到達点＝nextGoal と主役候補があること）。
+  const leadInBubble = !!f?.nextGoal && !!topCandidate;
   // 次の一歩の固定バー（2026-11-24）：本文が縦に伸びて行動ボタンが画面下に
   // 埋もれる問題への対処。推薦先が次のフェーズそのもののときだけ、主役候補の
   // ボタンを画面下に常時ある1つだけにする（二重の出口を作らない）。
-  const topCandidate = f ? feedbackCandidates(f)[0] : undefined;
-  const showActionBar = stage === "feedback" && !unavailable && actionIsNext && !!topCandidate?.actionHref;
+  // 吹き出しにボタンが同居する場合は、バーを出さず二重表示を避ける。
+  const showActionBar = stage === "feedback" && !unavailable && actionIsNext && !!topCandidate?.actionHref && !leadInBubble;
 
   // 区切りの組み立て（seg5）。出る区切りはデータの形で決まる。
   const mission = courseId ? findUnitMission(courseId) : undefined;
@@ -186,20 +207,20 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   const hasJourney = !!phaseNames && phaseNames.length >= 2;
   const showFeedUp = !!f && (!!mission || !!f.currentState);
   const showClosing = !!children && closingContentAvailable !== false;
-  // 区切り3の場面再生（BfsFeedbackReplay）が使えるのは BFS 単元だけ。他単元は
-  // 呼び出し側の scene（あれば静止図の段階表示）か、図なしで成立させる。
-  const isBfsUnit = courseId === BFS_REPLAY_COURSE_ID;
+  // 区切り3の証拠図は、呼び出し側の scene（学習者の記録場面）だけを使う。
+  // 場面が無ければ図なしで、文章の段階提示だけで成立させる。
   const sections: { key: string; maxWidth: number; render: (active: boolean, instant: boolean) => ReactNode }[] = f ? [
     {
       key: "result",
       maxWidth: 760,
       render: (active) => (<>
+        <SectionHeading icon={<EmojiEventsIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>今回の結果</SectionHeading>
         {header && !unavailable && <Box sx={{ textAlign: "center", mb: 2 }}>
           <Typography ref={headingRef} component="h2" tabIndex={-1} sx={{ fontSize: 18, fontWeight: 900, outline: "none" }}>あなたへの学習フィードバック</Typography>
           <Typography sx={{ fontSize: 14, mt: 0.5 }}>今回の取り組みをもとに作成されました。</Typography>
         </Box>}
         {summary && !unavailable && <Box sx={{ display: "flex", justifyContent: "center", mb: 2 }}>{summary}</Box>}
-        <Rise active={active} delay={0.05}>
+        <Rise active={active} delay={0.15}>
         {praise ? (
           <Box sx={{ display: "flex", alignItems: "flex-start", gap: 2 }}>
             <RobotFigure alt="アルド" size="M" state="celebrate" motion="float" grounding="shadow" />
@@ -219,13 +240,13 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
       key: "feedup",
       maxWidth: 960,
       render: (active: boolean) => (<>
-        <GroupCaption>どこへ向かうか</GroupCaption>
-        <Rise active={active} delay={0.05}>
+        <SectionHeading icon={<FlagIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>ゴールと現在地</SectionHeading>
+        <Rise active={active} delay={0.1}>
           <AldoGuide state="point">
-            <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>目標は、この単元のミッションだよ。現在地と並べて、どこまで来たか確かめよう。</Typography>
+            <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>この単元のゴールはこれだよ。キミが今どこまで来たか、アルドと一緒に確かめよう。</Typography>
           </AldoGuide>
         </Rise>
-        {mission && <Rise active={active} delay={0.35}><Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", overflow: "hidden", mb: 2 }}>
+        {mission && <Rise active={active} delay={1.1}><Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", overflow: "hidden", mb: 2 }}>
           {missionScene && (
             <Box sx={{ width: { xs: "100%", sm: 300 }, flexShrink: 0, height: { xs: 150, sm: "auto" }, minHeight: { sm: 176 }, overflow: "hidden", "& svg": { width: "100%", height: "100%", display: "block" } }} aria-hidden>
               {missionScene}
@@ -247,8 +268,8 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
             </Box>
           </Box>
         </Box></Rise>}
-        {hasJourney && <Rise active={active} delay={0.65}><JourneyMap active={active} phaseNames={phaseNames} phaseIndex={kind === "unit" ? undefined : phaseIndex} isUnit={kind === "unit"} /></Rise>}
-        {f.currentState && <Rise active={active} delay={1.45} sx={{ mt: 2 }}>
+        {hasJourney && <Rise active={active} delay={2.2}><JourneyMap active={active} phaseNames={phaseNames} phaseIndex={kind === "unit" ? undefined : phaseIndex} isUnit={kind === "unit"} /></Rise>}
+        {f.currentState && <Rise active={active} delay={4.4} sx={{ mt: 2 }}>
           <FeedbackCard label="現在地" body={f.currentState} />
         </Rise>}
       </>),
@@ -256,70 +277,69 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
     {
       key: "feedback",
       maxWidth: 760,
-      render: (active, instant) => {
-        // 証拠の図：呼び出し側の scene（学習者の記録場面）があればそれを優先し、
-        // 無ければ BFS 単元だけ、正本グラフの場面再生（BfsFeedbackReplay）を使う。
-        const strengthFigure = scene ?? (isBfsUnit ? <BfsStrengthReplay active={active} instant={instant} startDelay={500} /> : null);
-        const impBase = f.strength ? 0.8 : 0.3;
+      render: (active) => {
+        // 拍の積み上げ（区切りがアクティブになってからの秒数）。アルドの台詞 →
+        // 強みの見出し → 強みの本文（文単位）→ 改善の見出し → 改善の本文
+        // （文単位）→ 締めの帯、の順に、1つずつ読んで認識できる間隔で出す。
+        // 本文の文単位の間隔は stagedDuration と同じ規則で数える。
+        const strengthHeadAt = 1.2;
+        const strengthBodyAt = scene ? strengthHeadAt + 2.2 : strengthHeadAt + 1.1;
+        const strengthEnd = strengthBodyAt + stagedDuration(f.strength ?? "");
+        const impHeadAt = f.strength ? strengthEnd + 0.9 : 1.2;
+        const impBodyAt = impHeadAt + 1.1;
+        const impEnd = impBodyAt + stagedDuration(f.improvement ?? "");
+        const bandAt = f.improvement ? impEnd + 0.9 : strengthEnd + 0.9;
         return (<>
-        <GroupCaption>何が起きたか</GroupCaption>
-        <Rise active={active} delay={0.05}>
+        <SectionHeading icon={<FactCheckIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>できていること・直すところ</SectionHeading>
+        <Rise active={active} delay={0.1}>
           <AldoGuide state="thinking">
-            <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>{strengthFigure || isBfsUnit
-              ? "君の解答の場面を、ここで再生するよ。何が起きたか、目で確かめよう。"
-              : "何ができて、何が残ったか、記録から確かめよう。"}</Typography>
+            <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>キミの解答の記録を、アルドが順に読み上げるよ。できていることと、直すところを確かめよう。</Typography>
           </AldoGuide>
         </Rise>
         {f.strength ? (
           <Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2.25 }}>
-            <Rise active={active} delay={0.3}>
+            <Rise active={active} delay={strengthHeadAt}>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                 <CheckCircleIcon sx={{ fontSize: 20, color: GREEN }} />
                 <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>できていること</Typography>
               </Box>
               {f.strengthHeadline && <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, mt: 0.75 }}>{f.strengthHeadline}</Typography>}
             </Rise>
-            {strengthFigure && <Rise active={active} delay={0.5} sx={{ mt: 1.5 }}>{strengthFigure}</Rise>}
-            <Rise active={active} delay={1.0}>
-              <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: strengthFigure ? 1.5 : 1 }}>{f.strength}</Typography>
-            </Rise>
+            {scene && <Rise active={active} delay={strengthHeadAt + 1.1} sx={{ mt: 1.5 }}>{scene}</Rise>}
+            <StagedText active={active} baseDelay={strengthBodyAt} text={f.strength} sx={{ fontSize: 16, lineHeight: 1.8, mt: scene ? 1.5 : 1 }} />
           </Box>
         ) : f.explanation ? (<>
-          {scene && <Rise active={active} delay={0.3} sx={{ mb: 2 }}>{scene}</Rise>}
-          <Rise active={active} delay={0.55}>
+          {scene && <Rise active={active} delay={1.2} sx={{ mb: 2 }}>{scene}</Rise>}
+          <Rise active={active} delay={2.2}>
             <FeedbackCard label="フィードバック" body={f.explanation} />
           </Rise>
         </>) : null}
         {f.improvement && (
           <Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2.25, mt: 2 }}>
-            <Rise active={active} delay={impBase}>
+            <Rise active={active} delay={impHeadAt}>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                <SearchIcon sx={{ fontSize: 20, color: "#64748b" }} />
-                <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>改善点</Typography>
+                <BuildIcon sx={{ fontSize: 20, color: "#64748b" }} />
+                <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>直すところ</Typography>
               </Box>
               {f.improvementHeadline && <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, mt: 0.75 }}>{f.improvementHeadline}</Typography>}
             </Rise>
-            {isBfsUnit && <Rise active={active} delay={impBase + 0.15} sx={{ mt: 1.5 }}>
-              <BfsImprovementReplay active={active} instant={instant} startDelay={Math.round((impBase + 0.15) * 1000)} />
-            </Rise>}
-            <Rise active={active} delay={impBase + 0.55}>
-              <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: isBfsUnit ? 1.5 : 1 }}>{f.improvement}</Typography>
-            </Rise>
+            <StagedText active={active} baseDelay={impBodyAt} text={f.improvement} sx={{ fontSize: 16, lineHeight: 1.8, mt: 1 }} />
           </Box>
         )}
-        {/* 締めのギャップ帯：以下の文は生成文ではなく表示側のテンプレート合成（定型文）。
-            ギャップの名指しには生成側の improvementHeadline をそのまま使う。 */}
+        {/* 締めの帯：以下の文は生成文ではなく表示側のテンプレート合成（定型文）。
+            名指しする点には生成側の improvementHeadline をそのまま使う。
+            学習者向けの言葉にし、設計側の用語は画面に出さない。 */}
         {f.improvement && f.improvementHeadline ? (
-          <Rise active={active} delay={impBase + 0.95} sx={{ mt: 2 }}><Box sx={{ display: "flex", alignItems: "center", gap: 1.5, bgcolor: "#fff", border: `2px solid ${playerTokens.focus}`, borderRadius: "16px", px: 2.75, py: 2 }}>
-            <FlagIcon sx={{ fontSize: 24, color: playerTokens.focus, flexShrink: 0 }} />
+          <Rise active={active} delay={bandAt} sx={{ mt: 2 }}><Box sx={{ display: "flex", alignItems: "center", gap: 1.5, bgcolor: "#fff", border: `2px solid ${playerTokens.focus}`, borderRadius: "16px", px: 2.75, py: 2 }}>
+            <BuildIcon sx={{ fontSize: 24, color: playerTokens.focus, flexShrink: 0 }} />
             <Box>
-              <Typography sx={{ fontSize: 14, fontWeight: 800 }}>埋めるべきギャップは、この点です</Typography>
+              <Typography sx={{ fontSize: 14, fontWeight: 800 }}>ここが、次に直すところ</Typography>
               <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6 }}>{f.improvementHeadline}</Typography>
             </Box>
           </Box></Rise>
         ) : !f.improvement && (praise || f.strength) ? (
-          <Rise active={active} delay={1.2} sx={{ mt: 2 }}><Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2 }}>
-            <Typography sx={{ fontSize: 16, fontWeight: 700 }}>目標との差は見つかりませんでした</Typography>
+          <Rise active={active} delay={bandAt} sx={{ mt: 2 }}><Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2 }}>
+            <Typography sx={{ fontSize: 16, fontWeight: 700 }}>今回は、直すところは見つかりませんでした</Typography>
           </Box></Rise>
         ) : null}
         </>);
@@ -331,33 +351,43 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
       render: (active) => {
         // 誘い（適応箇所②の提示位置）：主役候補の nextStep を、アルドの発話として
         // 吹き出しで出す。FeedbackCandidates の見出し位置へ差し込む（leadHeading）。
-        const inviteSpeech = f.nextGoal && topCandidate ? (
+        // 行動ボタンは吹き出しの中に同居させる（その一歩の文章と同じ場所で
+        // 押せるように）。候補カード側のボタンは hideFirstAction で消し、
+        // 二重表示にしない。
+        const inviteBubble = f.nextGoal && topCandidate ? (
           <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1.5 }}>
             <RobotFigure alt="アルド" size="S" state="point" motion="float" grounding="shadow" />
-            <Box sx={{ flex: 1, minWidth: 0, bgcolor: "#fff", border: `2px solid ${playerTokens.focus}`, borderRadius: "16px", px: 2.25, py: 1.75 }}>
+            <Box data-feedback-candidate-id={topCandidate.candidateId} sx={{ flex: 1, minWidth: 0, bgcolor: "#fff", border: `2px solid ${playerTokens.focus}`, borderRadius: "16px", px: 2.25, py: 1.75 }}>
               <Typography sx={{ fontSize: 13, fontWeight: 800, color: playerTokens.control, mb: 0.5 }}>アルド</Typography>
               <Typography sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{topCandidate.nextStep}</Typography>
+              {topCandidate.actionHref && (
+                <Button variant="contained" data-feedback-href={topCandidate.actionHref}
+                  sx={{ mt: 1.5, minHeight: 52, width: "100%", fontSize: 16, fontWeight: 700, overflowWrap: "anywhere" }}
+                  onClick={() => { if (!onAction?.(topCandidate.actionHref) && topCandidate.actionHref) window.location.href = topCandidate.actionHref; }}>
+                  {topCandidate.actionLabel}
+                </Button>
+              )}
             </Box>
           </Box>
         ) : undefined;
         return (<>
-        <GroupCaption>次に何をするか</GroupCaption>
+        <SectionHeading icon={<DirectionsRunIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>次にやること</SectionHeading>
         {/* 冒頭の受け直し（bridge）：生成文ではなく表示側のテンプレート合成（定型文）。
-            名指しする点は区切り3の締めと同じ improvementHeadline を指す。
-            接続の言葉はアルドの発話として吹き出しで出す。 */}
-        {(praise || f.strength) && <Rise active={active} delay={0.05}>
+            区切り3で名指しした「直すところ」を受けて、続く行動（次の一歩）へ
+            接続する文にする。接続の言葉はアルドの発話として吹き出しで出す。 */}
+        {(praise || f.strength) && <Rise active={active} delay={0.1}>
           <AldoGuide state="point">
             {f.improvement
-              ? <Typography sx={{ fontSize: 18, lineHeight: 1.7 }}>だから、次に埋めるのは、<Typography component="span" sx={{ fontSize: 18, fontWeight: 900, color: playerTokens.focus }}>この点</Typography>です。</Typography>
-              : <Typography sx={{ fontSize: 18, fontWeight: 700, lineHeight: 1.7 }}>差はなかったので、次は到達点へ進みます。</Typography>}
+              ? <Typography sx={{ fontSize: 18, lineHeight: 1.7 }}>だから、次はこの直し方を試してみよう。</Typography>
+              : <Typography sx={{ fontSize: 18, lineHeight: 1.7 }}>直すところはなかったよ。次は新しい一歩に進もう。</Typography>}
           </AldoGuide>
         </Rise>}
-        <Rise active={active} delay={0.35}>
+        <Rise active={active} delay={1.3}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75 }}>
           <ArrowForwardIcon sx={{ fontSize: 20, color: playerTokens.focus }} />
           <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>次の一歩</Typography>
         </Box>
-        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar} presentation="lead" destination={f.nextGoal} leadHeading={inviteSpeech} />
+        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar || leadInBubble} presentation="lead" destination={f.nextGoal} leadHeading={inviteBubble} />
         </Rise>
         </>);
       },
@@ -460,11 +490,17 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
                       </StagingContext.Provider>
                     </Box>
                     {i < sectionCount - 1 && (
-                      <motion.div aria-hidden
-                        animate={reduce ? undefined : { y: [0, 6, 0], opacity: [0.45, 0.9, 0.45] }}
-                        transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
-                        style={{ position: "absolute", bottom: 14, left: "50%", marginLeft: -14, display: "flex" }}>
-                        <KeyboardArrowDownIcon sx={{ fontSize: 28, color: playerTokens.focus }} />
+                      <motion.div
+                        animate={reduce ? undefined : { y: [0, 5, 0] }}
+                        transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
+                        style={{ position: "absolute", bottom: 14, left: 0, right: 0, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
+                        {/* 次の区切りへ実際にスクロールするボタン（装飾ではない）。
+                            ラベルを併記し、役割が一目で分かる形にする。 */}
+                        <Box component="button" type="button" onClick={() => goToSection(i + 1)} aria-label="次のパートへ進む"
+                          sx={{ display: "flex", alignItems: "center", gap: 0.25, bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: 999, pl: 1.75, pr: 1.25, py: 0.75, cursor: "pointer", pointerEvents: "auto", boxShadow: "0 2px 8px rgba(15, 23, 42, 0.10)", "&:hover": { bgcolor: "#eef4ff" } }}>
+                          <Typography sx={{ fontSize: 13, fontWeight: 800, color: playerTokens.focus }}>次のパートへ</Typography>
+                          <KeyboardArrowDownIcon sx={{ fontSize: 22, color: playerTokens.focus }} />
+                        </Box>
                       </motion.div>
                     )}
                   </Box>
@@ -475,7 +511,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
           {f && sectionCount > 1 && (
             <Box sx={{ position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)", display: "flex", flexDirection: "column", gap: 1.25 }}>
               {sections.map((section, i) => (
-                <Box key={section.key} component="button" aria-label={`${i + 1}つ目の要素へ`} onClick={() => goToSection(i)}
+                <Box key={section.key} component="button" aria-label={`${i + 1}番目のパートへ`} onClick={() => goToSection(i)}
                   sx={{ width: i === activeSection ? 12 : 9, height: i === activeSection ? 12 : 9, borderRadius: "50%", border: "none", cursor: "pointer", p: 0,
                     bgcolor: i === activeSection ? playerTokens.focus : "#c7d3e6", transition: "all 0.25s" }} />
               ))}
@@ -512,8 +548,10 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
 
 /**
  * 区切り内の段階表示（brushup seg5 の Rise と同じ方式）。区切りが見えたら
- * 要素ごとに少しずつ遅らせて出し、区切り全体で約2秒に収める。一度見たら
- * 表示したまま。本文の表示にタップや待機は要求しない。
+ * 要素ごとに間隔をあけて順に出す。間隔は「1つずつ読んで認識できる」ペース
+ * （拍ごとに約0.8〜1.4秒。呼び出し側の delay の置き方で決まる）で、出現の
+ * 動き自体も 0.7 秒かけて緩やかにする。一度見たら表示したまま。本文の表示に
+ * タップや待機は要求しない。
  * StagingContext の instant（再表示／その区切りをタップ）と、動きを減らす
  * 設定では、最初から静止表示する。
  */
@@ -523,12 +561,79 @@ function Rise({ active, delay = 0, children, sx }: { active: boolean; delay?: nu
   const still = reduce || instant;
   return (
     <motion.div
-      initial={still ? false : { opacity: 0, y: 18 }}
-      animate={active || still ? { opacity: 1, y: 0 } : { opacity: 0, y: 18 }}
-      transition={{ duration: still ? 0 : 0.35, delay: still ? 0 : delay, ease: "easeOut" }}
+      initial={still ? false : { opacity: 0, y: 14 }}
+      animate={active || still ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }}
+      transition={{ duration: still ? 0 : 0.7, delay: still ? 0 : delay, ease: [0.22, 1, 0.36, 1] }}
       style={{ width: "100%" }}>
       <Box sx={sx}>{children}</Box>
     </motion.div>
+  );
+}
+
+/** 本文を文に分ける（「。」は前の文の末尾に残す）。 */
+function splitSentences(text: string): string[] {
+  return text.split(/(?<=。)/).map((s) => s.trim()).filter((s) => s.length > 0);
+}
+
+/** 次の文を出すまでの間隔（秒）。文の長さに応じて 0.8〜1.4 秒にする。 */
+function sentenceBeatSec(sentence: string): number {
+  return Math.min(1.4, Math.max(0.8, 0.5 + sentence.length / 75));
+}
+
+/** 文単位の段階提示で、最初の文が出てから最後の文までが出そろう時間（秒）。 */
+function stagedDuration(text: string): number {
+  return splitSentences(text).reduce((acc, s) => acc + sentenceBeatSec(s), 0);
+}
+
+/**
+ * 本文中のコード断片に控えめなハイライトを付ける。対象は、バッククォートで
+ * 囲まれた断片と、「」で囲まれて中身が英数字・記号だけの断片（コードの
+ * 書き方そのもの）。「Cを取り出したあと」のような日本語混じりの引用
+ * （問題の名前）は対象にしない。
+ */
+function renderCodeHighlights(sentence: string): ReactNode {
+  const parts = sentence.split(/(「[^」]*」|`[^`]*`)/g);
+  return parts.map((part, i) => {
+    const ticked = part.match(/^`([^`]*)`$/);
+    const quoted = part.match(/^「([^」]*)」$/);
+    const inner = ticked ? ticked[1] : quoted && /^[\x20-\x7E]+$/.test(quoted[1]) ? quoted[1] : null;
+    if (inner === null) return <span key={i}>{part}</span>;
+    return (
+      <Box key={i} component="span" sx={{ bgcolor: "#e7edf9", borderRadius: "5px", px: 0.625, py: 0.125, fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", fontSize: "0.92em" }}>
+        {inner}
+      </Box>
+    );
+  });
+}
+
+/**
+ * 本文の段階提示（文単位）。見出しの後に、本文を1文ずつ、文の長さに応じた
+ * 間隔で出す。図に頼らず文章そのものの見せ方で pacing を作る（コード断片の
+ * ハイライトもここで行う）。instant と動きを減らす設定では全表示。
+ */
+function StagedText({ active, baseDelay, text, sx }: { active: boolean; baseDelay: number; text: string; sx?: object }) {
+  const reduce = useReducedMotion();
+  const { instant } = useContext(StagingContext);
+  const still = reduce || instant;
+  const sentences = splitSentences(text);
+  let cursor = baseDelay;
+  const starts = sentences.map((sentence) => {
+    const at = cursor;
+    cursor += sentenceBeatSec(sentence);
+    return at;
+  });
+  return (
+    <Typography sx={{ overflowWrap: "anywhere", ...sx }}>
+      {sentences.map((sentence, i) => (
+        <motion.span key={i}
+          initial={still ? false : { opacity: 0 }}
+          animate={active || still ? { opacity: 1 } : { opacity: 0 }}
+          transition={{ duration: still ? 0 : 0.6, delay: still ? 0 : starts[i], ease: "easeOut" }}
+          style={{ display: "inline" }}>
+          {renderCodeHighlights(sentence)}
+        </motion.span>
+      ))}
+    </Typography>
   );
 }
 
@@ -587,7 +692,7 @@ function JourneyMap({ active, phaseNames, phaseIndex, isUnit }: { active: boolea
   const lit = (delay: number) => ({
     initial: still ? (false as const) : { opacity: 0, scale: 0.4 },
     animate: active || still ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.4 },
-    transition: { duration: still ? 0 : 0.32, delay: still ? 0 : delay, ease: "easeOut" as const },
+    transition: { duration: still ? 0 : 0.5, delay: still ? 0 : delay, ease: "easeOut" as const },
   });
   const ariaLabel = isUnit
     ? `単元の道：${n}つのフェーズをすべて終え、終点の単元ミッションの旗に到達。現在地はその旗の位置`
@@ -601,7 +706,7 @@ function JourneyMap({ active, phaseNames, phaseIndex, isUnit }: { active: boolea
         {reachedThrough >= 0 && <motion.path d={wavePath(isUnit ? 1 : reachedT)} fill="none" stroke={GREEN} strokeWidth={9} strokeLinecap="round"
           initial={still ? false : { pathLength: 0 }}
           animate={{ pathLength: active || still ? 1 : 0 }}
-          transition={{ duration: still ? 0 : 0.7, delay: still ? 0 : 0.05, ease: "easeInOut" }} />}
+          transition={{ duration: still ? 0 : 1.5, delay: still ? 0 : 0.1, ease: "easeInOut" }} />}
         {/* スタートの旗（控えめなグレー。主役の旗と取り違えない） */}
         <g opacity={0.75}>
           <line x1={first.x} y1={first.y} x2={first.x} y2={first.y - 46} stroke="#64748b" strokeWidth={4} strokeLinecap="round" />
@@ -616,7 +721,7 @@ function JourneyMap({ active, phaseNames, phaseIndex, isUnit }: { active: boolea
               <circle cx={point.x} cy={point.y} r={40} fill={playerTokens.surface} stroke="#c3d4ec" strokeWidth={5} />
               <text x={point.x} y={point.y} textAnchor="middle" dominantBaseline="central" fontSize={28} fontWeight={800}
                 fill="#64748b">{i + 1}</text>
-              {reached && <motion.g {...lit(0.15 + i * 0.08)} style={{ transformBox: "fill-box", transformOrigin: "center" }}>
+              {reached && <motion.g {...lit(0.35 + i * 0.22)} style={{ transformBox: "fill-box", transformOrigin: "center" }}>
                 <circle cx={point.x} cy={point.y} r={40} fill={GREEN} stroke={playerTokens.surface} strokeWidth={5} />
                 <path d={`M ${point.x - 14} ${point.y} l 9 9 l 19 -21`} fill="none" stroke={playerTokens.surface}
                   strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
@@ -624,12 +729,12 @@ function JourneyMap({ active, phaseNames, phaseIndex, isUnit }: { active: boolea
               <motion.text x={point.x} y={point.y + 72} textAnchor="middle" fontSize={21} fontWeight={700}
                 fill={playerTokens.text} stroke="#ffffff" strokeWidth={6} strokeLinejoin="round" style={{ paintOrder: "stroke" }}
                 initial={still ? false : { opacity: 0 }} animate={{ opacity: active || still ? 1 : 0 }}
-                transition={{ duration: still ? 0 : 0.3, delay: still ? 0 : 0.15 + i * 0.08 }}>
+                transition={{ duration: still ? 0 : 0.4, delay: still ? 0 : 0.35 + i * 0.22 }}>
                 {phaseNames[i]}
               </motion.text>
               {!isUnit && phaseIndex === i && (
                 <motion.g initial={still ? false : { opacity: 0 }} animate={{ opacity: active || still ? 1 : 0 }}
-                  transition={{ duration: still ? 0 : 0.3, delay: still ? 0 : 0.8 }}>
+                  transition={{ duration: still ? 0 : 0.4, delay: still ? 0 : 2.1 }}>
                   <circle cx={point.x} cy={point.y} r={52} fill="none" stroke={playerTokens.focus} strokeWidth={3} strokeDasharray="6 5" />
                   <text x={point.x} y={point.y - 68} textAnchor="middle" fontSize={24} fontWeight={900} fill={playerTokens.focus}
                     stroke="#ffffff" strokeWidth={6} strokeLinejoin="round" style={{ paintOrder: "stroke" }}>現在地</text>
@@ -640,7 +745,7 @@ function JourneyMap({ active, phaseNames, phaseIndex, isUnit }: { active: boolea
         })}
         {/* 終点：単元ミッションの旗 */}
         <motion.g initial={still ? false : { opacity: 0, y: 8 }} animate={active || still ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
-          transition={{ duration: still ? 0 : 0.35, delay: still ? 0 : 0.75, ease: "easeOut" }}>
+          transition={{ duration: still ? 0 : 0.5, delay: still ? 0 : 1.9, ease: "easeOut" }}>
           <line x1={goal.x} y1={goal.y} x2={goal.x} y2={goal.y - 56} stroke="#475569" strokeWidth={4} strokeLinecap="round" />
           <polygon points={`${goal.x},${goal.y - 56} ${goal.x},${goal.y - 28} ${goal.x - 32},${goal.y - 42}`} fill={playerTokens.focus} />
           <text x={goal.x + 8} y={goal.y - 68} textAnchor="end" fontSize={24} fontWeight={900} fill={playerTokens.focus}
@@ -648,7 +753,7 @@ function JourneyMap({ active, phaseNames, phaseIndex, isUnit }: { active: boolea
         </motion.g>
         {isUnit && currentPoint && (
           <motion.g initial={still ? false : { opacity: 0 }} animate={{ opacity: active || still ? 1 : 0 }}
-            transition={{ duration: still ? 0 : 0.3, delay: still ? 0 : 0.9 }}>
+            transition={{ duration: still ? 0 : 0.4, delay: still ? 0 : 2.2 }}>
             <circle cx={currentPoint.x} cy={currentPoint.y} r={30} fill="none" stroke={playerTokens.focus} strokeWidth={3} strokeDasharray="6 5" />
             <text x={currentPoint.x} y={currentPoint.y + 52} textAnchor="middle" fontSize={24} fontWeight={900} fill={playerTokens.focus}
               stroke="#ffffff" strokeWidth={6} strokeLinejoin="round" style={{ paintOrder: "stroke" }}>現在地</text>
@@ -699,18 +804,20 @@ function FeedbackGenerating() {
   </Box>;
 }
 
-/** 節ごとのアイコン（役割の見分け。色は意味の統一に従う：緑=できている、旗=目標、青=現在地）。 */
+/** 節ごとのアイコン（役割の見分け。色は意味の統一に従う：緑=できている、青=現在地）。 */
 const SECTION_ICONS: Record<string, ReactNode> = {
   "現在地": <MyLocationIcon sx={{ fontSize: 20, color: playerTokens.focus }} />,
   "できていること": <CheckCircleIcon sx={{ fontSize: 20, color: "#16a34a" }} />,
-  "改善点": <SearchIcon sx={{ fontSize: 20, color: "#64748b" }} />,
-  "次の目標": <FlagIcon sx={{ fontSize: 20, color: playerTokens.focus }} />,
+  "直すところ": <BuildIcon sx={{ fontSize: 20, color: "#64748b" }} />,
 };
 
-/** 括りの小見出し。原典の3つの問い（どこへ向かうか／何が起きたか／次に何をするか）を
- *  学習者向けの言葉で示し、文章の区切りが読む前に分かるようにする。 */
-function GroupCaption({ children }: { children: ReactNode }) {
-  return <Typography sx={{ fontSize: 14, fontWeight: 800, mb: 1 }}>{children}</Typography>;
+/** 区切りの見出し（目次）。このパートが何の話かを、内容を示す名詞とアイコンで
+ *  一目で分かるようにする。本文より明確に大きい文字にする。 */
+function SectionHeading({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, mb: 2.5 }}>
+    <Box sx={{ display: "flex", flexShrink: 0 }} aria-hidden>{icon}</Box>
+    <Typography component="h3" sx={{ fontSize: "clamp(21px, 2vw, 26px)", fontWeight: 900, color: playerTokens.text, lineHeight: 1.4 }}>{children}</Typography>
+  </Box>;
 }
 
 /** フィードバック本文のカード。文章の役割（節）ごとに1枚にし、本文の受け皿を広く取る。

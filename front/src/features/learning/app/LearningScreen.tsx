@@ -176,6 +176,13 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
   const renderPhaseFeedbackScreen = useCallback((phaseKey: string, nextPhaseKey: string | null, nav: { goToPhase: (phaseKey: string) => void; goNext: () => void; goBack: () => void; figure: ReactNode; header?: ReactNode; summary?: ReactNode; scene?: ReactNode }) => {
     const phase = unit.phases.find(item => item.id === phaseKey);
     const achieved = phaseAchievedGoals[phaseKey] ?? [];
+    // 副次的な出口（proceed）の文言は、行き先のフェーズ名を入れて「次」が何か
+    // 分かる形にする（2026-12-01 夜の所有者レビュー）。最終フェーズの表示名は
+    // 単元画面の並びとそろえて「最終チャレンジ」。次のフェーズが引けない場合は
+    // 行き先を名指さない文言にする。
+    const nextPhase = nextPhaseKey ? unit.phases.find(item => item.id === nextPhaseKey) : undefined;
+    const nextPhaseName = nextPhase ? (nextPhase.transitionOut === "final" ? "最終チャレンジ" : nextPhase.shortName) : null;
+    const phaseProceedLabel = nextPhaseName ? `この一歩はやらずに『${nextPhaseName}』へ進む` : "おすすめの一歩をやらずに進む";
     return <FeedbackScreen kind="phase" eventId={phaseFeedbackEventId(phaseKey, nextPhaseKey)}
       courseId={courseId}
       phaseNames={unit.phases.map(p => p.shortName)}
@@ -193,7 +200,7 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
         if (target === nextPhaseKey) nav.goNext(); else nav.goToPhase(target);
         return true;
       }}
-      onProceed={nav.goNext} proceedLabel="そのまま次へ"
+      onProceed={nav.goNext} proceedLabel={phaseProceedLabel}
       onUnavailable={() => { setFeedbackAvailability("unavailable"); nav.goNext(); }}>
       {achieved.length ? <BigGoalNextProposal achievedGoal={achieved[0]} getToken={getToken} /> : null}
     </FeedbackScreen>;
