@@ -37,7 +37,7 @@ const TRIAL_FIXTURE_RESULT: FeedbackV1Result = (() => {
   const candidate1 = {
     candidateId: "candidate-1",
     nextStep: "動きの確認問題を開いて、「Cを取り出して調べたあと、キューに新しく入るのはどれ？」をもう一度解く",
-    reason: "間違えた問題そのものです。見つけた場所はその場で記録する、と決めてから解くと、タイミングの判断が合っているか、その場で確かめられます。",
+    reason: "見直した判断を確認できる問題です。見つけた場所はその場で記録する、と決めてから解くと、タイミングの判断が合っているか、その場で確かめられます。",
     actionLabel: "動きの確認問題をもう一度解く",
     actionHref: `${learnBase}?phase=bfs-check`,
   };
@@ -51,12 +51,16 @@ const TRIAL_FIXTURE_RESULT: FeedbackV1Result = (() => {
   return {
     id: "trial-feedback-unit-bfs", status: "COMPLETED", goalSnapshot: null, conceptSnapshot: null,
     feedback: {
+      achievementMeaningHeadline: "見直した一問を、次の学びにつなげよう",
+      achievementMeaning: "一度取り違えたところにも向き合って、解答を修正できました。今回確かめた考え方を、次の学びにもつなげていきましょう。",
+      invitationHeadline: "次の一問で、判断を確かめてみよう",
+      invitation: "見つけた場所を記録するタイミングに注目して、もう一度取り組んでみませんか。今回見直した考え方を、次の解答につなげていきましょう。",
       currentState: "幅優先探索（BFS）の単元を、最後の実装まで終えました。近い場所から順に広げていく探索の進め方は、図の問題でもコードでも追えています。",
-      praise: "動きの確認では、7問のうち2問を取り違えました。でも、その2問とも、答えを見る前に自分で考え直して、正しく直せています。とくに「Cを取り出したあと」の問題は、間違えた理由に自分で気づいて直しました。この立て直し方は、最後の実装でも同じように働いていました。",
+      praise: "動きの確認で取り違えた2問を見直して、どちらも正解まで取り組みました。解答を修正した取り組みを、次の学びにつなげていきましょう。",
       praiseHeadline: "取り違えた2問を、どちらも自分で見直して直し切った",
       strength: "土台になる動きは、もう固まっています。キューから次に取り出す場所と、新しく見つけた場所を末尾へ入れる判断は、確認問題の初回から全問合っていました。コードの確認でも、行の意味を初回で全問正しく選べています。",
       strengthHeadline: "取り出す順番と、末尾へ入れる判断は、初回からそろっている",
-      improvement: "では、取り違えた2問に目を向けます。「Cを取り出したあと」では、もう記録済みのEを、もう一度キューに入れようとしました。「Fまでの歩数」では、記録の数え方がずれて、1歩少なく答えています。どちらも原因は同じで、見つけた場所をその場で記録する、という決め方が場面によってぶれています。実装の1回目のテストで同じ場所を二重に数えたのも、このためでした。だから、次の一歩では、この1点だけを確かめます。",
+      improvement: "「Cを取り出したあと」では、記録済みのEをもう一度キューに入れる解答がありました。「Fまでの歩数」では、1歩少ない解答がありました。見つけた場所を記録するタイミングを、図と照らし合わせて確かめましょう。",
       improvementHeadline: "ぶれているのは「記録するタイミング」だけ",
       nextGoal: "初めて見るグラフでも、「見つけた場所をその場で記録する」判断を迷わずできるようになる",
       nextStep: candidate1.nextStep, reason: candidate1.reason, actionLabel: candidate1.actionLabel, actionHref: candidate1.actionHref,
@@ -91,7 +95,17 @@ export function useFeedbackV1(kind: FeedbackV1Kind, eventId: string) {
   useEffect(() => {
     setResult(null); setError(false); setUnavailable(false);
     // 試作用フィクスチャ（上の TRIAL_FIXTURE_RESULT の節を参照）。通常経路では通らない。
-    if (TRIAL_FIXTURE_ENABLED) { setResult(TRIAL_FIXTURE_RESULT); return; }
+    if (TRIAL_FIXTURE_ENABLED) {
+      if (eventId === "trial-loading") return;
+      if (eventId === "trial-error") { setError(true); return; }
+      if (eventId === "trial-unavailable") { setUnavailable(true); return; }
+      const result = TRIAL_FIXTURE_RESULT;
+      const f = result.feedback!;
+      setResult(eventId === "trial-legacy" ? { ...result, feedback: { ...f, praise: null, achievementMeaning: null, achievementMeaningHeadline: null, strength: null, improvement: null, currentState: null, invitation: null, explanation: "キューの順序を確認しました。次は動きとコードを対応づけましょう。" } }
+        : kind === "phase" ? { ...result, feedback: { ...f, currentState: null, nextGoal: "BFSの動きとコードを対応づける", nextStep: "動きとコードの学習へ進む", reason: "キューの操作とコードの対応を確かめられます。", recommendations: [{ ...f.recommendations![0], nextStep: "動きとコードの学習へ進む", reason: "キューの操作とコードの対応を確かめられます。", actionLabel: "動きとコードの学習へ進む", actionHref: "/courses/roadmap/course-algorithm-breadth-first-search-v1/learn?phase=bfs-code-mapping" }], actionHref: "/courses/roadmap/course-algorithm-breadth-first-search-v1/learn?phase=bfs-code-mapping" } }
+        : result);
+      return;
+    }
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     let notFoundRetries = 0;
@@ -231,7 +245,8 @@ export function FeedbackObservation({ id, href, candidates }: { id: string; href
         }
       }
     });
-    const nodes = scope?.querySelectorAll("[data-feedback-candidate-id]");
+    // A fixed CTA can identify a click without marking the offscreen recommendation as viewed.
+    const nodes = scope?.querySelectorAll("[data-feedback-candidate-id]:not(button)");
     if (nodes?.length) nodes.forEach(node=>observer.observe(node));
     else if (marker.current) observer.observe(marker.current);
     let start = document.visibilityState === "visible" ? performance.now() : null;

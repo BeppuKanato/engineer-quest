@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { resolveHexadCondition, type HexadScores } from "../service/feedbackHexadConditions";
 import {
   availableFeedbackCandidates, stage1Prompt, stage2Input, stage2Prompt,
-  validateStage1, validateStage2, generateFeedbackV2, supportPlanSchema,
+  legacyPersonalizedInput, valueFramingPrompt, applyValueFraming, valueFramingSchema, validateStage1, validateStage2, generateFeedbackV2, supportPlanSchema,
   FEEDBACK_V2_PROMPT_VERSION, FEEDBACK_V2_STAGE1_PROMPT_VERSION,
   type FeedbackV2Input, type SupportPlanResult, type ComposedFeedbackResult,
 } from "../service/feedbackV2.engine";
@@ -26,7 +26,7 @@ assert(candidates.some(x => x.action.kind === "self_action"));
 assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not reach Stage1");
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-11-26-v9");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-11-26-v13");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-value-framing-2026-12-01-v14");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -93,13 +93,9 @@ const hydrated = stage2Input(withQuestionHistory, validateStage1(withQuestionHis
 assert.equal(hydrated.contextFacts.filter(x=>x.sourceId.startsWith("question-history-")).length, 2);
 assert(hydrated.contextFacts.some(x=>x.statement.includes("drop-left") && x.statement.includes("drop-right")));
 
-assert(stage2Prompt(input).includes("Achiever"));
-assert(stage2Prompt(input).includes("【UIテキストとしての厳格な禁止ルール】"));
-assert(stage2Prompt(input).includes("【特性に合わせた調整】"));
+assert(!stage2Prompt(input).includes("Achiever"));
+assert(!stage2Prompt(input).includes("TOP_1"));
 assert(stage2Prompt(input).includes("【各欄の役割】"));
-assert(stage2Prompt(input).includes("難所を突破し"), "v11 Achiever framing must reach Stage2");
-assert(stage2Prompt(input).includes("新しい機能・報酬・他者の存在を作らない"));
-assert(!stage2Prompt(input).includes("Socialiser\",\"definition"));
 const composed: ComposedFeedbackResult = {
   schemaVersion:"feedback-result-v2",
   praise:"比較の判断を最後までやり切った", praiseHeadline:"範囲の更新をやり切った",
@@ -120,34 +116,63 @@ assert.throws(()=>validateStage2(input,{...composed,recommendations:[{...compose
 assert.throws(()=>validateStage1(base,{...plan,approvedCandidates:[{...plan.approvedCandidates[0],candidateId:"C999"}]},candidates),/V2_CANDIDATE_NOT_AVAILABLE/);
 assert.throws(()=>validateStage2(input,{...composed,hexadAudit:{appliedTypes:["Player"],rationale:"誤り"}}),/V2_SINGLE_TYPE_MISMATCH/);
 
+const framing = {
+  praise: "見直した考え方が、次の挑戦の力になります。", praiseHeadline: "学び直しを次の力に",
+  invitation: "同じ判断を確かめて、次の学びにつなげていきましょう。",
+  invitationHeadline: "次の一問で確かめてみましょう", hexadAudit: composed.hexadAudit,
+};
+const educational = { ...composed, hexadAudit: null };
+assert(valueFramingPrompt(input, educational).includes("難所を突破し"));
+assert(valueFramingPrompt(input, educational).includes("【特性に合わせた調整】"));
+assert.throws(() => applyValueFraming(input, educational, { ...framing, nextGoalText: "改変" }));
+assert.throws(() => applyValueFraming(input, educational, { ...framing, recommendations: [] }));
+assert.throws(() => valueFramingSchema.parse({ ...framing, praise: "あ".repeat(181) }));
+const framed = applyValueFraming(input, educational, framing);
+for (const key of ["praise", "praiseHeadline", "strength", "strengthHeadline", "improvement", "improvementHeadline", "currentState", "nextGoalText", "recommendations"] as const) {
+  assert.deepEqual(framed[key], educational[key], `${key} must never change through framing`);
+}
 const calls: string[] = [];
 const logs: unknown[] = [];
 const result = await generateFeedbackV2(base, async (stage,prompt)=>{
   calls.push(stage);
-  assert.equal(stage === "support", !prompt.includes("Achiever"));
-  return { output: stage==="support" ? plan : composed, responseId:stage, model:"fixture", usage:null };
+  assert.equal(stage === "frame", prompt.includes("Achiever"));
+  return { output: stage==="support" ? plan : stage === "compose" ? educational : framing, responseId:stage, model:"fixture", usage:null };
 }, async x=>{ logs.push(x); });
-assert.deepEqual(calls,["support","compose"]);
+assert.deepEqual(calls,["support","compose","frame"]);
 assert.equal(result.selection.nextGoal,composed.nextGoalText);
 // The legacy flat text is derived from the structured sections (v2).
-assert.equal(result.feedbackText,[composed.praise, composed.strength, composed.improvement].join("\n"));
+assert.equal(result.feedbackText,[framing.praise, composed.praise, composed.strength, composed.improvement].join("\n"));
 assert.equal(result.composedFeedback.praise, composed.praise);
 assert.deepEqual(result.adaptationLimits,[]);
 assert.equal(result.validation.actionHref,"/courses/roadmap/u/learn?phase=phase-2");
 assert.deepEqual(result.hexadAudit?.appliedTypes,["Achiever"]);
-assert.equal(logs.length,5); // two stages, validated support plan, source ID repair, final validation
+assert.equal(logs.length,7); // two stages, validated support plan, source ID repair, final validation
 const validatedLog = logs.find(x => (x as {stage?:string}).stage === "support-plan-validated") as { plan: unknown } | undefined;
 assert(validatedLog, "only validated stage-1 output should be frozen");
 const frozen = supportPlanSchema.parse(validatedLog.plan);
 const retryStages: string[] = [];
 const retried = await generateFeedbackV2(base, async (stage) => {
   retryStages.push(stage);
-  if (stage !== "compose") throw new Error("Stage1 must never be regenerated after a validated plan");
-  return { output: composed, responseId: "reused", model: "fixture", usage: null };
+  if (stage === "support") throw new Error("Stage1 must never be regenerated after a validated plan");
+  return { output: stage === "compose" ? educational : framing, responseId: "reused", model: "fixture", usage: null };
 }, async () => {}, frozen);
-assert.deepEqual(retryStages, ["compose"]);
+assert.deepEqual(retryStages, ["compose", "frame"]);
 assert.equal(retried.selection.nextGoal, composed.nextGoalText);
 assert.equal(retried.supportPlan.supportPlan.educationalGoal, frozen.supportPlan.educationalGoal);
+// A framing failure may be retried without regenerating educational content.
+const frameOnly: string[] = [];
+await generateFeedbackV2(base, async stage => {
+  frameOnly.push(stage);
+  return { output: framing, responseId: "frame-retry", model: "fixture", usage: null };
+}, async () => {}, frozen, educational);
+assert.deepEqual(frameOnly, ["frame"]);
+const legacy = legacyPersonalizedInput({ ...base, experimentV2: undefined,
+  hexad: { questionnaireVersion: "fixture", scoreRange: [4, 28], scores } });
+assert(legacy);
+assert.equal(legacy.experimentV2.condition, "PERSONALIZED");
+assert.deepEqual(legacy.experimentV2.promptContext?.kind === "multi" && legacy.experimentV2.promptContext.scores, scores);
+assert.equal(legacy.hexad, null);
+assert.equal(stage2Prompt(stage2Input(legacy, checked, candidates)), stage2Prompt(input));
 // Invalid historical data cannot override the current support/candidate schemas.
 await assert.rejects(
   () => generateFeedbackV2(base, async () => { throw new Error("model must not be called"); },
@@ -161,6 +186,21 @@ assert.equal(standardFacts.hexadContext,null);
 assert(stage2Prompt(standardFacts).includes("【UIテキストとしての厳格な禁止ルール】"));
 assert(!stage2Prompt(standardFacts).includes("【特性に合わせた調整】"));
 assert(!stage2Prompt(standardFacts).includes("難所を突破し"));
+assert.equal(stage2Prompt(standardFacts), stage2Prompt(input), "educational input is identical across conditions");
+assert(!valueFramingPrompt(standardFacts, educational).includes("難所を突破し"));
+const neutralFramed = applyValueFraming(standardFacts, educational, { ...framing, hexadAudit: null });
+assert.equal(neutralFramed.hexadAudit, null);
+assert.equal(neutralFramed.invitation, framing.invitation);
+assert.throws(() => applyValueFraming(standardFacts, educational, framing), /V2_STANDARD_HEXAD_LEAK/);
+for (const condition of ["TOP_1", "ROULETTE", "MULTI"] as const) {
+  const decision = resolveHexadCondition(condition, scores, condition === "TOP_1" ? "Achiever" : undefined);
+  const facts = stage2Input({ ...base, experimentV2: decision }, checked, candidates);
+  assert.equal(stage2Prompt(facts), stage2Prompt(standardFacts));
+  const audit = { appliedTypes: decision.promptContext?.kind === "single" ? [decision.promptContext.type] : ["Achiever"], rationale: "価値づけ" };
+  const value = applyValueFraming(facts, educational, { ...framing, hexadAudit: audit });
+  assert.deepEqual(value.recommendations, educational.recommendations);
+  assert.equal(value.nextGoalText, educational.nextGoalText);
+}
 assert(stage2Prompt(standardFacts).includes("hexadAuditはnullとする。"));
 assert.throws(()=>validateStage2(standardFacts,composed),/V2_STANDARD_HEXAD_LEAK/);
 
@@ -168,7 +208,7 @@ const multi: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("MULTI"
 const multiFacts=stage2Input(multi,validateStage1(multi,plan,candidates),candidates);
 assert.equal(multiFacts.hexadContext?.kind,"multi");
 assert.equal(validateStage2(multiFacts,{...composed,hexadAudit:{appliedTypes:["Achiever","Socialiser"],rationale:"双方を考慮"}}).hexadAudit?.appliedTypes.length,2);
-console.log("PASS: v19 contract (Stage1 v9/support-plan-v2, Stage2 v13/feedback-result-v2), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit and compatibility");
+console.log("PASS: value-framing contract (neutral educational composition + two allowlisted comment slots), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });

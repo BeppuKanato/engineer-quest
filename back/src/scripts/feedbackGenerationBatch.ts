@@ -11,7 +11,7 @@ import {
   FEEDBACK_V2_PROMPT_VERSION,
   FEEDBACK_V2_STAGE1_PROMPT_VERSION,
   generateFeedbackV2,
-  supportPlanSchema,
+  composedFeedbackSchema, type ComposedFeedbackResult, supportPlanSchema,
   v2OpenAiCall,
   type FeedbackV2Input,
   type SupportPlanResult,
@@ -163,6 +163,8 @@ export type ResultRecord = {
   // Structured sections (feedback-result-v2), recorded alongside the derived
   // flat feedbackText so offline runs keep the learner-facing source of truth.
   sections?: {
+    achievementMeaning?: string; achievementMeaningHeadline?: string;
+    invitation?: string; invitationHeadline?: string;
     praise: string; praiseHeadline: string;
     strength: string; strengthHeadline: string;
     improvement: string | null; improvementHeadline: string | null;
@@ -174,7 +176,8 @@ export type ResultRecord = {
   error?: string;
 };
 function classifierText(result: ResultRecord): string {
-  return [result.nextGoalText, result.feedbackText,
+  return [result.sections?.achievementMeaningHeadline, result.sections?.praiseHeadline, result.feedbackText, result.nextGoalText,
+    result.sections?.invitationHeadline, result.sections?.invitation,
     ...(result.recommendations ?? []).map(r => [r.nextStepText, r.reasonText].join("。"))]
     .filter(Boolean).join("\n");
 }
@@ -196,6 +199,7 @@ export async function runBatch(settings: BatchSettings, outDirInput: string, opt
   const jobs = planJobs(settings);
   const manifestPath = resolve(outDir, "manifest.json");
   const stagePath = resolve(outDir, "stage1.jsonl");
+  const educationPath = resolve(outDir, "education.jsonl");
   const resultPath = resolve(outDir, "results.jsonl");
   const blindPath = resolve(outDir, "classifier-input.jsonl");
   const call = options.call ?? v2OpenAiCall;
@@ -223,6 +227,11 @@ export async function runBatch(settings: BatchSettings, outDirInput: string, opt
     // engine's per-stage log versions since the v19 integration.
     if (entry.promptVersion !== FEEDBACK_V2_STAGE1_PROMPT_VERSION) throw new Error("STAGE1_VERSION_MISMATCH");
     stage1ByCase.set(entry.caseId, supportPlanSchema.parse(entry.plan));
+  }
+  const educationByCase = new Map<string, ComposedFeedbackResult>();
+  for (const entry of await jsonl<{ caseId: string; promptVersion: string; feedback: unknown }>(educationPath)) {
+    if (entry.promptVersion !== FEEDBACK_V2_PROMPT_VERSION) throw new Error("EDUCATION_VERSION_MISMATCH");
+    educationByCase.set(entry.caseId, composedFeedbackSchema.parse(entry.feedback));
   }
   const previous = await jsonl<ResultRecord>(resultPath);
   const successes = new Map(previous.filter(r => r.status === "success").map(r => [r.key, r]));
@@ -260,20 +269,29 @@ export async function runBatch(settings: BatchSettings, outDirInput: string, opt
             } satisfies Stage1Record);
             stage1ByCase.set(job.caseId, plan);
           }
-          if (item.stage === "support" || item.stage === "compose") {
+          if (item.stage === "educational-feedback-validated" && !educationByCase.has(job.caseId)) {
+            const feedback = composedFeedbackSchema.parse(item.feedback);
+            await appendJsonl(educationPath, { caseId: job.caseId, promptVersion: FEEDBACK_V2_PROMPT_VERSION, feedback });
+            educationByCase.set(job.caseId, feedback);
+          }
+          if (item.stage === "support" || item.stage === "compose" || item.stage === "frame") {
             meta.calls.push({
               stage: item.stage, model: typeof item.model === "string" ? item.model : undefined,
               responseId: typeof item.responseId === "string" ? item.responseId : undefined,
               usage: item.usage, durationMs: typeof item.durationMs === "number" ? item.durationMs : undefined,
             });
           }
-        }, stage1ByCase.get(job.caseId));
+        }, stage1ByCase.get(job.caseId), educationByCase.get(job.caseId));
         meta.status = "success";
         meta.nextGoalText = output.composedFeedback.nextGoalText;
         // feedback-result-v2 has no flat feedbackText on the composed result;
         // the legacy shape derives it from the structured sections.
         meta.feedbackText = output.feedbackText;
         meta.sections = {
+          achievementMeaning: output.composedFeedback.achievementMeaning,
+          achievementMeaningHeadline: output.composedFeedback.achievementMeaningHeadline,
+          invitation: output.composedFeedback.invitation,
+          invitationHeadline: output.composedFeedback.invitationHeadline,
           praise: output.composedFeedback.praise,
           praiseHeadline: output.composedFeedback.praiseHeadline,
           strength: output.composedFeedback.strength,

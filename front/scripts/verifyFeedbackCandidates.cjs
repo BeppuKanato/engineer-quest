@@ -70,6 +70,13 @@ async function main(){
   assert.equal(records.find(r=>r.type==='ARRIVED').data.candidateId,'candidate-2');
   assert.equal(storage.has('feedback-v1-pending'),false);
   assert.deepEqual(records.filter(r=>r.type==='VIEWED').map(r=>r.data.candidateId),['candidate-2'],'offscreen candidates are not viewport-observed');
+  // Fixed next-phase CTA has no anchor href; its explicit route/id still logs the selection.
+  const fixed={getAttribute:name=>name==='data-feedback-href'?candidates[0].actionHref:null,hasAttribute:()=>false,closest:()=>({getAttribute:()=>candidates[0].candidateId})};
+  listeners.get('click')({target:{closest:()=>fixed}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(records.filter(r=>r.type==='CLICKED').at(-1).data.candidateId,'candidate-1');
+  assert.equal(JSON.parse(storage.get('feedback-v1-pending')).candidateId,'candidate-1');
+  assert.deepEqual(records.filter(r=>r.type==='VIEWED').map(r=>r.data.candidateId),['candidate-2']);
   console.log('PASS: 1–3 candidate SSR, offline text, per-candidate presentation/view/selection/skip, phase route and arrival identity');
 }
 void main().catch(e=>{console.error(e);process.exitCode=1;});

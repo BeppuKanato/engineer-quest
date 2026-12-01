@@ -61,6 +61,32 @@ async function main() {
   assert.equal(calls.filter(c => c.data.stage === "analysis").length, 2);
   assert.equal(calls.filter(c => c.data.stage === "selection").length, 2);
   assert.equal(interactions.filter(i => i.type === "REUSED").length, 2);
+  // Existing stored rows use the same response path as newly generated rows.
+  // Optional value comments must round-trip without exposing Stage1 analysis.
+  const row = rows.get("mission:reward-run-1")!;
+  const saved = row.result as Record<string, unknown>;
+  saved.composedFeedback = {
+    schemaVersion: "feedback-result-v2", praise: "具体的な称賛", praiseHeadline: "成果",
+    achievementMeaning: "成果の価値づけ", achievementMeaningHeadline: "今回の学び",
+    invitation: "次の学習への誘い", invitationHeadline: "次の学びへ",
+    strength: "回答に基づく強み", strengthHeadline: "できていること",
+    improvement: null, improvementHeadline: null, currentState: null,
+  };
+  const structured = await feedbackV1("uid", "mission", "reward-run-1");
+  assert(structured.feedback && "achievementMeaning" in structured.feedback);
+  assert.equal(structured.feedback?.achievementMeaning, "成果の価値づけ");
+  assert.equal(structured.feedback?.invitation, "次の学習への誘い");
+  assert.equal(structured.feedback?.praise, "具体的な称賛");
+  assert.equal(structured.feedback?.currentState, null, "never substitute internal Stage1 analysis for a v2 null");
+  const oldSections = { ...(saved.composedFeedback as Record<string, unknown>) };
+  for (const key of ["achievementMeaning", "achievementMeaningHeadline", "invitation", "invitationHeadline"]) delete oldSections[key];
+  saved.composedFeedback = oldSections;
+  const oldStructured = await feedbackV1("uid", "mission", "reward-run-1");
+  assert(oldStructured.feedback && "achievementMeaning" in oldStructured.feedback);
+  assert.equal(oldStructured.feedback?.achievementMeaning, null);
+  assert.equal(oldStructured.feedback?.invitation, null);
+  assert.equal(oldStructured.feedback?.praise, "具体的な称賛");
+  assert.equal(llmCalls, 4, "reading old and new saved sections never regenerates them");
   console.log("PASS: mission/submission event identity, input/output and stage-log persistence, reload reuse without LLM calls (in-memory adapter)");
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => prisma.$disconnect());

@@ -18,6 +18,7 @@ import {
 } from "@/app/component/feedbackV1";
 import { feedbackCandidates } from "@/api/feedbackV1.api";
 import { RobotFigure } from "@/app/component/robotFigure";
+import { FeedbackEvidence } from "./FeedbackEvidence";
 import { playerTokens } from "../../player/player.tokens";
 
 const headingSx = {
@@ -31,49 +32,9 @@ const primaryButtonSx = {
   "&:hover": { bgcolor: playerTokens.states.processing.stroke },
 } as const;
 
-/** 第2段の行の並び（原典順）。どの行が出るかはデータの形で決まる。 */
-function feedbackRowKeys(f: {
-  currentState?: string | null; praise?: string | null; strength?: string | null;
-  explanation?: string | null; improvement?: string | null;
-} | null | undefined): string[] {
-  if (!f) return [];
-  return [
-    ...(f.currentState ? ["state"] : []),
-    "goal",
-    ...(f.praise ? ["praise"] : []),
-    ...(f.strength ? ["strength"] : f.explanation ? ["legacy"] : []),
-    ...(f.improvement ? ["improvement"] : []),
-    "feedforward",
-  ];
-}
-
-/**
- * フィードバック画面（Issue #369、#299 の実装を 2026-11-23 に再設計）。
- * フェーズのフィードバックは、ページ遷移なしの2段構成にする：
- * 第1段は称賛だけ（呼び出し側が header に渡す。終わりました＋正解数＋
- * マスコットの反応）、アニメーションを挟んで第2段のフィードバックへ進む。
- * 同じ場面にマスコットは1体だけ（第1段＝反応役、第2段の次の一歩＝案内役で、
- * 同時には映らない）。自動で進むのが基本で、ボタンでも進める。
- * 動きを減らす設定では自動で進まず、ボタンで進む。
- * フィードバック本文は、Hattie & Timperley の原典順に役割ごとのカードで出す
- * （2026-12-01 試作、ブランチ feat/feedback-screen-order-trial）：
- * Feed Up（現在地→次の目標）→ Feed Back（称賛→できていること→改善点）
- * → Feed Forward（次の一歩を最後に）。括りは原典の3つの問いを学習者向けの
- * 言葉にした小見出しで示す（原典の用語自体は画面に出さない）。
- * 本文は畳まず、上から一続きの話として読める形にする。見出しだけで
- * 終わらせる要約層（旧「くわしく見る」式の開閉と見出しのスポットライト）と、
- * 称賛カード直後への「次の一歩」の配置（2026-11-27 案A）は、この試作で
- * 取りやめる（2026-12-01 の方針撤回）。
- * 「次の一歩」は主役1つ＋格下げ1つの形にする（2026-12-01 試行形）：
- * 候補1だけが見出し・理由・行動ボタンを持つ主役で、候補2以降は
- * 「ほかの進み方」として静かなテキスト行に下げる（同格の並列をやめる）。
- * 旧来の現在位置の図と概念マップは出さない（位置はフェーズチップが担い、
- * 概念はカリキュラム側の記録で学習者の行動の手がかりにならないため）。
- * 推薦する行動が画面の主ボタンで、「そのまま次へ」の副次的な出口は
- * 生成中・失敗時を含め常時置く（着手は学習者の任意のまま）。ただし推薦先が
- * 次のフェーズそのものの場合は出口を二重に出さず、推薦を次の学習として出す。
- * フィードバックが適用されない学習者（割り当てなし等）では、
- * 称賛の段が終わるのを待ってから onUnavailable で本来の導線へ進める。
+/** 結果の祝福を残し、本文は成果の意味づけ→根拠→目標→誘い→行動の順に読む。
+ * HEXAD による UI 分岐は持たず、全条件で同じコメント枠と短い装飾を使う。
+ * 旧形式の explanation と、任意の scene 差し込みにも対応する。
  */
 export function FeedbackScreen({ kind, eventId, heading, header, summary, scene, nextPhaseKey, onAction, onProceed, proceedLabel, onUnavailable, children }: {
   kind: Extract<FeedbackV1Kind, "phase" | "unit">;
@@ -81,9 +42,9 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   heading: string;
   /** 称賛ブロック。ある場合は見出しの代わりに画面の頭になる。 */
   header?: ReactNode;
-  /** 第1段の結果の要約。第2段の頭に小さく引き継ぐ（連続性）。 */
+  /** 第1段の結果の要約。第2段の根拠欄に引き継ぐ（連続性）。 */
   summary?: ReactNode;
-  /** ログと結び付けた学習場面（呼び出し側が記録から組み立てる）。称賛カードの根拠として中に入る。 */
+  /** ログと結び付けた学習場面（呼び出し側が記録から組み立てる）。結果・根拠欄に表示する。 */
   scene?: ReactNode;
   /** 次のフェーズのキー。推薦先がこれと一致する場合は「選択」ではなく次そのものとして出す。 */
   nextPhaseKey?: string | null;
@@ -105,8 +66,6 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   const reduce = useReducedMotion();
   // ページ遷移なしの2段構成（header がある場合のみ）：称賛の段 → フィードバックの段。
   const [stage, setStage] = useState<"celebration" | "feedback">(header ? "celebration" : "feedback");
-  // 第2段の出現演出をタップで即時完了させる（繰り返し見る際の待ち時間対策）。
-  const [fastForward, setFastForward] = useState(false);
 
   const advance = useCallback(() => {
     // フィードバックが無い場合は、称賛の段を終えてから本来の導線へ進める。
@@ -146,13 +105,6 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   }, [stage, header]);
   const f = result?.feedback;
   const failed = error || result?.status === "FAILED";
-  // 文章の構造（2026-12-01 試作）：Hattie & Timperley の原典順に並べる。
-  // Feed Up（現在地→次の目標）→ Feed Back（称賛→できていること→改善点）
-  // → Feed Forward（次の一歩を最後に）。旧形式（currentState / explanation）は
-  // 現在地とフィードバック本文として、そのままこの順に流し込む。
-  // currentState が無いデータ（フェーズ等）では Feed Up は「次の目標」のみになる。
-  const praise = f?.praise ?? null;
-  const rowKeys = feedbackRowKeys(f);
   // 推薦先が次のフェーズそのものなら、それは「選べる候補」ではなく次の学習
   // そのもの（GPT レビュー §5）。選択の体裁と二重の進むボタンをやめる。
   const actionPhase = f?.actionHref ? new URL(f.actionHref, "http://localhost").searchParams.get("phase") : null;
@@ -162,94 +114,38 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   // ボタンを画面下に常時ある1つだけにする（二重の出口を作らない）。
   const topCandidate = f ? feedbackCandidates(f)[0] : undefined;
   const showActionBar = stage === "feedback" && !unavailable && actionIsNext && !!topCandidate?.actionHref;
-  // マスコットの表情の拍：節の役割に表情を対応させる（文章の内容解析はしない）。
-  // 受け渡し=point → 称賛で celebrate → 改善点で thinking → 次の一歩で point に戻る。
-  // 全節に付けるのではなく、この3拍だけに絞る（切り替えすぎると落ち着かない）。
-  const [beat, setBeat] = useState<"point" | "celebrate" | "thinking">("point");
-  useEffect(() => {
-    if (stage !== "feedback" || !f || reduce) return;
-    if (fastForward) { setBeat("point"); return; }
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const at = (key: string, s: "celebrate" | "thinking" | "point") => {
-      const index = rowKeys.indexOf(key);
-      if (index >= 0) timers.push(setTimeout(() => setBeat(s), (rowDelay(index) + 0.2) * 1000));
-    };
-    at("praise", "celebrate");
-    at("improvement", "thinking");
-    at("feedforward", "point");
-    return () => timers.forEach(clearTimeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, fastForward, rowKeys.join(",")]);
-  // 第2段の行（原典順）。括りの小見出しは各グループの先頭の行に付ける。
   const rows: { key: string; node: ReactNode }[] = f ? [
-    ...(f.currentState ? [{
-      key: "state",
-      node: (<>
-        <GroupCaption>どこへ向かうか</GroupCaption>
-        <Box sx={{ maxWidth: 760 }}>
-          <FeedbackCard label="現在地" body={f.currentState} />
-        </Box>
-      </>),
-    }] : []),
-    {
-      key: "goal",
-      node: (<>
-        {!f.currentState && <GroupCaption>どこへ向かうか</GroupCaption>}
-        <Box sx={{ maxWidth: 760 }}>
-          <FeedbackCard label="次の目標" body={f.nextGoal} />
-        </Box>
-      </>),
-    },
-    ...(praise ? [{
-      key: "praise",
-      node: (<>
-        <GroupCaption>何が起きたか</GroupCaption>
-        {/* 主役: praise は根拠のある称賛。画面で1つだけの強調面（2px 枠）で出し、
-            出現時に枠が一度だけ光って気づきへ注意を引く（常時の発光はしない）。
-            見出し（生成側の praiseHeadline）は称賛の入口の1文として先に置き、
-            本文を根拠として続けて読ませる。本文は畳まない */}
-        <motion.div initial={false}
-          animate={reduce || fastForward ? undefined : { boxShadow: ["0 0 0 0 rgba(37,99,235,0)", "0 0 0 8px rgba(37,99,235,0.16)", "0 0 0 0 rgba(37,99,235,0)"] }}
-          transition={{ duration: 1.2, delay: 0.55, times: [0, 0.35, 1] }}
-          style={{ backgroundColor: "#fff", border: `2px solid ${playerTokens.focus}`, borderRadius: 16, padding: "20px 22px" }}>
-          <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control, mb: 0.75 }}>あなたの学び</Typography>
-          {f.praiseHeadline && <Typography sx={{ fontSize: 22, fontWeight: 900, lineHeight: 1.5, mb: 1 }}>{f.praiseHeadline}</Typography>}
-          <Typography sx={{ fontSize: 18, fontWeight: f.praiseHeadline ? 500 : 700, lineHeight: 1.8 }}>{praise}</Typography>
-          {/* 根拠の場面：記録から組み立てた学習場面を、称賛の根拠として同じ面の中に出す */}
-          {scene}
-        </motion.div>
-      </>),
-    }] : []),
-    ...(f.strength ? [{
-      key: "strength",
-      node: (<Box sx={{ maxWidth: 760 }}>
-        <FeedbackCard label="できていること" body={f.strength} headline={f.strengthHeadline} />
-      </Box>),
-    }] : f.explanation ? [{
-      key: "legacy",
-      node: (<Box sx={{ maxWidth: 760 }}>
-        <FeedbackCard label="フィードバック" body={f.explanation} />
-      </Box>),
-    }] : []),
-    ...(f.improvement ? [{
-      key: "improvement",
-      node: (<Box sx={{ maxWidth: 760 }}>
-        <FeedbackCard label="改善点" body={f.improvement} headline={f.improvementHeadline} />
-      </Box>),
-    }] : []),
-    {
-      key: "feedforward",
-      node: (<>
-        <GroupCaption>次に何をするか</GroupCaption>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75 }}>
+    ...(f.praise ? [{ key: "praise", node: (
+      <FeedbackComment label="今回の学び" headline={f.achievementMeaningHeadline ?? f.praiseHeadline} body={f.achievementMeaning ?? f.praise} />
+    ) }] : []),
+    ...(summary || scene || f.currentState || f.achievementMeaning || result?.conceptSnapshot ? [{ key: "evidence", node: (
+      <Box component="section" aria-label="今回の結果と根拠" sx={{ p: 2, bgcolor: "#f8fafc", borderRadius: 3 }}>
+        <Typography component="h3" sx={{ fontSize: 16, fontWeight: 800, mb: 1 }}>今回の結果と根拠</Typography>
+        {f.achievementMeaning && <Box sx={{ mb: 1 }}><Typography sx={{ fontSize: 16, fontWeight: 700 }}>{f.praiseHeadline}</Typography><Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>{f.praise}</Typography></Box>}
+        {summary && <Box sx={{ mb: 1 }}>{summary}</Box>}
+        {f.currentState && <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>{f.currentState}</Typography>}
+        {scene ?? <FeedbackEvidence snapshot={result?.conceptSnapshot} phaseKey={kind === "phase" ? eventId.split(":")[1] : undefined} />}
+      </Box>
+    ) }] : []),
+    ...(f.strength ? [{ key: "strength", node: (
+      <FeedbackCard label="できていること" body={f.strength} headline={f.strengthHeadline} />
+    ) }] : f.explanation ? [{ key: "legacy", node: (
+      <FeedbackCard label="フィードバック" body={f.explanation} />
+    ) }] : []),
+    ...(f.improvement ? [{ key: "improvement", node: (
+      <FeedbackCard label="改善点" body={f.improvement} headline={f.improvementHeadline} />
+    ) }] : []),
+    { key: "goal", node: <FeedbackCard label="次の目標" body={f.nextGoal} /> },
+    { key: "feedforward", node: (
+      <Box>
+        {f.invitation && <FeedbackComment label="次の学びへ" headline={f.invitationHeadline} body={f.invitation} />}
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 2, mb: 1 }}>
           <ArrowForwardIcon sx={{ fontSize: 20, color: playerTokens.focus }} />
-          <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>次の一歩</Typography>
+          <Typography component="h3" sx={{ fontSize: 16, fontWeight: 800 }}>次の一歩</Typography>
         </Box>
-        <Box sx={{ maxWidth: 760 }}>
-          <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar} presentation="lead" />
-        </Box>
-      </>),
-    },
+        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar} presentation="lead" />
+      </Box>
+    ) },
   ] : [];
   return <Box component="section" data-feedback-scope aria-label={heading}
     sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 2, p: 2, width: "100%" }}>
@@ -260,7 +156,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
         style={{ flex: 1, minHeight: 0, width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 24 }}>
         {header}
         <motion.div initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }}
-          transition={{ delay: reduce ? 0 : 2.6, duration: 0.4 }} style={{ display: "flex" }}>
+          transition={{ duration: 0.2 }} style={{ display: "flex" }}>
           {/* 第1段の出口は画面の主CTAにする（GPT レビュー §1①）。自動遷移の先回り用でもある */}
           <Button variant="contained" onClick={advance} sx={primaryButtonSx}>
             今回の学びを振り返る
@@ -269,7 +165,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
       </motion.div>
     ) : (
       <motion.div key="feedback" initial={header && !reduce ? { opacity: 0, y: 24 } : false} animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45 }} onClick={() => setFastForward(true)}
+        transition={{ duration: 0.25 }}
         style={{ flex: 1, minHeight: 0, width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
         {!header && <Typography ref={headingRef} component="h2" tabIndex={-1} sx={headingSx}>{heading}</Typography>}
         <Box ref={scrollRef} sx={{ flex: 1, minHeight: 0, overflowY: "auto", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 2, pb: 2 }}>
@@ -277,19 +173,17 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
           <Typography ref={headingRef} component="h2" tabIndex={-1} sx={{ fontSize: 18, fontWeight: 900, outline: "none" }}>あなたへの学習フィードバック</Typography>
           <Typography sx={{ fontSize: 14, mt: 0.5 }}>今回の取り組みをもとに作成されました。</Typography>
         </Box>}
-        {summary && !unavailable && <Box sx={{ display: "flex", justifyContent: "center" }}>{summary}</Box>}
         {unavailable ? <Typography role="status" color="text.secondary">フィードバックはありません。次へ進みます。</Typography>
           : failed && !retrying ? <Stack spacing={1.5} sx={{ width: "100%", maxWidth: 640 }}>
               <Alert severity="warning">フィードバックを生成できませんでした。学習は続けられます。</Alert>
               <Button variant="outlined" onClick={retry} disabled={retrying} sx={{ alignSelf: "center", minHeight: 44 }}>再生成</Button>
             </Stack>
           : !f ? <FeedbackGenerating />
-          : <Box sx={{ width: "100%", maxWidth: 1060 }}>
-              <FeedbackDelivery state={beat} />
+          : <Box sx={{ width: "100%", maxWidth: 900 }}>
               <FeedbackObservation id={result.id} href={f.actionHref} candidates={feedbackCandidates(f)} />
               <Box sx={{ mt: 1.5 }}>
                 {rows.map((row, i) => (
-                  <RevealRow key={`${row.key}-${fastForward}`} index={i} last={row.key === "feedforward"} fast={fastForward}>
+                  <RevealRow key={row.key} index={i} last={row.key === "feedforward"}>
                     {row.node}
                   </RevealRow>
                 ))}
@@ -303,14 +197,14 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
     </AnimatePresence>
     {showActionBar && topCandidate && <motion.div
       initial={reduce ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: reduce || fastForward ? 0 : rowDelay(Math.max(0, rowKeys.indexOf("feedforward"))), duration: 0.35 }}
+      transition={{ duration: 0.2 }}
       style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 30, backgroundColor: "#fff", borderTop: "1px solid #dbe3ef", boxShadow: "0 -4px 16px rgba(15, 23, 42, 0.06)" }}>
       <Box sx={{ maxWidth: 1060, mx: "auto", px: 2, py: 1.5, display: "flex", alignItems: "center", gap: 2 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
           <ArrowForwardIcon sx={{ fontSize: 20, color: playerTokens.focus }} />
           <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>次の一歩</Typography>
         </Box>
-        <Button variant="contained" sx={{ ...primaryButtonSx, flex: 1, minHeight: 52, maxWidth: 760 }}
+        <Button data-feedback-href={topCandidate.actionHref ?? undefined} data-feedback-candidate-id={topCandidate.candidateId} variant="contained" sx={{ ...primaryButtonSx, flex: 1, minHeight: 52, maxWidth: 760, whiteSpace: "normal" }}
           onClick={() => { if (!onAction?.(topCandidate.actionHref) && topCandidate.actionHref) window.location.href = topCandidate.actionHref; }}>
           {topCandidate.actionLabel}
         </Button>
@@ -325,22 +219,16 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   </Box>;
 }
 
-/**
- * フィードバックの受け渡し（案内役。2026-11-20 方針の場面表を 2026-11-23 に改訂）。
- * 仲介の対象は「次の一歩」の提案だけではなく、機械が出した文章全体。
- * 到着の場面でマスコットが全体を手渡すことで、「システムの文書を読む」から
- * 「相棒が持ってきたものを受け取る」に変える。本文には一切触れない。
- */
-function FeedbackDelivery({ state = "point" }: { state?: "point" | "celebrate" | "thinking" }) {
-  const reduce = useReducedMotion();
-  return <motion.div initial={reduce ? false : { opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }}
-    transition={{ duration: 0.35 }}
-    style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
-    <RobotFigure alt="相棒" size="M" state={state} motion="float" grounding="shadow" />
-    <Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "14px", px: 2, py: 1.25 }}>
-      <Typography sx={{ fontSize: 18, fontWeight: 700 }}>フィードバック、持ってきたよ。</Typography>
+/** アルドが話す2つのコメント。表情・サイズ・演出は実験条件に依存しない。 */
+function FeedbackComment({ label, headline, body }: { label: string; headline?: string | null; body: string }) {
+  return <Box component="section" aria-label={label} sx={{ display: "flex", alignItems: "flex-start", gap: { xs: 1, sm: 2 } }}>
+    <RobotFigure alt="アルド" size="M" state="happy" grounding="shadow" />
+    <Box sx={{ flex: 1, minWidth: 0, bgcolor: "#fff", border: `2px solid ${playerTokens.focus}`, borderRadius: 4, p: { xs: 2, sm: 2.75 } }}>
+      <Typography sx={{ fontSize: 14, fontWeight: 800, mb: 0.75 }}>アルド · {label}</Typography>
+      {headline && <Typography component="h3" sx={{ fontSize: { xs: 20, sm: 24 }, fontWeight: 900, lineHeight: 1.5, mb: 1, overflowWrap: "anywhere" }}>{headline}</Typography>}
+      <Typography sx={{ fontSize: 18, lineHeight: 1.8, overflowWrap: "anywhere" }}>{body}</Typography>
     </Box>
-  </motion.div>;
+  </Box>;
 }
 
 /**
@@ -373,12 +261,6 @@ const SECTION_ICONS: Record<string, ReactNode> = {
   "次の目標": <FlagIcon sx={{ fontSize: 20, color: playerTokens.focus }} />,
 };
 
-/** 括りの小見出し。原典の3つの問い（どこへ向かうか／何が起きたか／次に何をするか）を
- *  学習者向けの言葉で示し、文章の区切りが読む前に分かるようにする。 */
-function GroupCaption({ children }: { children: ReactNode }) {
-  return <Typography sx={{ fontSize: 14, fontWeight: 800, mb: 1 }}>{children}</Typography>;
-}
-
 /** フィードバック本文のカード。文章の役割（節）ごとに1枚にし、本文の受け皿を広く取る。
  *  headline（生成側の要点文）は節の入口の1文として置き、本文は畳まずに続けて出す。
  *  上から一続きの話として一度で読める形にするため、本文を隠す折り畳みはしない
@@ -388,55 +270,19 @@ function FeedbackCard({ label, body, headline }: { label: string; body: string; 
   return <Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2.25 }}>
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75 }}>
       {icon}
-      <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>{label}</Typography>
+      <Typography component="h3" sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>{label}</Typography>
     </Box>
     {headline && <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.6, mb: 0.5 }}>{headline}</Typography>}
     <Typography sx={{ fontSize: 16, lineHeight: 1.8, overflowWrap: "anywhere" }}>{body}</Typography>
   </Box>;
 }
 
-/**
- * 読み進める演出の1行（2026-11-23、GPT案1+案3の採用形）。
- * 左の点と縦線が、行が視界に入るたびに上から順に満ちていく。
- * 本文は常時DOMにあり、演出は出現の動きだけ（読めない状態は作らない）。
- * OSの「動きを減らす」設定では全て即時表示にする。
- */
-/** 段階表示の歩調（秒）。最初の行は受け渡しの直後、以降は短い間隔で続く。 */
-function rowDelay(index: number) {
-  return index === 0 ? 0.35 : 0.35 + index * 0.27;
-}
-
-function RevealRow({ children, index = 0, last = false, fast = false }: { children: ReactNode; index?: number; last?: boolean; fast?: boolean }) {
+/** 本文は初めから可視。任意の短い移動装飾だけでクリックや読了を要求しない。 */
+function RevealRow({ children, index = 0, last = false }: { children: ReactNode; index?: number; last?: boolean }) {
   const reduce = useReducedMotion();
-  // 読み進める順に1つずつ出す（2026-11-23 改訂）。歩調は 2026-11-24 に再改訂：
-  // 当初 0.95s 間隔（全行で約5秒）は「出現ペースが読書を待たせる」という
-  // GPT レビュー #6 の指摘で圧縮し、最初の行を 0.35s、以降を 0.27s 間隔に
-  // した。左の線も同じ歩調で上から満ちていく。
-  // fast（画面タップ）では残りを即時に出す——繰り返し見る学習者の待ち時間をなくす。
-  const delay = reduce || fast ? 0 : rowDelay(index);
-  // fast のときは呼び出し側が key を変えて再マウントするので、初期値を最終状態にして即時表示にする
-  // （進行中の遅延アニメーションは transition の差し替えだけでは止まらないため）。
-  const instant = reduce || fast;
-  return <Box sx={{ display: "flex", gap: 2 }}>
-    <Box sx={{ width: 20, flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
-      <motion.div initial={{ scale: instant ? 1 : 0 }} animate={{ scale: 1 }}
-        transition={{ duration: 0.25, delay }} style={{ marginTop: 24, display: "flex" }}>
-        {last
-          ? <FlagIcon sx={{ fontSize: 18, color: playerTokens.focus }} />
-          : <Box sx={{ width: 12, height: 12, borderRadius: "50%", bgcolor: "#fff", border: `2.5px solid ${playerTokens.focus}` }} />}
-      </motion.div>
-      {!last && <Box sx={{ position: "relative", width: 2, flex: 1, minHeight: 12, mt: 0.75 }}>
-        <Box sx={{ position: "absolute", left: 0, top: 0, bottom: -32, width: 2, bgcolor: "#dbe3ef" }}>
-          <motion.div initial={{ scaleY: instant ? 1 : 0 }} animate={{ scaleY: 1 }}
-            transition={{ duration: 0.5, delay: delay + 0.15 }}
-            style={{ position: "absolute", inset: 0, backgroundColor: playerTokens.focus, transformOrigin: "top" }} />
-        </Box>
-      </Box>}
-    </Box>
-    <motion.div initial={{ opacity: instant ? 1 : 0, y: instant ? 0 : 18 }} animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay }}
-      style={{ flex: 1, minWidth: 0, paddingBottom: last ? 4 : 18 }}>
-      {children}
-    </motion.div>
-  </Box>;
+  return <motion.div initial={reduce ? false : { y: 6 }} animate={{ y: 0 }}
+    transition={{ duration: 0.25, delay: reduce ? 0 : Math.min(index * 0.04, 0.2) }}
+    style={{ paddingBottom: last ? 4 : 20 }}>
+    {children}
+  </motion.div>;
 }

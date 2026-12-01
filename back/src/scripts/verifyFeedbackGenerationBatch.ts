@@ -27,7 +27,7 @@ async function main() {
   assert.throws(() => parseCases([cases[0], cases[0]]), /DUPLICATE_CASE_ID/);
   assert.throws(() => parseProfiles({multi:[{id:"bad",scores: { Achiever: 29 }}]}), /INVALID_HEXAD_SCORES/);
 
-  let supportCalls = 0, composeCalls = 0;
+  let supportCalls = 0, composeCalls = 0, frameCalls = 0;
   const mock: V2LlmCall = async (stage, prompt) => {
     if (stage === "support") {
       supportCalls++;
@@ -46,7 +46,7 @@ async function main() {
         },
       };
     }
-    composeCalls++;
+    if (stage === "compose") composeCalls++; else frameCalls++;
     const details = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1)) as {
       hexadContext: null | {kind:"single";type:string} | {kind:"multi";scores:unknown};
       approvedCandidates: Array<{candidateId:string}>;
@@ -54,6 +54,10 @@ async function main() {
     const appliedTypes = details.hexadContext?.kind === "single"
       ? [details.hexadContext.type]
       : details.hexadContext?.kind === "multi" ? [HEXAD_TYPES[0], HEXAD_TYPES[2]] : [];
+    if (stage === "frame") return { model: "test-fixture", responseId: "frame-" + frameCalls, usage: null,
+      output: { praise: "探索範囲の更新を最後までやり切った", praiseHeadline: "範囲の更新をやり切った",
+        invitation: "次の判断を確かめて、理解につなげてみましょう。", invitationHeadline: "次の一問を確かめましょう",
+        hexadAudit: details.hexadContext ? { appliedTypes, rationale: "テスト用の選択" } : null } };
     return { model:"test-fixture",responseId:"compose-"+composeCalls,usage:{output_tokens:15},
       output:{
         schemaVersion:"feedback-result-v2",
@@ -74,7 +78,7 @@ async function main() {
     const part = await runBatch(settings, out, { limit: 5, call: mock });
     assert.equal(part.succeeded, 5);
     assert.equal(part.stage1Calls, 1);
-    assert.equal(part.stage2Calls, 5);
+    assert.equal(part.stage2Calls, 6);
     assert.equal(supportCalls, 1);
     await assert.rejects(runBatch(settings, out, { limit: 1, call: mock }), /OUTPUT_DIRECTORY_NOT_EMPTY/);
     await assert.rejects(runBatch({ ...settings, repeat: 3 }, out, { resume: true, limit: 1, call: mock }),
@@ -89,12 +93,16 @@ async function main() {
     assert.equal(full.succeeded, 26);
     assert.equal(full.stage1Calls, 0);
     assert.equal(supportCalls, 1);
-    assert.equal(composeCalls, 34);
+    assert.equal(composeCalls, 1);
+    assert.equal(frameCalls, 34);
 
     const results = (await readFile(join(out,"results.jsonl"),"utf8")).trim().split("\n")
       .map(line=>JSON.parse(line) as ResultRecord);
     assert.equal(results.length, 34);
     assert(results.every(result => result.status === "success"));
+    assert(results.every(result => result.calls.some(call => call.stage === "frame")));
+    assert(results.every(result => result.sections?.invitation));
+    assert(results.every(result => JSON.stringify(result.recommendations) === JSON.stringify(results[0].recommendations)));
     // Structured sections (feedback-result-v2) are recorded, and the flat
     // feedbackText is the text derived from them.
     assert(results.every(result => result.sections?.praiseHeadline === "範囲の更新をやり切った"));
@@ -105,6 +113,7 @@ async function main() {
     assert(blind.every(row=>Object.keys(row).sort().join(",") === "sampleId,text"),
       "Classifier input must exclude condition, HEXAD scores, and generator's appliedTypes");
     assert(!JSON.stringify(blind).includes("test-fixture-model"));
+    assert(blind.every(row => String(row.text).includes("次の判断を確かめて")));
     assert.equal((await readFile(join(out,"stage1.jsonl"),"utf8")).trim().split("\n").length,1);
 
     // A failed Stage2 must NOT erase the already validated Stage1 plan.
@@ -122,6 +131,17 @@ async function main() {
     assert.equal(repaired.stage1Calls,0);
     assert.equal(supportCalls,before);
     assert.equal((await readFile(join(errorOut,"classifier-input.jsonl"),"utf8")).trim().split("\n").length,1);
+    // Frame timeout preserves the already frozen educational wording and selection.
+    const frameOut = join(directory, "framing-failure-resume");
+    const failFrame: V2LlmCall = async (stage, prompt, schema) => {
+      if (stage === "frame") throw new Error("TEST_FRAME_TIMEOUT");
+      return mock(stage, prompt, schema);
+    };
+    assert.equal((await runBatch(settings, frameOut, { limit: 1, call: failFrame })).failed, 1);
+    const priorSupport = supportCalls, priorCompose = composeCalls;
+    assert.equal((await runBatch(settings, frameOut, { resume: true, limit: 1, call: mock })).succeeded, 1);
+    assert.equal(supportCalls, priorSupport);
+    assert.equal(composeCalls, priorCompose);
   } finally {
     await rm(directory,{recursive:true,force:true});
   }

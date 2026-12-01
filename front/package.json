@@ -95,7 +95,8 @@
     "verify:feedback-map": "node scripts/verifyFeedbackMap.cjs",
     "verify:feedback-candidates": "node scripts/verifyFeedbackCandidates.cjs",
     "sync:feedback-materials": "node scripts/syncFeedbackMaterials.cjs",
-    "verify:feedback-materials": "node scripts/syncFeedbackMaterials.cjs --check && node scripts/verifyFeedbackMaterialEvidence.cjs"
+    "verify:feedback-materials": "node scripts/syncFeedbackMaterials.cjs --check && node scripts/verifyFeedbackMaterialEvidence.cjs",
+    "verify:feedback-presentation": "node scripts/verifyFeedbackPresentation.cjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

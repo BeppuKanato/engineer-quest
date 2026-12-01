@@ -4,7 +4,7 @@ import {
   selectTop1, selectRoulette, type HexadScores,
 } from "../service/feedbackHexadConditions";
 
-assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-11-v11");
+assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v12");
 
 const normal: HexadScores = {
   Achiever: 24, Philanthropist: 12, Socialiser: 12,

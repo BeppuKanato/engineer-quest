@@ -24,6 +24,8 @@
 | [feedback-generation-cli.md](feedback-generation-cli.md) | 現行（オフライン実験） | 3条件の生成テストCLI、入力ケース・人工HEXADプロフィール、実行コマンド、再開手順、分類器用エクスポート |
 | [hexad-classification-cli.md](hexad-classification-cli.md) | 現行（オフライン実験） | 3種類のHEXAD分類器CLIと検出率・Fleissのκ集計、Ollama/OpenAI互換接続、再開手順 |
 
+| [feedback-value-framing-2026-12-01.md](feedback-value-framing-2026-12-01.md) | ローカル実装・未コミット | 成果の意味づけと学習への誘いの2箇所をHEXAD適応。教育文章・推薦の隔離、旧条件/保存互換、表示・検証結果 |
+
 ## 学習設計
 
 | 文書 | 状態 | 用途 |

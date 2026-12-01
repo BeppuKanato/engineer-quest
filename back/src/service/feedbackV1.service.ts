@@ -3,7 +3,7 @@ import { prisma } from "../lib/prisma";
 import { AppError } from "../error/appError";
 import { buildFeedbackV1Context } from "./feedbackV1.context";
 import { generate, validateSelection, type Input } from "./feedbackV1.engine";
-import { generateFeedbackV2, supportPlanSchema, FEEDBACK_V2_STAGE1_PROMPT_VERSION, type FeedbackV2Input, type SupportPlanResult } from "./feedbackV2.engine";
+import { generateFeedbackV2, legacyPersonalizedInput, composedFeedbackSchema, FEEDBACK_V2_PROMPT_VERSION, supportPlanSchema, FEEDBACK_V2_STAGE1_PROMPT_VERSION, type FeedbackV2Input, type SupportPlanResult } from "./feedbackV2.engine";
 import { enqueueFeedbackTask, tasksEnabled, type FeedbackTaskPayload } from "./feedbackV1.tasks";
 const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v));
 /** Only a fully validated plan from this same feedback event and prompt version
@@ -27,21 +27,33 @@ async function reusableStage1(feedbackId: string): Promise<SupportPlanResult | u
   const parsed = supportPlanSchema.safeParse(audit.plan);
   return parsed.success ? parsed.data : undefined;
 }
+async function reusableEducation(feedbackId: string) {
+  const record = await prisma.feedbackV1Call.findFirst({
+    where: { feedbackId, data: { path: ["stage"], equals: "educational-feedback-validated" } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { data: true },
+  });
+  const audit = record?.data as Record<string, unknown> | undefined;
+  if (audit?.promptVersion !== FEEDBACK_V2_PROMPT_VERSION) return undefined;
+  const parsed = composedFeedbackSchema.safeParse(audit.feedback);
+  return parsed.success ? parsed.data : undefined;
+}
 const generateForExperiment = async (
   input: Input,
   generator: typeof generate,
   log: (entry: unknown) => Promise<void>,
   feedbackId?: string,
 ) => {
-  if (generator === generate && input.experimentV2) {
+  const adapted = generator === generate ? legacyPersonalizedInput(input) : null;
+  if (generator === generate && (input.experimentV2 || adapted)) {
     const previous = feedbackId ? await reusableStage1(feedbackId) : undefined;
-    return generateFeedbackV2(input as FeedbackV2Input, undefined, log, previous);
+    const educational = feedbackId ? await reusableEducation(feedbackId) : undefined;
+    return generateFeedbackV2(adapted ?? input as FeedbackV2Input, undefined, log, previous, educational);
   }
   return generator(input, undefined, log);
 };
 function validateGeneratedSelection(input: Input, result: Awaited<ReturnType<typeof generateForExperiment>>) {
-  const validation = validateSelection(input, result.selection);
   const composed = (result as { composedFeedback?: { recommendations: { candidateId: string }[] } }).composedFeedback;
+  const validation = validateSelection(composed ? { ...input, hexad: null } : input, result.selection);
   if (composed) {
     // Keep short, code-issued candidate IDs in the UI even after refreshing URL availability.
     composed.recommendations.forEach((candidate, i) => {
@@ -245,14 +257,14 @@ function response(row: { id: string; status: string; createdAt: Date; generatedA
   // truth when present. Legacy saved results (v1 composed shape or the V1
   // engine) have no sections: keep the previous flat mapping for them.
   const composed = (result as unknown as { composedFeedback?: {
-    schemaVersion?: string; praise?: string; praiseHeadline?: string;
+    schemaVersion?: string; achievementMeaning?: string; achievementMeaningHeadline?: string; invitation?: string; invitationHeadline?: string; praise?: string; praiseHeadline?: string;
     strength?: string; strengthHeadline?: string;
     improvement?: string | null; improvementHeadline?: string | null;
     currentState?: string | null;
   } | null } | null)?.composedFeedback ?? null;
   const structured = composed?.schemaVersion === "feedback-result-v2" ? composed : null;
   return { conceptSnapshot: learning?.conceptSnapshot ?? null, goalSnapshot, id: row.id, status: row.status, source: "GENERATED", requestedAt: row.createdAt.toISOString(), completedAt: row.generatedAt?.toISOString() ?? null,
-    feedback: result ? { praise: structured?.praise ?? null, praiseHeadline: structured?.praiseHeadline ?? null, strength: structured?.strength ?? null, strengthHeadline: structured?.strengthHeadline ?? null, improvement: structured?.improvement ?? null, improvementHeadline: structured?.improvementHeadline ?? null, currentState: structured ? structured.currentState ?? null : result.analysis.currentState, explanation: result.feedbackText ?? null, nextGoal: result.selection.nextGoal, nextStep: result.selection.nextStep, reason: result.selection.reason, actionType: "V1_ACTION", actionLabel: result.selection.actionLabel, actionHref: result.validation.actionHref, recommendations: (result.selection.candidates ?? [result.selection]).map((candidate, index) => ({
+    feedback: result ? { achievementMeaning: structured?.achievementMeaning ?? null, achievementMeaningHeadline: structured?.achievementMeaningHeadline ?? null, invitation: structured?.invitation ?? null, invitationHeadline: structured?.invitationHeadline ?? null, praise: structured?.praise ?? null, praiseHeadline: structured?.praiseHeadline ?? null, strength: structured?.strength ?? null, strengthHeadline: structured?.strengthHeadline ?? null, improvement: structured?.improvement ?? null, improvementHeadline: structured?.improvementHeadline ?? null, currentState: structured ? structured.currentState ?? null : result.analysis.currentState, explanation: result.feedbackText ?? null, nextGoal: result.selection.nextGoal, nextStep: result.selection.nextStep, reason: result.selection.reason, actionType: "V1_ACTION", actionLabel: result.selection.actionLabel, actionHref: result.validation.actionHref, recommendations: (result.selection.candidates ?? [result.selection]).map((candidate, index) => ({
       candidateId: result.validation.candidates?.[index]?.candidateId ?? `candidate-${index+1}`,
       nextStep: candidate.nextStep, reason: candidate.reason, actionLabel: candidate.actionLabel,
       actionHref: result.validation.candidates?.[index]?.actionHref ?? (index === 0 ? result.validation.actionHref : null),

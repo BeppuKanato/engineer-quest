@@ -1,5 +1,6 @@
 /** New four-condition generation contract; legacy saved v1 results remain readable.
- * Stage 1 has NO HEXAD; Stage 2 uses the frozen diagnosis and approved candidates.
+ * Support and educational composition have NO HEXAD. Only the final two-slot
+ * framing call receives the assigned motivational context.
  */
 import OpenAI from "openai";
 import { z } from "zod";
@@ -9,7 +10,7 @@ import type { ZodTypeAny } from "zod";
 import type { Input, Analysis, Selection } from "./feedbackV1.engine";
 import { learningCapabilities, validateSelection } from "./feedbackV1.engine";
 import { prepareEvidenceInput } from "./feedbackV1.evidence";
-import { HEXAD_TYPES, type HexadDecision } from "./feedbackHexadConditions";
+import { HEXAD_TYPES, HEXAD_FRAMING_BLOCKS, HEXAD_DEFINITIONS, HEXAD_DEFINITION_VERSION, assertHexadScores, type HexadDecision } from "./feedbackHexadConditions";
 import { COMMON_STAGE1_PERSONA, stage2Persona } from "./feedbackV2.persona";
 
 const format = zodTextFormat as unknown as (schema: ZodTypeAny, name: string) => AutoParseableTextFormat<unknown>;
@@ -18,7 +19,7 @@ const feedbackLevelSchema = z.enum(["FT", "FP", "FR"]);
 const hexadTypeSchema = z.enum(HEXAD_TYPES);
 // Stage1 has its own schema/prompt version: never relabel legacy v8 plans.
 export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-11-26-v9";
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-11-26-v13";
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-value-framing-2026-12-01-v14";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v2"),
@@ -54,6 +55,10 @@ export const composedFeedbackSchema = z.object({
   improvementHeadline: text.nullable(),
   currentState: text.nullable(),
   nextGoalText: text,
+  achievementMeaning: text.optional(),
+  achievementMeaningHeadline: text.optional(),
+  invitation: text.optional(),
+  invitationHeadline: text.optional(),
   recommendations: z.array(z.object({
     candidateId: text,
     nextStepText: text,
@@ -64,6 +69,16 @@ export const composedFeedbackSchema = z.object({
     rationale: text,
   }).nullable(),
 });
+/** Only these two comment slots may be changed by motivational framing.
+ * Strict output prevents a framing call from replacing facts or recommendations.
+ * The same length budgets apply to STANDARD and every personalized condition.
+ */
+export const valueFramingSchema = z.object({
+  praise: text.max(180), praiseHeadline: text.max(50),
+  invitation: text.max(180), invitationHeadline: text.max(50),
+  hexadAudit: composedFeedbackSchema.shape.hexadAudit,
+}).strict();
+
 export type SupportPlanResult = z.infer<typeof supportPlanSchema>;
 export type ComposedFeedbackResult = z.infer<typeof composedFeedbackSchema>;
 
@@ -82,7 +97,21 @@ export type FeedbackV2Input = Input & {
   experimentV2: HexadDecision;
   recommendationPolicy?: "approved-subset" | "fixed-plan";
 };
-export type V2LlmStage = "support" | "compose";
+/** Legacy PERSONALIZED keeps all six scores; no TOP-1/roulette reassignment.
+ * Stored results and the actual ExperimentAssignment are never rewritten.
+ */
+export function legacyPersonalizedInput(input: Input): FeedbackV2Input | null {
+  if (input.experimentV2 || !input.hexad) return null;
+  const scores = input.hexad.scores;
+  assertHexadScores(scores);
+  return { ...input, hexad: null, experimentV2: {
+    condition: "PERSONALIZED", definitionVersion: HEXAD_DEFINITION_VERSION,
+    promptContext: { kind: "multi", scores, definitions: HEXAD_DEFINITIONS },
+    audit: { scores, selectedType: null, top1Ties: [], rouletteWeights: null, rouletteProbabilities: null },
+  } };
+}
+
+export type V2LlmStage = "support" | "compose" | "frame";
 export type V2LlmCall = (
   stage: V2LlmStage, prompt: string, schema: ZodTypeAny,
 ) => Promise<{ output: unknown; model: string; responseId: string; usage: unknown }>;
@@ -292,9 +321,11 @@ export function stage2Input(input: FeedbackV2Input, validated: ReturnType<typeof
   };
 }
 export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
-  const personalized = input.condition !== "STANDARD";
+  // Educational composition never receives assignment, scores or type definitions.
+  const { condition: _condition, hexadContext: _hexadContext, ...educationalInput } = input;
+  void _condition; void _hexadContext;
   return [
-    ...stage2Persona(input.condition),
+    ...stage2Persona("STANDARD"),
     stage2LearningRules,
     "第2段階。approvedCandidatesの候補だけを使い、指定されたJSON出力形式で、praise、strength、improvement、nextGoalTextと1〜3件の具体的推薦を作成する。",
     "新たな候補ID、URL、教材の事実や、新しい機能・報酬・他者の存在を作らない。",
@@ -304,20 +335,47 @@ export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
     "improvementとimprovementHeadlineの有無はlockedSupportPlan.improvementTargetに従う。nullなら両方null。対象がある場合、見出しには見直す箇所を、本文にはsummaryとevidenceIdsに基づく誤りと見直しの方向を書く。未着手・記録不足・次に学ぶ内容を改善点にしない。",
     "currentState：他の欄に出ていない観測済みの現在地で、次の行動を理解するために必要な事実だけを一文で書く。次にすることの予告、称賛や強みの要約、次の目標や推薦と同じ内容しかなければnullにする。",
     "nextGoalText：次にできるようになることを一文で示す。画面や教材への移動、手順、理由は書かない。",
-    "recommendations：nextStepTextには承認された取り組みを始めるための具体的な行動と必要な着眼点を書く。reasonTextには、その行動がなぜ役立つかを書く。目標や手順をそのまま言い換えず、特性に合わせる場合も承認されている行動の価値を説明する。",
+    "recommendations：nextStepTextには承認された取り組みを始めるための具体的な行動と必要な着眼点を書く。reasonTextには、その行動がなぜ役立つかを書く。目標や手順をそのまま言い換えず、学習上の理由だけを説明する。",
     "【教材の正確さ】",
     "別単元を勧めるreasonTextでは、次の教材だけを取り上げ、承認済みの行動で何が分かるかを説明してよい。接続の説明が必要な場合だけ前の教材に触れ、前後それぞれが何を扱うかと、次の教材の前提を明示する。",
     "例えば、バブルソートは値を並べ替える手法で、二分探索は整列済みのデータから目的の値を探す手法である。「バブルソートとは別の方法で値を探す」のように、両方が同じ目的の手法に見える比較は避ける。",
     "【出力前の見直し】",
     "見出し→本文、現在地→目標→推薦の順に読み、同じ事実や行動を言い換えただけの箇所を削る。例えば学習の到達点を目標に書き、実装やテストの具体的な進め方を推薦に置いたら、現在地で同じ予告を繰り返さない。読み手が対象を見失わないための教材名や必須の処理名は必要な箇所に残す。",
     "recommendationPolicyがfixed-planならapprovedCandidates全件を同じID・順序で出力する。approved-subsetなら承認候補内で選択できる。どちらもexpectedPracticeの取り組み方を維持し、新たな手順・課題・協働・ヒント禁止を加えない。",
-    ...(personalized ? [
-      "HEXADはrecommendationPolicyで許された推薦選択と価値づけの表現調整にだけ使う。得点のない単一タイプ指定では与えられたタイプ以外を使わない。学習者がその価値観を持つと断定しない。",
-      "MULTIは高得点タイプを考慮するが、必ず複数タイプを使用する必要はない。appliedTypesには自分が実際に文章・推薦に反映したタイプを記録する。単一タイプ条件は指定された1タイプを記録。",
-    ] : ["hexadAuditはnullとする。"]),
-    JSON.stringify(input),
+    "hexadAuditはnullとする。",
+    JSON.stringify(educationalInput),
   ].join("\n");
 }
+/** Stage 2b: AlDo speaks about the value of the frozen learning and next action.
+ * No facts, goals, actions or navigation fields are accepted back from this call.
+ */
+export function valueFramingPrompt(input: ReturnType<typeof stage2Input>, educational: ComposedFeedbackResult) {
+  return [
+    ...stage2Persona(input.condition), stage2LearningRules,
+    "学習の相棒アルドとして語りかける。確定した教育内容を基に、①成果の意味づけ・称賛（praiseHeadline/praise）と②次の学習への誘い（invitationHeadline/invitation）の2箇所だけを書く。",
+    "既存の称賛praiseは根拠欄にそのまま残る。出力praiseはその成果の意味づけコメントであり、数や具体例を反復せず観測済みの成果に価値を添える。事実・正解数・理解や改善点・教育目標・推薦IDや順序・実行内容は変更しない。HEXADを推薦選択に使わない。",
+    "全条件共通で各見出し15〜35字、本文40〜100字を目安に各1〜2文。上限は見出し50字、本文180字。根拠が少ない場合は水増ししない。",
+    "STANDARDは行動適応だけで、特定の価値観を持ち込まず具体的な取り組みを称賛し、次の学びへ誘う。個人適応条件のみ指定のHEXADの価値をこの2箇所に表す。",
+    "誘いは先頭の推薦と次の目標につなぐ。新しい課題・協働・報酬・機能・制限を追加しない。教材の事実や手順を言い換えて変えない。タイプ名や得点を表示しない。",
+    input.hexadContext ? "hexadAuditは実際にこの2箇所に反映したタイプだけを示す。単一タイプ条件は指定の1タイプだけを記録する。" : "hexadAuditはnullとする。",
+    JSON.stringify({ condition: input.condition, framingDefinitionVersion: HEXAD_DEFINITION_VERSION,
+      hexadContext: input.hexadContext?.kind === "single"
+        ? { ...input.hexadContext, definition: HEXAD_FRAMING_BLOCKS[input.hexadContext.type] }
+        : input.hexadContext,
+      lockedEducationalFeedback: educational, rewardContext: input.rewardContext }),
+  ].join("\n");
+}
+
+export function applyValueFraming(input: ReturnType<typeof stage2Input>, educational: ComposedFeedbackResult, raw: unknown) {
+  const framing = valueFramingSchema.parse(raw);
+  // Explicit allowlist: educational sections and the whole recommendation array
+  // remain the exact values produced without HEXAD.
+  return validateStage2(input, { ...educational,
+    achievementMeaning: framing.praise, achievementMeaningHeadline: framing.praiseHeadline,
+    invitation: framing.invitation, invitationHeadline: framing.invitationHeadline,
+    hexadAudit: framing.hexadAudit });
+}
+
 export function validateStage2(input: ReturnType<typeof stage2Input>, output: ComposedFeedbackResult) {
   const approved = new Set(input.approvedCandidates.map(x => x.candidateId));
   const seen = new Set<string>();
@@ -390,8 +448,8 @@ export function toLegacyFeedbackShape(
   const validation = validateSelection(input, selection);
   // The legacy flat feedbackText is derived from the structured sections;
   // the sections themselves remain the source of truth in composedFeedback.
-  const feedbackText = [output.praise, output.strength, output.improvement]
-    .filter((value): value is string => value !== null).join("\n");
+  const feedbackText = [output.achievementMeaning, output.praise, output.strength, output.improvement]
+    .filter((value): value is string => value != null).join("\n");
   return { analysis, selection, validation, supportPlan: support,
     composedFeedback: output, feedbackText,
     hexadAudit: output.hexadAudit,
@@ -403,6 +461,7 @@ export async function generateFeedbackV2(
   call: V2LlmCall = v2OpenAiCall,
   log: (entry: unknown) => Promise<void> = async () => {},
   validatedStage1?: SupportPlanResult,
+  validatedEducation?: ComposedFeedbackResult,
 ) {
   const input = prepareEvidenceInput(savedInput) as FeedbackV2Input;
   if (!input.experimentV2) throw new Error("V2_EXPERIMENT_CONTEXT_REQUIRED");
@@ -447,8 +506,12 @@ export async function generateFeedbackV2(
   if (supported.discardedEvidenceIds) await log({ stage: "source-id-validation",
     discardedCount: supported.discardedEvidenceIds });
   const compositionInput = stage2Input(input, supported, candidates);
-  const rawResult = composedFeedbackSchema.parse(await run("compose", stage2Prompt(compositionInput), composedFeedbackSchema));
-  const composed = validateStage2(compositionInput, rawResult);
+  const rawResult = composedFeedbackSchema.parse(validatedEducation ?? await run("compose", stage2Prompt(compositionInput), composedFeedbackSchema.omit({ achievementMeaning: true, achievementMeaningHeadline: true, invitation: true, invitationHeadline: true })));
+  if (rawResult.achievementMeaning || rawResult.achievementMeaningHeadline || rawResult.invitation || rawResult.invitationHeadline) throw new Error("V2_EDUCATIONAL_FRAMING_LEAK");
+  const educational = validateStage2({ ...compositionInput, condition: "STANDARD", hexadContext: null }, rawResult);
+  await log({ stage: "educational-feedback-validated", promptVersion: FEEDBACK_V2_PROMPT_VERSION, feedback: educational, reused: !!validatedEducation });
+  const framing = await run("frame", valueFramingPrompt(compositionInput, educational), valueFramingSchema);
+  const composed = applyValueFraming(compositionInput, educational, framing);
   const result = { ...toLegacyFeedbackShape(input, supported, composed, candidates),
     adaptationLimits: adaptationLimits(compositionInput, composed) };
   await log({ stage:"validation", valid:true,
