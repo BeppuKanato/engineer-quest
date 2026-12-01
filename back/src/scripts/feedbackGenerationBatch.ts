@@ -9,6 +9,7 @@ import { appendFile, chmod, mkdir, readFile, readdir, writeFile } from "node:fs/
 import { resolve } from "node:path";
 import {
   FEEDBACK_V2_PROMPT_VERSION,
+  FEEDBACK_V2_STAGE1_PROMPT_VERSION,
   generateFeedbackV2,
   supportPlanSchema,
   v2OpenAiCall,
@@ -159,6 +160,14 @@ export type ResultRecord = {
   promptVersion: string; definitionVersion: string; model: string;
   status: "success" | "error"; createdAt: string;
   nextGoalText?: string; feedbackText?: string;
+  // Structured sections (feedback-result-v2), recorded alongside the derived
+  // flat feedbackText so offline runs keep the learner-facing source of truth.
+  sections?: {
+    praise: string; praiseHeadline: string;
+    strength: string; strengthHeadline: string;
+    improvement: string | null; improvementHeadline: string | null;
+    currentState: string | null;
+  };
   recommendations?: { candidateId: string; nextStepText: string; reasonText: string }[];
   appliedTypes?: HexadType[]; hexadRationale?: string | null;
   calls: Array<{ stage: string; model?: string; responseId?: string; usage?: unknown; durationMs?: number }>;
@@ -210,7 +219,9 @@ export async function runBatch(settings: BatchSettings, outDirInput: string, opt
   }
   const stage1ByCase = new Map<string, SupportPlanResult>();
   for (const entry of await jsonl<Stage1Record>(stagePath)) {
-    if (entry.promptVersion !== FEEDBACK_V2_PROMPT_VERSION) throw new Error("STAGE1_VERSION_MISMATCH");
+    // Stage1 records are keyed by the Stage 1 prompt version, matching the
+    // engine's per-stage log versions since the v19 integration.
+    if (entry.promptVersion !== FEEDBACK_V2_STAGE1_PROMPT_VERSION) throw new Error("STAGE1_VERSION_MISMATCH");
     stage1ByCase.set(entry.caseId, supportPlanSchema.parse(entry.plan));
   }
   const previous = await jsonl<ResultRecord>(resultPath);
@@ -244,7 +255,7 @@ export async function runBatch(settings: BatchSettings, outDirInput: string, opt
           if (item.stage === "support-plan-validated" && !stage1ByCase.has(job.caseId)) {
             const plan = supportPlanSchema.parse(item.plan);
             await appendJsonl(stagePath, {
-              caseId: job.caseId, promptVersion: FEEDBACK_V2_PROMPT_VERSION,
+              caseId: job.caseId, promptVersion: FEEDBACK_V2_STAGE1_PROMPT_VERSION,
               plan, savedAt: new Date().toISOString(),
             } satisfies Stage1Record);
             stage1ByCase.set(job.caseId, plan);
@@ -259,7 +270,18 @@ export async function runBatch(settings: BatchSettings, outDirInput: string, opt
         }, stage1ByCase.get(job.caseId));
         meta.status = "success";
         meta.nextGoalText = output.composedFeedback.nextGoalText;
-        meta.feedbackText = output.composedFeedback.feedbackText;
+        // feedback-result-v2 has no flat feedbackText on the composed result;
+        // the legacy shape derives it from the structured sections.
+        meta.feedbackText = output.feedbackText;
+        meta.sections = {
+          praise: output.composedFeedback.praise,
+          praiseHeadline: output.composedFeedback.praiseHeadline,
+          strength: output.composedFeedback.strength,
+          strengthHeadline: output.composedFeedback.strengthHeadline,
+          improvement: output.composedFeedback.improvement,
+          improvementHeadline: output.composedFeedback.improvementHeadline,
+          currentState: output.composedFeedback.currentState,
+        };
         meta.recommendations = output.composedFeedback.recommendations;
         meta.appliedTypes = output.composedFeedback.hexadAudit?.appliedTypes ?? [];
         meta.hexadRationale = output.composedFeedback.hexadAudit?.rationale ?? null;

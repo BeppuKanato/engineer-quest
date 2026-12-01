@@ -3,7 +3,7 @@ import { prisma } from "../lib/prisma";
 import { AppError } from "../error/appError";
 import { buildFeedbackV1Context } from "./feedbackV1.context";
 import { generate, validateSelection, type Input } from "./feedbackV1.engine";
-import { generateFeedbackV2, supportPlanSchema, FEEDBACK_V2_PROMPT_VERSION, type FeedbackV2Input, type SupportPlanResult } from "./feedbackV2.engine";
+import { generateFeedbackV2, supportPlanSchema, FEEDBACK_V2_STAGE1_PROMPT_VERSION, type FeedbackV2Input, type SupportPlanResult } from "./feedbackV2.engine";
 import { enqueueFeedbackTask, tasksEnabled, type FeedbackTaskPayload } from "./feedbackV1.tasks";
 const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v));
 /** Only a fully validated plan from this same feedback event and prompt version
@@ -21,7 +21,9 @@ async function reusableStage1(feedbackId: string): Promise<SupportPlanResult | u
   const entry = record?.data;
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) return undefined;
   const audit = entry as Record<string, unknown>;
-  if (audit.promptVersion !== FEEDBACK_V2_PROMPT_VERSION) return undefined;
+  // The validated-plan log entry carries the Stage 1 prompt version (the
+  // engine logs each stage under its own version since the v19 integration).
+  if (audit.promptVersion !== FEEDBACK_V2_STAGE1_PROMPT_VERSION) return undefined;
   const parsed = supportPlanSchema.safeParse(audit.plan);
   return parsed.success ? parsed.data : undefined;
 }
@@ -239,8 +241,18 @@ function response(row: { id: string; status: string; createdAt: Date; generatedA
     progress: goal.progress.fraction,
     requirements: goal.progress.requirements ?? [],
   } : null;
+  // Structured sections (feedback-result-v2) are the learner-facing source of
+  // truth when present. Legacy saved results (v1 composed shape or the V1
+  // engine) have no sections: keep the previous flat mapping for them.
+  const composed = (result as unknown as { composedFeedback?: {
+    schemaVersion?: string; praise?: string; praiseHeadline?: string;
+    strength?: string; strengthHeadline?: string;
+    improvement?: string | null; improvementHeadline?: string | null;
+    currentState?: string | null;
+  } | null } | null)?.composedFeedback ?? null;
+  const structured = composed?.schemaVersion === "feedback-result-v2" ? composed : null;
   return { conceptSnapshot: learning?.conceptSnapshot ?? null, goalSnapshot, id: row.id, status: row.status, source: "GENERATED", requestedAt: row.createdAt.toISOString(), completedAt: row.generatedAt?.toISOString() ?? null,
-    feedback: result ? { currentState: result.analysis.currentState, explanation: result.feedbackText ?? null, nextGoal: result.selection.nextGoal, nextStep: result.selection.nextStep, reason: result.selection.reason, actionType: "V1_ACTION", actionLabel: result.selection.actionLabel, actionHref: result.validation.actionHref, recommendations: (result.selection.candidates ?? [result.selection]).map((candidate, index) => ({
+    feedback: result ? { praise: structured?.praise ?? null, praiseHeadline: structured?.praiseHeadline ?? null, strength: structured?.strength ?? null, strengthHeadline: structured?.strengthHeadline ?? null, improvement: structured?.improvement ?? null, improvementHeadline: structured?.improvementHeadline ?? null, currentState: structured ? structured.currentState ?? null : result.analysis.currentState, explanation: result.feedbackText ?? null, nextGoal: result.selection.nextGoal, nextStep: result.selection.nextStep, reason: result.selection.reason, actionType: "V1_ACTION", actionLabel: result.selection.actionLabel, actionHref: result.validation.actionHref, recommendations: (result.selection.candidates ?? [result.selection]).map((candidate, index) => ({
       candidateId: result.validation.candidates?.[index]?.candidateId ?? `candidate-${index+1}`,
       nextStep: candidate.nextStep, reason: candidate.reason, actionLabel: candidate.actionLabel,
       actionHref: result.validation.candidates?.[index]?.actionHref ?? (index === 0 ? result.validation.actionHref : null),
