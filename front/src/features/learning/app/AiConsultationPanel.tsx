@@ -6,7 +6,7 @@ import SendRoundedIcon from "@mui/icons-material/SendRounded";
 import { Alert, Box, Button, Chip, CircularProgress, Drawer, IconButton, TextField, Typography } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { createAiConsultation, listAiConsultations } from "@/api/aiConsultation.api";
+import { createAiConsultation, listAiConsultations, type AiConsultationContext } from "@/api/aiConsultation.api";
 import { RobotBust } from "@/app/component/robotBust";
 import { RobotFigure } from "@/app/component/robotFigure";
 
@@ -62,6 +62,10 @@ export function AiConsultationPanel({
   // フィードバックの「自分の言葉で説明・整理する」推薦から渡された題材。
   // バナーで出所を示し、入力欄には説明の下書きとして入れる（fix4）。
   const [topic, setTopic] = useState<string | null>(null);
+  // 題材と一緒に渡された出所（記録専用）。この題材が表示されている間に作る
+  // 相談記録の context にだけ付け、分析で「推薦→相談」を辿れるようにする。
+  // 表示にもアルドの応答生成にも使わない。題材を消したら出所も消す。
+  const [provenance, setProvenance] = useState<{ capabilityId?: string; feedbackResultId?: string } | null>(null);
   const historyLoaded = useRef(false);
   const listRef = useRef<HTMLDivElement | null>(null);
 
@@ -100,11 +104,15 @@ export function AiConsultationPanel({
   // 書きかけている文がある場合は、その文を上書きしない。
   useEffect(() => {
     const handler = (event: Event) => {
-      const detail = (event as CustomEvent<{ topic?: string }>).detail;
+      const detail = (event as CustomEvent<{ topic?: string; capabilityId?: string; feedbackResultId?: string }>).detail;
       setOpen(true);
       const nextTopic = detail?.topic?.trim();
       if (!nextTopic) return;
       setTopic(nextTopic);
+      setProvenance({
+        capabilityId: detail?.capabilityId?.trim() || undefined,
+        feedbackResultId: detail?.feedbackResultId?.trim() || undefined,
+      });
       setInput((current) => (current.trim() ? current : `「${nextTopic}」について、自分の言葉で説明します。\n`));
     };
     window.addEventListener("eq:ai-consultation-open", handler);
@@ -120,11 +128,20 @@ export function AiConsultationPanel({
     setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", text }]);
     try {
       const token = await getToken();
+      const context: AiConsultationContext = {};
+      if (code?.trim()) context.code = code;
+      if (topic && provenance) {
+        // フィードバックの推薦から来た相談であることを、記録にだけ残す。
+        context.source = "feedback-recommendation";
+        context.topic = topic;
+        if (provenance.capabilityId) context.capabilityId = provenance.capabilityId;
+        if (provenance.feedbackResultId) context.feedbackResultId = provenance.feedbackResultId;
+      }
       const result = await createAiConsultation(token, {
         courseId,
         phaseKey: phaseKey ?? null,
         message: text,
-        context: code?.trim() ? { code } : undefined,
+        context: Object.keys(context).length ? context : undefined,
       });
       setMessages((current) => [
         ...current,
@@ -135,7 +152,7 @@ export function AiConsultationPanel({
     } finally {
       setSending(false);
     }
-  }, [code, courseId, getToken, input, phaseKey, sending]);
+  }, [code, courseId, getToken, input, phaseKey, provenance, sending, topic]);
 
   return (
     <>
@@ -219,7 +236,7 @@ export function AiConsultationPanel({
               <Typography sx={{ fontSize: 14, color: TEXT_BLACK, mt: 0.25 }}>{topic}</Typography>
               <Typography sx={{ fontSize: 14, color: TEXT_BLACK, mt: 0.25 }}>この題材を、自分の言葉で説明してみてください。下書きは入力欄に入っています。</Typography>
             </Box>
-            <IconButton onClick={() => setTopic(null)} aria-label="話題を消す" sx={{ color: TEXT_BLACK, mt: -0.5, mr: -0.5 }}>
+            <IconButton onClick={() => { setTopic(null); setProvenance(null); }} aria-label="話題を消す" sx={{ color: TEXT_BLACK, mt: -0.5, mr: -0.5 }}>
               <CloseRoundedIcon sx={{ fontSize: 18 }} />
             </IconButton>
           </Box>

@@ -25,6 +25,7 @@ import {
   AI_CONSULTATION_PROMPT_VERSION,
   AI_CONSULTATION_TEST_SUMMARY_MAX_LENGTH,
   buildAiConsultationMessages,
+  extractAiConsultationProvenance,
   guardAiConsultationReply,
   truncate,
   type AiConsultationContext,
@@ -93,7 +94,14 @@ export const createAiConsultation = async (
     courseId?: unknown;
     phaseKey?: unknown;
     message?: unknown;
-    context?: { code?: unknown; testSummary?: unknown } | null;
+    context?: {
+      code?: unknown;
+      testSummary?: unknown;
+      source?: unknown;
+      topic?: unknown;
+      capabilityId?: unknown;
+      feedbackResultId?: unknown;
+    } | null;
   },
   llmCaller: AiConsultationLlmCaller = defaultLlmCaller
 ): Promise<{ consultation: AiConsultationRecord; reply: string; blocked: boolean }> => {
@@ -107,7 +115,15 @@ export const createAiConsultation = async (
   const context: AiConsultationContext = {
     code: typeof input.context?.code === "string" ? input.context.code : undefined,
     testSummary: typeof input.context?.testSummary === "string" ? input.context.testSummary : undefined,
+    // 出所まわりは記録専用。文字列だけを通し、整形は extractAiConsultationProvenance に任せる。
+    source: typeof input.context?.source === "string" ? input.context.source : undefined,
+    topic: typeof input.context?.topic === "string" ? input.context.topic : undefined,
+    capabilityId: typeof input.context?.capabilityId === "string" ? input.context.capabilityId : undefined,
+    feedbackResultId: typeof input.context?.feedbackResultId === "string" ? input.context.feedbackResultId : undefined,
   };
+  // 出所情報は記録の context にだけ残す。buildAiConsultationMessages は
+  // code / testSummary しか読まないため、応答生成には一切影響しない。
+  const provenance = extractAiConsultationProvenance(context);
 
   const recent = await prisma.aiConsultation.findMany({
     where: { userId, courseId },
@@ -141,6 +157,17 @@ export const createAiConsultation = async (
           ? truncate(context.testSummary, AI_CONSULTATION_TEST_SUMMARY_MAX_LENGTH)
           : undefined,
         promptVersion: AI_CONSULTATION_PROMPT_VERSION,
+        // フィードバックの推薦から来た相談のときだけ、出所を記録に残す
+        // （分析で「推薦→相談」のつながりを辿るため）。学習者への表示と
+        // アルドの応答生成には使わない。出所が無い相談ではキー自体が付かない。
+        ...(provenance
+          ? {
+              source: provenance.source,
+              topic: provenance.topic,
+              capabilityId: provenance.capabilityId,
+              feedbackResultId: provenance.feedbackResultId,
+            }
+          : {}),
       },
     },
   });

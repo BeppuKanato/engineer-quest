@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import {
   AI_CONSULTATION_BLOCKED_REPLY,
   AI_CONSULTATION_HISTORY_LIMIT,
+  AI_CONSULTATION_SOURCE_FEEDBACK_RECOMMENDATION,
   AI_CONSULTATION_SYSTEM_PROMPT,
+  AI_CONSULTATION_TOPIC_MAX_LENGTH,
   buildAiConsultationMessages,
   containsSolutionCode,
+  extractAiConsultationProvenance,
   guardAiConsultationReply,
 } from "../service/aiConsultation.guard";
 
@@ -16,6 +19,8 @@ import {
  * - 「答えを教えて」「解法コードを書いて」への応答を模した解法コード混入応答が
  *   事後チェックで差し替えられ、答え・解法コードを含まない形で返ること
  * - 概念説明の応答は差し替えられないこと
+ * - 出所（フィードバックの推薦）の整形ができ、出所情報がプロンプト構築に
+ *   一切混ざらないこと（記録専用であり、応答生成には使わない）
  */
 function main() {
   // --- プロンプトの制約 ---
@@ -49,6 +54,43 @@ function main() {
   assert.ok(last.content.includes("テスト2件中1件が失敗"));
   // 古い履歴が上限で落ちていること
   assert.ok(!messages.some((m) => m.content === "質問0"));
+
+  // --- 出所（記録専用）: 整形と、プロンプトへ混ざらないこと ---
+  // フィードバックの推薦から来た相談だけが出所として残り、題材は上限で切れる。
+  const longTopic = "題".repeat(AI_CONSULTATION_TOPIC_MAX_LENGTH + 50);
+  const provenance = extractAiConsultationProvenance({
+    source: AI_CONSULTATION_SOURCE_FEEDBACK_RECOMMENDATION,
+    topic: `  ${longTopic}  `,
+    capabilityId: " explain-reasoning ",
+    feedbackResultId: " result-123 ",
+  });
+  assert.equal(provenance?.source, "feedback-recommendation");
+  assert.equal(provenance?.topic?.length, AI_CONSULTATION_TOPIC_MAX_LENGTH);
+  assert.equal(provenance?.capabilityId, "explain-reasoning");
+  assert.equal(provenance?.feedbackResultId, "result-123");
+  // 出所が一致しない・無い相談では従来どおり出所なしになる。
+  assert.equal(extractAiConsultationProvenance(undefined), undefined);
+  assert.equal(extractAiConsultationProvenance({}), undefined);
+  assert.equal(extractAiConsultationProvenance({ source: "something-else", topic: "題材" }), undefined);
+  assert.equal(extractAiConsultationProvenance({ code: "print('x')" }), undefined);
+  // 出所情報は記録専用で、プロンプト構築には一切混ざらない（応答生成に使わない）。
+  const topicMarker = "題材マーカー「キューの中身を自分の言葉で説明する」";
+  const messagesWithProvenance = buildAiConsultationMessages({
+    courseId: "bfs",
+    message: "説明します",
+    context: {
+      source: AI_CONSULTATION_SOURCE_FEEDBACK_RECOMMENDATION,
+      topic: topicMarker,
+      capabilityId: "explain-reasoning",
+      feedbackResultId: "result-123",
+    },
+    history: [],
+  });
+  for (const m of messagesWithProvenance) {
+    assert.ok(!m.content.includes(topicMarker), "題材文がプロンプトに含まれないこと");
+    assert.ok(!m.content.includes("result-123"), "フィードバック結果 id がプロンプトに含まれないこと");
+    assert.ok(!m.content.includes("feedback-recommendation"), "出所の値がプロンプトに含まれないこと");
+  }
 
   // --- 事後チェック: 解法コード混入応答は差し替えられる ---
   const maliciousReplies = [

@@ -244,7 +244,7 @@ export function FeedbackV1({ kind, eventId, onAction }: {
         </Stack> : !f ? <Alert severity="info">フィードバックを準備しています。</Alert> : <Stack spacing={2}>
       <FeedbackObservation id={result.id} href={f.actionHref} candidates={feedbackCandidates(f)} />
       {([["現在の状態", f.currentState], ...(f.explanation ? [["フィードバック", f.explanation] as const] : []), ["次の目標", f.nextGoal]] as const).map(([label, body]) => <div key={label}><Typography fontWeight={900}>{label}</Typography><Typography>{body}</Typography></div>)}
-      <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} />
+      <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} feedbackResultId={result.id} />
     </Stack>}
   </Paper>;
 }
@@ -263,17 +263,26 @@ export const EXPLAIN_CAPABILITY_ID = "explain-reasoning";
  * イベント名。パネルはプレイヤーの殻に常駐し、フィードバック画面とは兄弟の
  * 関係にあるため、props ではなくこのイベントで橋渡しする。パネル側も同じ
  * 文字列で受ける（向こうの定義箇所にも同じ注記がある）。
+ * detail には題材に加えて出所（capabilityId とフィードバック結果 id）も
+ * 渡す。これは相談記録にだけ残す情報で、表示にも応答生成にも使わない
+ * （推薦→相談のつながりを分析で辿るため）。
  */
 export const CONSULTATION_OPEN_EVENT = "eq:ai-consultation-open";
 
-function openConsultationWithTopic(topic: string) {
-  window.dispatchEvent(new CustomEvent(CONSULTATION_OPEN_EVENT, { detail: { topic } }));
+function openConsultationWithTopic(topic: string, provenance?: { capabilityId?: string | null; feedbackResultId?: string | null }) {
+  window.dispatchEvent(new CustomEvent(CONSULTATION_OPEN_EVENT, {
+    detail: {
+      topic,
+      capabilityId: provenance?.capabilityId ?? undefined,
+      feedbackResultId: provenance?.feedbackResultId ?? undefined,
+    },
+  }));
 }
 
 /** 相談接続の案内文（行き先のある行動として読めるようにする表示側の担保）。 */
 const CONSULTATION_GUIDE_TEXT = "ボタンを押すと、アルドへの相談パネルが開きます。説明する題材は、下書きに入ります。";
 
-export function FeedbackCandidates({ candidates, onAction, framing = "choice", hideFirstAction = false, presentation = "cards", destination, candidateCapabilities }: { candidates: FeedbackCandidate[]; onAction?: (href: string | null) => boolean; framing?: "choice" | "next"; hideFirstAction?: boolean; presentation?: "cards" | "lead"; destination?: string | null; candidateCapabilities?: (string | null)[] }) {
+export function FeedbackCandidates({ candidates, onAction, framing = "choice", hideFirstAction = false, presentation = "cards", destination, candidateCapabilities, feedbackResultId }: { candidates: FeedbackCandidate[]; onAction?: (href: string | null) => boolean; framing?: "choice" | "next"; hideFirstAction?: boolean; presentation?: "cards" | "lead"; destination?: string | null; candidateCapabilities?: (string | null)[]; feedbackResultId?: string | null }) {
   // 試行形（2026-12-01、フィードバック画面の原典順試作）：主役1つに絞る。
   // 候補1だけが見出し・理由・行動ボタンを持つ主役で、同格のカード並列をやめ、
   // 「次にすること」の答えが画面上で1つに定まるようにする。推薦に専用の
@@ -320,7 +329,7 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
           <Typography sx={{ fontSize: 14, mt: 1.5 }}>{CONSULTATION_GUIDE_TEXT}</Typography>
           <Button variant="contained"
             sx={{ mt: 1, minHeight: 52, width: "100%", maxWidth: "100%", overflowWrap: "anywhere" }}
-            onClick={() => openConsultationWithTopic(lead.nextStep)}>アルドに説明してみる</Button>
+            onClick={() => openConsultationWithTopic(lead.nextStep, { capabilityId: candidateCapabilities?.[0], feedbackResultId })}>アルドに説明してみる</Button>
         </>) : (lead.actionHref && !hideFirstAction && <Button component={Link} href={lead.actionHref} variant="contained"
           sx={{ mt: 1.5, minHeight: 52, width: "100%", maxWidth: "100%", overflowWrap: "anywhere" }} onClick={event=>{if(onAction?.(lead.actionHref)) event.preventDefault();}}>{lead.actionLabel}</Button>)}
       </Paper>
@@ -342,7 +351,7 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
         <Typography sx={{ fontSize: 14, mt: 1 }}>{CONSULTATION_GUIDE_TEXT}</Typography>
         <Button variant={index === 0 ? "contained" : "outlined"}
           sx={{ mt: 1, minHeight: 44, maxWidth: "100%", overflowWrap: "anywhere" }}
-          onClick={() => openConsultationWithTopic(candidate.nextStep)}>アルドに説明してみる</Button>
+          onClick={() => openConsultationWithTopic(candidate.nextStep, { capabilityId: candidateCapabilities?.[index], feedbackResultId })}>アルドに説明してみる</Button>
       </>) : (candidate.actionHref && !(hideFirstAction && index === 0) && <Button component={Link} href={candidate.actionHref} variant={index === 0 ? "contained" : "outlined"}
         sx={{ mt: 1, minHeight: framing === "next" && index === 0 ? 52 : 44, width: framing === "next" && index === 0 ? "100%" : undefined, maxWidth: "100%", overflowWrap: "anywhere" }} onClick={event=>{if(onAction?.(candidate.actionHref)) event.preventDefault();}}>{candidate.actionLabel}</Button>)}
     </Paper>;})}

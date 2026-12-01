@@ -15,6 +15,18 @@ export type AiConsultationContext = {
   code?: string;
   /** 直近のテスト結果の要約。 */
   testSummary?: string;
+  /**
+   * 出所（記録専用）。フィードバックの推薦から開いた相談のときだけ付ける。
+   * 相談記録の context に保存されるだけで、アルドの応答生成には使われない
+   * （back 側の AI_CONSULTATION_SOURCE_FEEDBACK_RECOMMENDATION と同じ文字列）。
+   */
+  source?: "feedback-recommendation";
+  /** 題材文（記録専用）。推薦の nextStep 文。 */
+  topic?: string;
+  /** 推薦の capabilityId（記録専用）。 */
+  capabilityId?: string;
+  /** 元のフィードバック結果 id（記録専用）。 */
+  feedbackResultId?: string;
 };
 
 export const listAiConsultations = (token: string, courseId: string) =>

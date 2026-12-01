@@ -449,7 +449,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
           <ArrowForwardIcon sx={{ fontSize: 20, color: playerTokens.focus }} />
           <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>次の一歩</Typography>
         </Box>
-        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar} presentation="lead" destination={f.nextGoal} candidateCapabilities={candidateCapabilities} />
+        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar} presentation="lead" destination={f.nextGoal} candidateCapabilities={candidateCapabilities} feedbackResultId={result?.id ?? null} />
         </Rise>
         </>);
       },

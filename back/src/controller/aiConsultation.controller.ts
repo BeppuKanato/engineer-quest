@@ -16,7 +16,14 @@ export const createAiConsultationController = async (req: Request, res: Response
       courseId?: unknown;
       phaseKey?: unknown;
       message?: unknown;
-      context?: { code?: unknown; testSummary?: unknown } | null;
+      context?: {
+        code?: unknown;
+        testSummary?: unknown;
+        source?: unknown;
+        topic?: unknown;
+        capabilityId?: unknown;
+        feedbackResultId?: unknown;
+      } | null;
     };
     const result = await createAiConsultation(user.id, body);
     res.status(201).json(result);
