@@ -5,9 +5,13 @@
 // 同じ props で単独表示する。置き場所が /learning-preview/ 配下なのは、
 // HexadRouteGuard の認証リダイレクト exempt に既存のプレビュー経路として
 // 含まれているため（ガード側は変更しない）。
-// 表示データは環境変数 NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE=1 のときに
-// useFeedbackV1 が返す feedback-result-v2 形式のフィクスチャ
-// （BFS 単元・誤答を含むケース）。本採用の際はこのページごと取り除く。
+// 表示データは環境変数 NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE のときに
+// useFeedbackV1 が返す feedback-result-v2 形式のフィクスチャ。
+// モードは2つ（2026-12-01 の seg5 試作で追加）：
+//   =1      改善点あり（BFS 単元・誤答を含むケース）
+//   =no-gap 改善点なし（全問初回正解ケース。ギャップなしの締め帯と
+//           「差はなかったので、次は到達点へ進みます」の bridge を確認する）
+// 本採用の際はこのページごと取り除く。
 
 import { Box } from "@mui/material";
 
@@ -15,11 +19,13 @@ import { FeedbackScreen } from "@/features/learning/app/feedback/FeedbackScreen"
 import { MissionUnlockNotice } from "@/features/learning/app/MissionUnlockNotice";
 
 const BFS_COURSE_ID = "course-algorithm-breadth-first-search-v1";
+const BFS_PHASE_NAMES = ["導入", "動きの説明", "動きの確認", "動きとコード", "コードの確認", "応用問題", "自分で実装"] as const;
 
 export default function FeedbackTrialPreviewPage() {
   return (
     <Box sx={{ height: "100dvh", display: "flex", flexDirection: "column", bgcolor: "#fff" }}>
       <FeedbackScreen kind="unit" eventId={BFS_COURSE_ID} heading="単元のフィードバック"
+        courseId={BFS_COURSE_ID} phaseNames={BFS_PHASE_NAMES} closingContentAvailable
         onProceed={() => {}} proceedLabel="結果に戻る" onUnavailable={() => {}}>
         <MissionUnlockNotice courseId={BFS_COURSE_ID} />
       </FeedbackScreen>

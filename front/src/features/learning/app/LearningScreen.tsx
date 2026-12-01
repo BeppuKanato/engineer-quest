@@ -37,7 +37,7 @@ import { FeedbackScreen } from "./feedback/FeedbackScreen";
 import { findUnitMission } from "./missionRegistry";
 import { hasSeenMissionStory } from "./missionStoryStore";
 import { MissionPresentation } from "./MissionPresentation";
-import { MissionUnlockNotice } from "./MissionUnlockNotice";
+import { MissionUnlockNotice, missionsUnlockedByUnit } from "./MissionUnlockNotice";
 import { AiConsultationPanel } from "./AiConsultationPanel";
 import { appendImplementationClear, parseImplementationClears } from "../implementation/answerReveal";
 
@@ -177,6 +177,10 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
     const phase = unit.phases.find(item => item.id === phaseKey);
     const achieved = phaseAchievedGoals[phaseKey] ?? [];
     return <FeedbackScreen kind="phase" eventId={phaseFeedbackEventId(phaseKey, nextPhaseKey)}
+      courseId={courseId}
+      phaseNames={unit.phases.map(p => p.shortName)}
+      phaseIndex={unit.phases.findIndex(p => p.id === phaseKey)}
+      closingContentAvailable={achieved.length > 0}
       heading={phase ? `${phase.formalName}のフィードバック` : "フィードバック"}
       header={nav.header}
       summary={nav.summary}
@@ -193,9 +197,12 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
       onUnavailable={() => { setFeedbackAvailability("unavailable"); nav.goNext(); }}>
       {achieved.length ? <BigGoalNextProposal achievedGoal={achieved[0]} getToken={getToken} /> : null}
     </FeedbackScreen>;
-  }, [phaseFeedbackEventId, phaseAchievedGoals, getToken, unit]);
+  }, [phaseFeedbackEventId, phaseAchievedGoals, getToken, unit, courseId]);
   const renderUnitFeedbackScreen = useCallback((nav: { goBack: () => void; figure: ReactNode; summary?: ReactNode }) => (
     <FeedbackScreen kind="unit" eventId={courseId} heading="単元のフィードバック"
+      courseId={courseId}
+      phaseNames={unit.phases.map(p => p.shortName)}
+      closingContentAvailable={unitAchievedGoals.length > 0 || missionsUnlockedByUnit(courseId).length > 0}
       summary={nav.summary}
       onProceed={nav.goBack} proceedLabel="結果に戻る"
       onUnavailable={() => { setFeedbackAvailability("unavailable"); nav.goBack(); }}>
@@ -203,7 +210,7 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
       {/* 発展ミッションへの導線：単元完了で解放されるミッションを、フィードバックの流れの中で出す（主導線）。 */}
       <MissionUnlockNotice courseId={courseId} />
     </FeedbackScreen>
-  ), [courseId, unitAchievedGoals, getToken]);
+  ), [courseId, unitAchievedGoals, getToken, unit]);
   // 最終リザルトの「次の実績」：単元保存が済んで解除分が確定してから、実績一覧で
   // 最も達成に近い未獲得（進捗率最大）を1件選ぶ（2026-11-24）。
   const [nextAchievement, setNextAchievement] = useState<{ id: string; title: string; description: string; rarity: string; progress: number; goal: number } | null>(null);
