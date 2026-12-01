@@ -191,7 +191,7 @@ export function FeedbackV1({ kind, eventId, onAction }: {
   </Paper>;
 }
 
-export function FeedbackCandidates({ candidates, onAction, framing = "choice", hideFirstAction = false, presentation = "cards", destination, leadHeading }: { candidates: FeedbackCandidate[]; onAction?: (href: string | null) => boolean; framing?: "choice" | "next"; hideFirstAction?: boolean; presentation?: "cards" | "lead"; destination?: string | null; leadHeading?: import("react").ReactNode }) {
+export function FeedbackCandidates({ candidates, onAction, framing = "choice", hideFirstAction = false, presentation = "cards", destination }: { candidates: FeedbackCandidate[]; onAction?: (href: string | null) => boolean; framing?: "choice" | "next"; hideFirstAction?: boolean; presentation?: "cards" | "lead"; destination?: string | null }) {
   // 試行形（2026-12-01、フィードバック画面の原典順試作）：主役1つ＋格下げ。
   // 候補1だけが見出し・理由・行動ボタンを持つ主役で、候補2以降は「ほかの進み方」
   // として静かなテキスト行（リンク形）に下げる。同格のカード並列をやめ、
@@ -213,9 +213,9 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
           先頭に「ここまでできるようになる」の帯を置いて、行動と到達点を対で提示する。
           destination が無い場合は従来の lead 表示と完全に同じ。帯のラベルは学習者の
           言葉にする（2026-12-01 夜の所有者レビュー。「到達点」は設計側の用語）。 */}
-      {/* アルド試作（2026-12-01）：leadHeading が渡された場合は、見出しの代わりにその
-          ノード（呼び出し側が組み立てるアルドの発話＝誘い）をその位置に出す。 */}
-      {destination && (leadHeading ?? <Typography component="h3" sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{lead.nextStep}</Typography>)}
+      {/* fix3（2026-12-01）：nextStep（誘い）は指導者の文書として、常に見出し
+          として出す。アルドの吹き出しへ差し込む仕組み（旧 leadHeading）は廃止。 */}
+      {destination && <Typography component="h3" sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{lead.nextStep}</Typography>}
       <Paper component="article" variant="outlined" data-feedback-candidate-id={lead.candidateId} sx={{ p: 2, borderRadius: 2 }}>
         {destination && <Box sx={{ bgcolor: "#f3f4f6", borderRadius: "12px", px: 2, py: 1.75, mb: 1.5 }}>
           {/* 下地は playerTokens.layers.layer0（#f3f4f6）、旗は focus（#2563eb）。

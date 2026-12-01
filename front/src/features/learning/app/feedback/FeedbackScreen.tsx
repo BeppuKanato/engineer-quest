@@ -38,6 +38,54 @@ const StagingContext = createContext<{ instant: boolean }>({ instant: false });
 
 const GREEN = "#16a34a";
 
+/**
+ * アルドの入り口台詞（表示側テンプレート。LLM 生成はしない）。
+ * アルドの役割は「読みの入り口」：学習者と同じ側で一緒に読む仲間として、
+ * 問いと注意の誘導だけを語る。学習者への評価（「よくできた」等）と本文の
+ * 要約・言い換えは入れない——言った瞬間にアルドが採点者の立場に戻って
+ * しまう、というのがこの設計の核（2026-12-01 夜の所有者判断）。
+ * フィードバック本文（生成文）は「指導者の文書」としてカードで出し、
+ * アルドの吹き出しには一切入れない。フレーミングの文章（意味づけ・誘い）
+ * も文書側の提示とする。
+ * 台詞は箇所ごとに複数本を用意し、結果 id から決定的に1本選ぶ（実験条件に
+ * 依存しない選び方で、再表示でも同じ1本になる）。
+ * 文面の全本は docs/feedback-screen-fix3-trial-2026-12-01.md に列挙する。
+ */
+function pickGuideLine(lines: readonly string[], seed: string): string {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  return lines[h % lines.length];
+}
+
+/** 区切り1「今回の結果」の入り口。結果を一緒に見にいく誘い。 */
+const GUIDE_LINES_RESULT: readonly string[] = [
+  "結果が出たよ。アルドと一緒に、最初から見ていこう。",
+  "おつかれさま。今回の結果が届いたよ。一緒に見よう。",
+  "さあ、結果を見てみよう。キミの取り組み、どう記録されてるかな？",
+];
+
+/** 区切り2「ゴールと現在地」の入り口。現在地への注意の誘導。 */
+const GUIDE_LINES_FEEDUP: readonly string[] = [
+  "ゴールはあの旗のところ。キミが今いる場所は、どこかな？",
+  "キミの現在地、地図の上で確かめてみよう。",
+  "あの旗まで、あとどれくらいかな。アルドと一緒に見てみよう。",
+];
+
+/** 区切り3「できていること・直すところ」の入り口。記録を一緒に読む誘い。 */
+const GUIDE_LINES_FEEDBACK: readonly string[] = [
+  "記録には何て書いてあるかな。アルドと1つずつ読んでいこう。",
+  "キミの答えと記録を、並べて読んでみよう。",
+  "どこが合ってて、どこがずれたのかな。記録で確かめよう。",
+];
+
+/** 区切り4「次にやること」の入り口。bridge の代わりに、学習者側の問いの形で
+ *  改善のパートから次の一歩へ渡す。 */
+const GUIDE_LINES_FEEDFORWARD: readonly string[] = [
+  "じゃあ、この次は何をやってみようか？",
+  "ここから先、キミはどう進みたい？用意されてる一歩を見てみよう。",
+  "次の一歩って、どんなのかな。アルドと一緒に見よう。",
+];
+
 const headingSx = {
   color: playerTokens.text, fontWeight: 700, textAlign: "center",
   fontSize: "clamp(20px, 1.8vw, 32px)", outline: "none",
@@ -60,7 +108,8 @@ const primaryButtonSx = {
  * 分節表示（1要素1画面のスナップスクロール）に置き換えた。設計の正本は
  * brushup サンドボックスの unit-feedback-segmented。区切りは Hattie &
  * Timperley の連鎖（目標→現在地→差→行動）を学習者が辿れる形：
- *   区切り1「今回の結果」（結果＋意味づけ。praise をアルドの吹き出しで。適応箇所①）
+ *   区切り1「今回の結果」（結果＋意味づけ。praise は指導者の文書として
+ *           カードで出す。適応箇所①）
  *   区切り2「ゴールと現在地」（単元ミッション＋波マップ＋現在地）
  *   区切り3「できていること・直すところ」（強み＋改善＋直すところの名指し）
  *   区切り4「次にやること」（受け直し＋次の一歩。nextGoal は「ここまで
@@ -72,13 +121,15 @@ const primaryButtonSx = {
  * 区切り3の締め帯と区切り4の冒頭（bridge）の文は、生成文ではなく表示側の
  * テンプレート合成（定型文）である。学習者向けの画面文言に設計側の用語
  * （ギャップ等）は使わない。
- * 2026-12-01 のアルド試作（docs/feedback-screen-aldo-trial-2026-12-01.md）：
- * アルドを全区切りの案内役にし、接続とフレーミングの言葉（意味づけ＝praise、
- * bridge、誘い＝主役候補の nextStep）はアルドの発話として出す。本文（事実・
- * 強み・改善）は従来どおり画面の文章のままにして、全てを会話化しない。
- * 表示側のテンプレート台詞はアルドの声（くだけた口調・一人称「アルド」）に
- * そろえる。生成文（称賛・強み等）は丁寧語のままで、声の統一はプロンプト側の
- * 課題として残る（混在は意図せず残っているものとして記録に明記）。
+ * 2026-12-01 の fix3（docs/feedback-screen-fix3-trial-2026-12-01.md）：
+ * フィードバック本文は「指導者の文書」とし、生成文はアルドの吹き出しに
+ * 一切入れない（意味づけ＝praise、誘い＝主役候補の nextStep 等のフレーミング
+ * の文章も文書側の提示にする）。アルドの役割は「読みの入り口」に限定する：
+ * 各区切りの入り口で、学習者と同じ側で一緒に読む仲間として、問いと注意の
+ * 誘導だけを語る。台詞は表示側のテンプレート（LLM 生成はしない）で、
+ * 学習者への評価と本文の要約・言い換えは入れない——言った瞬間にアルドが
+ * 採点者の立場に戻ってしまうため（所有者の判断で確定した形）。台詞は
+ * 箇所ごとに複数本を用意し、結果 id から決定的に1本選ぶ。
  * 演出は「目を引くこと」と「小出しにして一度に出る量を制限すること」のため。
  * 提示の間隔は、要素を1つずつ読んで認識できるペース（拍ごとに約0.8〜1.4秒、
  * 文章は文単位で文の長さに応じる）に広げ、切り替わりも緩やかにした
@@ -88,8 +139,9 @@ const primaryButtonSx = {
  * 本文が言及するコードが図に無く文章と一致しないため撤去し、演出は文章の
  * 段階提示（文単位の出現＋コード断片のハイライト）に振った。呼び出し側の
  * scene（記録場面）がある場合だけ、従来どおり静止図として出す。
- * 次の一歩の行動ボタンは、その一歩を提示する場所（アルドの吹き出し）に
- * 同居させる。推薦が画面の主ボタンで、行き先を名指す副次的な出口
+ * 次の一歩の行動ボタンは、その一歩を提示する文書カードに同居させる
+ * （推薦先が次のフェーズそのものの場合は、固定バーがその場所になる）。
+ * 推薦が画面の主ボタンで、行き先を名指す副次的な出口
  * （proceedLabel は呼び出し側が行き先名入りの文言を渡す）は生成中・失敗時を
  * 含め常時置く（着手は学習者の任意のまま）。ただし推薦先が次のフェーズその
  * ものの場合は出口を二重に出さず、推薦を次の学習として出す。
@@ -190,16 +242,13 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   const actionPhase = f?.actionHref ? new URL(f.actionHref, "http://localhost").searchParams.get("phase") : null;
   const actionIsNext = !!actionPhase && !!nextPhaseKey && actionPhase === nextPhaseKey;
   const topCandidate = f ? feedbackCandidates(f)[0] : undefined;
-  // 次の一歩をアルドの吹き出し（誘い）として出す場合は、その吹き出しの中に
-  // 行動ボタンを同居させる（2026-12-01 夜の所有者レビュー：一歩の文章と
-  // ボタンが離れていると、押せる場所が分からない）。吹き出しが出る条件は
-  // 区切り4の render と同じ（到達点＝nextGoal と主役候補があること）。
-  const leadInBubble = !!f?.nextGoal && !!topCandidate;
   // 次の一歩の固定バー（2026-11-24）：本文が縦に伸びて行動ボタンが画面下に
   // 埋もれる問題への対処。推薦先が次のフェーズそのもののときだけ、主役候補の
   // ボタンを画面下に常時ある1つだけにする（二重の出口を作らない）。
-  // 吹き出しにボタンが同居する場合は、バーを出さず二重表示を避ける。
-  const showActionBar = stage === "feedback" && !unavailable && actionIsNext && !!topCandidate?.actionHref && !leadInBubble;
+  // それ以外の場合は、主役候補の行動ボタンを候補の文書カードの中に同居
+  // させる（fix3。一歩の文章とボタンが離れていると押せる場所が分からない、
+  // という 2026-12-01 夜の所有者レビューへの対処はカード側で維持する）。
+  const showActionBar = stage === "feedback" && !unavailable && actionIsNext && !!topCandidate?.actionHref;
 
   // 区切りの組み立て（seg5）。出る区切りはデータの形で決まる。
   const mission = courseId ? findUnitMission(courseId) : undefined;
@@ -220,20 +269,25 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
           <Typography sx={{ fontSize: 14, mt: 0.5 }}>今回の取り組みをもとに作成されました。</Typography>
         </Box>}
         {summary && !unavailable && <Box sx={{ display: "flex", justifyContent: "center", mb: 2 }}>{summary}</Box>}
-        <Rise active={active} delay={0.15}>
-        {praise ? (
-          <Box sx={{ display: "flex", alignItems: "flex-start", gap: 2 }}>
-            <RobotFigure alt="アルド" size="M" state="celebrate" motion="float" grounding="shadow" />
-            <Box sx={{ flex: 1, minWidth: 0, bgcolor: "#fff", border: `2px solid ${playerTokens.focus}`, borderRadius: "16px", px: 2.75, py: 2.25 }}>
-              <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control, mb: 0.75 }}>アルド</Typography>
+        {praise ? (<>
+          <Rise active={active} delay={0.1}>
+            <AldoGuide state="point">
+              <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>{pickGuideLine(GUIDE_LINES_RESULT, `${result?.id ?? eventId}:result`)}</Typography>
+            </AldoGuide>
+          </Rise>
+          {/* 意味づけ（適応箇所①）は指導者の文書としてカードで出す。
+              アルドの吹き出しには入れない（fix3）。 */}
+          <Rise active={active} delay={1.2}>
+            <Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2.25 }}>
               {f.praiseHeadline && <Typography sx={{ fontSize: 22, fontWeight: 900, lineHeight: 1.5, mb: 1 }}>{f.praiseHeadline}</Typography>}
               <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{praise}</Typography>
             </Box>
-          </Box>
-        ) : (
-          <FeedbackDelivery />
+          </Rise>
+        </>) : (
+          <Rise active={active} delay={0.15}>
+            <FeedbackDelivery />
+          </Rise>
         )}
-        </Rise>
       </>),
     },
     ...(showFeedUp ? [{
@@ -243,7 +297,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
         <SectionHeading icon={<FlagIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>ゴールと現在地</SectionHeading>
         <Rise active={active} delay={0.1}>
           <AldoGuide state="point">
-            <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>この単元のゴールはこれだよ。キミが今どこまで来たか、アルドと一緒に確かめよう。</Typography>
+            <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>{pickGuideLine(GUIDE_LINES_FEEDUP, `${result?.id ?? eventId}:feedup`)}</Typography>
           </AldoGuide>
         </Rise>
         {mission && <Rise active={active} delay={1.1}><Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", overflow: "hidden", mb: 2 }}>
@@ -289,11 +343,17 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
         const impBodyAt = impHeadAt + 1.1;
         const impEnd = impBodyAt + stagedDuration(f.improvement ?? "");
         const bandAt = f.improvement ? impEnd + 0.9 : strengthEnd + 0.9;
+        // 入り口台詞の候補：改善の見出しがある場合は、その見出しをそのまま
+        // 差し込む本も候補に加える（テンプレート合成。生成文の要約ではなく、
+        // 見出しの引用として「見る場所」を暗示する）。
+        const feedbackGuideLines = f.improvementHeadline
+          ? [...GUIDE_LINES_FEEDBACK, `記録の『${f.improvementHeadline}』ってところ、アルドも気になるな。一緒に見よう。`]
+          : GUIDE_LINES_FEEDBACK;
         return (<>
         <SectionHeading icon={<FactCheckIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>できていること・直すところ</SectionHeading>
         <Rise active={active} delay={0.1}>
           <AldoGuide state="thinking">
-            <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>キミの解答の記録を、アルドが順に読み上げるよ。できていることと、直すところを確かめよう。</Typography>
+            <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>{pickGuideLine(feedbackGuideLines, `${result?.id ?? eventId}:feedback`)}</Typography>
           </AldoGuide>
         </Rise>
         {f.strength ? (
@@ -349,37 +409,18 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
       key: "feedforward",
       maxWidth: 760,
       render: (active) => {
-        // 誘い（適応箇所②の提示位置）：主役候補の nextStep を、アルドの発話として
-        // 吹き出しで出す。FeedbackCandidates の見出し位置へ差し込む（leadHeading）。
-        // 行動ボタンは吹き出しの中に同居させる（その一歩の文章と同じ場所で
-        // 押せるように）。候補カード側のボタンは hideFirstAction で消し、
-        // 二重表示にしない。
-        const inviteBubble = f.nextGoal && topCandidate ? (
-          <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1.5 }}>
-            <RobotFigure alt="アルド" size="S" state="point" motion="float" grounding="shadow" />
-            <Box data-feedback-candidate-id={topCandidate.candidateId} sx={{ flex: 1, minWidth: 0, bgcolor: "#fff", border: `2px solid ${playerTokens.focus}`, borderRadius: "16px", px: 2.25, py: 1.75 }}>
-              <Typography sx={{ fontSize: 13, fontWeight: 800, color: playerTokens.control, mb: 0.5 }}>アルド</Typography>
-              <Typography sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{topCandidate.nextStep}</Typography>
-              {topCandidate.actionHref && (
-                <Button variant="contained" data-feedback-href={topCandidate.actionHref}
-                  sx={{ mt: 1.5, minHeight: 52, width: "100%", fontSize: 16, fontWeight: 700, overflowWrap: "anywhere" }}
-                  onClick={() => { if (!onAction?.(topCandidate.actionHref) && topCandidate.actionHref) window.location.href = topCandidate.actionHref; }}>
-                  {topCandidate.actionLabel}
-                </Button>
-              )}
-            </Box>
-          </Box>
-        ) : undefined;
+        // 誘い（適応箇所②の提示位置）：主役候補の nextStep は指導者の文書として
+        // FeedbackCandidates の見出し位置に出す（fix3。アルドの吹き出しには
+        // 入れない）。行動ボタンは候補の文書カードの中に同居させる
+        // （hideFirstAction は固定バーが出る場合だけ true）。
         return (<>
         <SectionHeading icon={<DirectionsRunIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>次にやること</SectionHeading>
-        {/* 冒頭の受け直し（bridge）：生成文ではなく表示側のテンプレート合成（定型文）。
-            区切り3で名指しした「直すところ」を受けて、続く行動（次の一歩）へ
-            接続する文にする。接続の言葉はアルドの発話として吹き出しで出す。 */}
+        {/* 入り口の台詞（bridge の置き換え）：区切り3から次の一歩へ渡す接続は、
+            アルドの断定文ではなく、学習者と同じ側に立つ問いとして置く
+            （表示側テンプレート。評価・要約は入れない）。 */}
         {(praise || f.strength) && <Rise active={active} delay={0.1}>
           <AldoGuide state="point">
-            {f.improvement
-              ? <Typography sx={{ fontSize: 18, lineHeight: 1.7 }}>だから、次はこの直し方を試してみよう。</Typography>
-              : <Typography sx={{ fontSize: 18, lineHeight: 1.7 }}>直すところはなかったよ。次は新しい一歩に進もう。</Typography>}
+            <Typography sx={{ fontSize: 18, lineHeight: 1.7 }}>{pickGuideLine(GUIDE_LINES_FEEDFORWARD, `${result?.id ?? eventId}:feedforward`)}</Typography>
           </AldoGuide>
         </Rise>}
         <Rise active={active} delay={1.3}>
@@ -387,7 +428,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
           <ArrowForwardIcon sx={{ fontSize: 20, color: playerTokens.focus }} />
           <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>次の一歩</Typography>
         </Box>
-        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar || leadInBubble} presentation="lead" destination={f.nextGoal} leadHeading={inviteBubble} />
+        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar} presentation="lead" destination={f.nextGoal} />
         </Rise>
         </>);
       },
@@ -638,9 +679,11 @@ function StagedText({ active, baseDelay, text, sx }: { active: boolean; baseDela
 }
 
 /**
- * アルドの案内（各区切りの案内役）。システム側の記録を学習者へ届ける橋渡し
- * として、接続とフレーミングの言葉をアルドの発話（吹き出し）で出す。
- * 本文（事実・強み・改善の文章）は会話化せず、画面の文章のまま置く。
+ * アルドの入り口台詞（各区切りの入り口）。学習者と同じ側で一緒に読む仲間
+ * として、問いと注意の誘導だけを語る（pickGuideLine のテンプレート文）。
+ * フィードバック本文（生成文）は指導者の文書としてカードで出し、この
+ * 吹き出しには一切入れない。ポーズは入り口ごとに変えるが、評価の文脈に
+ * 読める使い方はしない。
  */
 function AldoGuide({ state, children }: { state: RobotState; children: ReactNode }) {
   return (
