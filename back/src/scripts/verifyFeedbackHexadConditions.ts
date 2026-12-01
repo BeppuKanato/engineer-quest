@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import {
-  HEXAD_TYPES, HEXAD_DEFINITIONS, HEXAD_FRAMING_BLOCKS, resolveHexadCondition,
+  HEXAD_TYPES, HEXAD_DEFINITIONS, HEXAD_FRAMING_BLOCKS, HEXAD_DEFINITION_VERSION, resolveHexadCondition,
   selectTop1, selectRoulette, type HexadScores,
 } from "../service/feedbackHexadConditions";
+
+assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-11-v11");
 
 const normal: HexadScores = {
   Achiever: 24, Philanthropist: 12, Socialiser: 12,
