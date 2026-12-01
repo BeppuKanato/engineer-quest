@@ -9,7 +9,7 @@ import SearchIcon from "@mui/icons-material/Search";
 import { Alert, Box, Button, Stack, Typography } from "@mui/material";
 import confetti from "canvas-confetti";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   FeedbackObservation,
@@ -18,11 +18,21 @@ import {
   type FeedbackV1Kind,
 } from "@/app/component/feedbackV1";
 import { feedbackCandidates } from "@/api/feedbackV1.api";
-import { RobotFigure } from "@/app/component/robotFigure";
+import { RobotFigure, type RobotState } from "@/app/component/robotFigure";
 import { playerTokens } from "../../player/player.tokens";
 import { findUnitMission } from "../missionRegistry";
 import { missionThumbnailFor } from "../MissionThumbnail";
 import { wavePath, wavePoint } from "../unitPathGeometry";
+import { BFS_REPLAY_COURSE_ID, BfsImprovementReplay, BfsStrengthReplay } from "./BfsFeedbackReplay";
+
+/**
+ * 段階表示（小出し）の制御。instant=true の区切りでは、区切り内の全要素が
+ * 演出なしで即時に表示される。instant になるのは次のいずれか：
+ * - 同じフィードバックの再表示（localStorage の訪問フラグで判定）
+ * - 学習者がその区切りをタップした（先を読みたい意思として、その区切りだけ即時表示）
+ * 動きを減らす設定（useReducedMotion）も各部品側で同じ「即時表示」に合流する。
+ */
+const StagingContext = createContext<{ instant: boolean }>({ instant: false });
 
 const GREEN = "#16a34a";
 
@@ -57,6 +67,14 @@ const primaryButtonSx = {
  * フィールド対応は docs/feedback-screen-seg5-trial-2026-12-01.md を参照。
  * 区切り3の締め帯と区切り4の冒頭（bridge）の文は、生成文ではなく表示側の
  * テンプレート合成（定型文）である。
+ * 2026-12-01 のアルド試作（docs/feedback-screen-aldo-trial-2026-12-01.md）：
+ * アルドを全区切りの案内役にし、接続とフレーミングの言葉（意味づけ＝praise、
+ * bridge、誘い＝主役候補の nextStep）はアルドの発話として出す。本文（事実・
+ * 強み・改善）は従来どおり画面の文章のままにして、全てを会話化しない。
+ * 演出は「目を引くこと」と「小出しにして一度に出る量を制限すること」のため
+ * で、各区切りの提示は全体で約2秒に収め、タップで即時表示、再表示では
+ * 演出なしにする（StagingContext）。区切り3では、BFS の場面をアルドの合図で
+ * 段階的に変わる「再生」（BfsFeedbackReplay）として出す。
  * 推薦する行動が画面の主ボタンで、「そのまま次へ」の副次的な出口は
  * 生成中・失敗時を含め常時置く（着手は学習者の任意のまま）。ただし推薦先が
  * 次のフェーズそのものの場合は出口を二重に出さず、推薦を次の学習として出す。
@@ -105,6 +123,13 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   // 分節表示：画面中央の帯を横切った区切りを「見た」と記録し、現在位置にする。
   const [activeSection, setActiveSection] = useState(0);
   const [seenSections, setSeenSections] = useState<ReadonlySet<number>>(() => new Set([0]));
+  // 段階表示の即時化：再表示（訪問フラグあり）では全区切りを即時表示にし、
+  // タップされた区切りはその区切りだけ即時表示にする（先読みの意思表示）。
+  const [revisit, setRevisit] = useState(false);
+  const [rushedSections, setRushedSections] = useState<ReadonlySet<number>>(() => new Set());
+  const rushSection = useCallback((idx: number) => {
+    setRushedSections((prev) => (prev.has(idx) ? prev : new Set(prev).add(idx)));
+  }, []);
 
   const advance = useCallback(() => {
     // フィードバックが無い場合は、称賛の段を終えてから本来の導線へ進める。
@@ -161,7 +186,10 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   const hasJourney = !!phaseNames && phaseNames.length >= 2;
   const showFeedUp = !!f && (!!mission || !!f.currentState);
   const showClosing = !!children && closingContentAvailable !== false;
-  const sections: { key: string; maxWidth: number; render: (active: boolean) => ReactNode }[] = f ? [
+  // 区切り3の場面再生（BfsFeedbackReplay）が使えるのは BFS 単元だけ。他単元は
+  // 呼び出し側の scene（あれば静止図の段階表示）か、図なしで成立させる。
+  const isBfsUnit = courseId === BFS_REPLAY_COURSE_ID;
+  const sections: { key: string; maxWidth: number; render: (active: boolean, instant: boolean) => ReactNode }[] = f ? [
     {
       key: "result",
       maxWidth: 760,
@@ -192,7 +220,12 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
       maxWidth: 960,
       render: (active: boolean) => (<>
         <GroupCaption>どこへ向かうか</GroupCaption>
-        {mission && <Rise active={active} delay={0.05}><Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", overflow: "hidden", mb: 2 }}>
+        <Rise active={active} delay={0.05}>
+          <AldoGuide state="point">
+            <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>目標は、この単元のミッションだよ。現在地と並べて、どこまで来たか確かめよう。</Typography>
+          </AldoGuide>
+        </Rise>
+        {mission && <Rise active={active} delay={0.35}><Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", overflow: "hidden", mb: 2 }}>
           {missionScene && (
             <Box sx={{ width: { xs: "100%", sm: 300 }, flexShrink: 0, height: { xs: 150, sm: "auto" }, minHeight: { sm: 176 }, overflow: "hidden", "& svg": { width: "100%", height: "100%", display: "block" } }} aria-hidden>
               {missionScene}
@@ -214,8 +247,8 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
             </Box>
           </Box>
         </Box></Rise>}
-        {hasJourney && <Rise active={active} delay={0.25}><JourneyMap active={active} phaseNames={phaseNames} phaseIndex={kind === "unit" ? undefined : phaseIndex} isUnit={kind === "unit"} /></Rise>}
-        {f.currentState && <Rise active={active} delay={0.45} sx={{ mt: 2 }}>
+        {hasJourney && <Rise active={active} delay={0.65}><JourneyMap active={active} phaseNames={phaseNames} phaseIndex={kind === "unit" ? undefined : phaseIndex} isUnit={kind === "unit"} /></Rise>}
+        {f.currentState && <Rise active={active} delay={1.45} sx={{ mt: 2 }}>
           <FeedbackCard label="現在地" body={f.currentState} />
         </Rise>}
       </>),
@@ -223,31 +256,61 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
     {
       key: "feedback",
       maxWidth: 760,
-      render: (active) => (<>
+      render: (active, instant) => {
+        // 証拠の図：呼び出し側の scene（学習者の記録場面）があればそれを優先し、
+        // 無ければ BFS 単元だけ、正本グラフの場面再生（BfsFeedbackReplay）を使う。
+        const strengthFigure = scene ?? (isBfsUnit ? <BfsStrengthReplay active={active} instant={instant} startDelay={500} /> : null);
+        const impBase = f.strength ? 0.8 : 0.3;
+        return (<>
         <GroupCaption>何が起きたか</GroupCaption>
         <Rise active={active} delay={0.05}>
+          <AldoGuide state="thinking">
+            <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>{strengthFigure || isBfsUnit
+              ? "君の解答の場面を、ここで再生するよ。何が起きたか、目で確かめよう。"
+              : "何ができて、何が残ったか、記録から確かめよう。"}</Typography>
+          </AldoGuide>
+        </Rise>
         {f.strength ? (
           <Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2.25 }}>
-            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-              <CheckCircleIcon sx={{ fontSize: 20, color: GREEN }} />
-              <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>できていること</Typography>
-            </Box>
-            {f.strengthHeadline && <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, mt: 0.75 }}>{f.strengthHeadline}</Typography>}
-            {scene}
-            <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: scene ? 2 : 1 }}>{f.strength}</Typography>
+            <Rise active={active} delay={0.3}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                <CheckCircleIcon sx={{ fontSize: 20, color: GREEN }} />
+                <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>できていること</Typography>
+              </Box>
+              {f.strengthHeadline && <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, mt: 0.75 }}>{f.strengthHeadline}</Typography>}
+            </Rise>
+            {strengthFigure && <Rise active={active} delay={0.5} sx={{ mt: 1.5 }}>{strengthFigure}</Rise>}
+            <Rise active={active} delay={1.0}>
+              <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: strengthFigure ? 1.5 : 1 }}>{f.strength}</Typography>
+            </Rise>
           </Box>
         ) : f.explanation ? (<>
-          {scene}
-          <FeedbackCard label="フィードバック" body={f.explanation} />
+          {scene && <Rise active={active} delay={0.3} sx={{ mb: 2 }}>{scene}</Rise>}
+          <Rise active={active} delay={0.55}>
+            <FeedbackCard label="フィードバック" body={f.explanation} />
+          </Rise>
         </>) : null}
-        </Rise>
-        {f.improvement && <Rise active={active} delay={0.4} sx={{ mt: 2 }}>
-          <FeedbackCard label="改善点" body={f.improvement} headline={f.improvementHeadline} />
-        </Rise>}
+        {f.improvement && (
+          <Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2.25, mt: 2 }}>
+            <Rise active={active} delay={impBase}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                <SearchIcon sx={{ fontSize: 20, color: "#64748b" }} />
+                <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>改善点</Typography>
+              </Box>
+              {f.improvementHeadline && <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, mt: 0.75 }}>{f.improvementHeadline}</Typography>}
+            </Rise>
+            {isBfsUnit && <Rise active={active} delay={impBase + 0.15} sx={{ mt: 1.5 }}>
+              <BfsImprovementReplay active={active} instant={instant} startDelay={Math.round((impBase + 0.15) * 1000)} />
+            </Rise>}
+            <Rise active={active} delay={impBase + 0.55}>
+              <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: isBfsUnit ? 1.5 : 1 }}>{f.improvement}</Typography>
+            </Rise>
+          </Box>
+        )}
         {/* 締めのギャップ帯：以下の文は生成文ではなく表示側のテンプレート合成（定型文）。
             ギャップの名指しには生成側の improvementHeadline をそのまま使う。 */}
         {f.improvement && f.improvementHeadline ? (
-          <Rise active={active} delay={0.7} sx={{ mt: 2 }}><Box sx={{ display: "flex", alignItems: "center", gap: 1.5, bgcolor: "#fff", border: `2px solid ${playerTokens.focus}`, borderRadius: "16px", px: 2.75, py: 2 }}>
+          <Rise active={active} delay={impBase + 0.95} sx={{ mt: 2 }}><Box sx={{ display: "flex", alignItems: "center", gap: 1.5, bgcolor: "#fff", border: `2px solid ${playerTokens.focus}`, borderRadius: "16px", px: 2.75, py: 2 }}>
             <FlagIcon sx={{ fontSize: 24, color: playerTokens.focus, flexShrink: 0 }} />
             <Box>
               <Typography sx={{ fontSize: 14, fontWeight: 800 }}>埋めるべきギャップは、この点です</Typography>
@@ -255,32 +318,49 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
             </Box>
           </Box></Rise>
         ) : !f.improvement && (praise || f.strength) ? (
-          <Rise active={active} delay={0.7} sx={{ mt: 2 }}><Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2 }}>
+          <Rise active={active} delay={1.2} sx={{ mt: 2 }}><Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2 }}>
             <Typography sx={{ fontSize: 16, fontWeight: 700 }}>目標との差は見つかりませんでした</Typography>
           </Box></Rise>
         ) : null}
-      </>),
+        </>);
+      },
     },
     {
       key: "feedforward",
       maxWidth: 760,
-      render: (active) => (<>
+      render: (active) => {
+        // 誘い（適応箇所②の提示位置）：主役候補の nextStep を、アルドの発話として
+        // 吹き出しで出す。FeedbackCandidates の見出し位置へ差し込む（leadHeading）。
+        const inviteSpeech = f.nextGoal && topCandidate ? (
+          <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1.5 }}>
+            <RobotFigure alt="アルド" size="S" state="point" motion="float" grounding="shadow" />
+            <Box sx={{ flex: 1, minWidth: 0, bgcolor: "#fff", border: `2px solid ${playerTokens.focus}`, borderRadius: "16px", px: 2.25, py: 1.75 }}>
+              <Typography sx={{ fontSize: 13, fontWeight: 800, color: playerTokens.control, mb: 0.5 }}>アルド</Typography>
+              <Typography sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{topCandidate.nextStep}</Typography>
+            </Box>
+          </Box>
+        ) : undefined;
+        return (<>
         <GroupCaption>次に何をするか</GroupCaption>
         {/* 冒頭の受け直し（bridge）：生成文ではなく表示側のテンプレート合成（定型文）。
-            名指しする点は区切り3の締めと同じ improvementHeadline を指す。 */}
-        <Rise active={active} delay={0.05}>
-        {(praise || f.strength) && (f.improvement
-          ? <Typography sx={{ fontSize: 18, lineHeight: 1.7, mb: 2.5 }}>だから、次に埋めるのは、<Typography component="span" sx={{ fontSize: 18, fontWeight: 900, color: playerTokens.focus }}>この点</Typography>です。</Typography>
-          : <Typography sx={{ fontSize: 18, fontWeight: 700, lineHeight: 1.7, mb: 2.5 }}>差はなかったので、次は到達点へ進みます。</Typography>)}
-        </Rise>
-        <Rise active={active} delay={0.25}>
+            名指しする点は区切り3の締めと同じ improvementHeadline を指す。
+            接続の言葉はアルドの発話として吹き出しで出す。 */}
+        {(praise || f.strength) && <Rise active={active} delay={0.05}>
+          <AldoGuide state="point">
+            {f.improvement
+              ? <Typography sx={{ fontSize: 18, lineHeight: 1.7 }}>だから、次に埋めるのは、<Typography component="span" sx={{ fontSize: 18, fontWeight: 900, color: playerTokens.focus }}>この点</Typography>です。</Typography>
+              : <Typography sx={{ fontSize: 18, fontWeight: 700, lineHeight: 1.7 }}>差はなかったので、次は到達点へ進みます。</Typography>}
+          </AldoGuide>
+        </Rise>}
+        <Rise active={active} delay={0.35}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75 }}>
           <ArrowForwardIcon sx={{ fontSize: 20, color: playerTokens.focus }} />
           <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>次の一歩</Typography>
         </Box>
-        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar} presentation="lead" destination={f.nextGoal} />
+        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar} presentation="lead" destination={f.nextGoal} leadHeading={inviteSpeech} />
         </Rise>
-      </>),
+        </>);
+      },
     },
     ...(showClosing ? [{
       key: "closing",
@@ -294,6 +374,22 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
     // 新しいフィードバックが来たら、見た記録と現在位置を先頭に戻す。
     setActiveSection(0);
     setSeenSections(new Set([0]));
+    setRushedSections(new Set());
+    // 再表示の判定：同じ結果を一度でも表示したら訪問フラグを立て、次回からは
+    // 段階表示をせず全表示にする（開き直すたびに演出を繰り返さない）。
+    if (!result?.id) {
+      setRevisit(false);
+      return;
+    }
+    const key = `eq-feedback-staged-v1:${result.id}`;
+    let seen = false;
+    try {
+      seen = window.localStorage.getItem(key) === "1";
+      if (!seen) window.localStorage.setItem(key, "1");
+    } catch {
+      // localStorage が使えない環境では初回表示として扱う。
+    }
+    setRevisit(seen);
     // sectionRefs はここで消さない：ref コールバックはコミット時に添字ごとに
     // 上書きされ、直後の IntersectionObserver effect がその要素を観測する。
   }, [result?.id]);
@@ -356,9 +452,12 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
                 {sections.map((section, i) => (
                   <Box key={section.key} component="section" data-index={i}
                     ref={(el: HTMLElement | null) => { sectionRefs.current[i] = el; }}
+                    onPointerDown={() => rushSection(i)}
                     sx={{ minHeight: "100%", flexShrink: 0, scrollSnapAlign: "start", scrollSnapStop: "always", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", px: 2, py: 4, position: "relative" }}>
                     <Box sx={{ width: "100%", maxWidth: section.maxWidth }}>
-                      {section.render(seenSections.has(i))}
+                      <StagingContext.Provider value={{ instant: revisit || rushedSections.has(i) }}>
+                        {section.render(seenSections.has(i), revisit || rushedSections.has(i))}
+                      </StagingContext.Provider>
                     </Box>
                     {i < sectionCount - 1 && (
                       <motion.div aria-hidden
@@ -413,32 +512,54 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
 
 /**
  * 区切り内の段階表示（brushup seg5 の Rise と同じ方式）。区切りが見えたら
- * 要素ごとに少しずつ遅らせて出す。一度見たら表示したまま。本文の表示に
- * タップや待機は要求しない。動きを減らす設定では最初から静止表示する。
- * 遅延は最大でも約1秒に収める。
+ * 要素ごとに少しずつ遅らせて出し、区切り全体で約2秒に収める。一度見たら
+ * 表示したまま。本文の表示にタップや待機は要求しない。
+ * StagingContext の instant（再表示／その区切りをタップ）と、動きを減らす
+ * 設定では、最初から静止表示する。
  */
 function Rise({ active, delay = 0, children, sx }: { active: boolean; delay?: number; children: ReactNode; sx?: object }) {
   const reduce = useReducedMotion();
+  const { instant } = useContext(StagingContext);
+  const still = reduce || instant;
   return (
     <motion.div
-      initial={reduce ? false : { opacity: 0, y: 18 }}
-      animate={active || reduce ? { opacity: 1, y: 0 } : { opacity: 0, y: 18 }}
-      transition={{ duration: 0.35, delay: reduce ? 0 : delay, ease: "easeOut" }}
+      initial={still ? false : { opacity: 0, y: 18 }}
+      animate={active || still ? { opacity: 1, y: 0 } : { opacity: 0, y: 18 }}
+      transition={{ duration: still ? 0 : 0.35, delay: still ? 0 : delay, ease: "easeOut" }}
       style={{ width: "100%" }}>
       <Box sx={sx}>{children}</Box>
     </motion.div>
   );
 }
 
+/**
+ * アルドの案内（各区切りの案内役）。システム側の記録を学習者へ届ける橋渡し
+ * として、接続とフレーミングの言葉をアルドの発話（吹き出し）で出す。
+ * 本文（事実・強み・改善の文章）は会話化せず、画面の文章のまま置く。
+ */
+function AldoGuide({ state, children }: { state: RobotState; children: ReactNode }) {
+  return (
+    <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1.5, mb: 2 }}>
+      <RobotFigure alt="アルド" size="M" state={state} motion="float" grounding="shadow" />
+      <Box sx={{ flex: 1, minWidth: 0, bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "14px", px: 2, py: 1.5 }}>
+        <Typography sx={{ fontSize: 14, fontWeight: 800, color: playerTokens.control, mb: 0.25 }}>アルド</Typography>
+        {children}
+      </Box>
+    </Box>
+  );
+}
+
 /** 区切り5の解放演出：区切りに入ったとき、通知全体がグレースケールから色づく。 */
 function ClosingReveal({ active, children }: { active?: boolean; children: ReactNode }) {
   const reduce = useReducedMotion();
+  const { instant } = useContext(StagingContext);
+  const still = reduce || instant;
   const seen = active ?? true;
   return (
     <motion.div
-      initial={reduce ? false : { filter: "grayscale(1)", opacity: 0.35, y: 16 }}
-      animate={seen || reduce ? { filter: "grayscale(0)", opacity: 1, y: 0 } : { filter: "grayscale(1)", opacity: 0.35, y: 16 }}
-      transition={{ duration: 0.9, delay: reduce ? 0 : 0.15, ease: "easeOut" }}>
+      initial={still ? false : { filter: "grayscale(1)", opacity: 0.35, y: 16 }}
+      animate={seen || still ? { filter: "grayscale(0)", opacity: 1, y: 0 } : { filter: "grayscale(1)", opacity: 0.35, y: 16 }}
+      transition={{ duration: still ? 0 : 0.9, delay: still ? 0 : 0.15, ease: "easeOut" }}>
       {children}
     </motion.div>
   );
@@ -453,6 +574,8 @@ function ClosingReveal({ active, children }: { active?: boolean; children: React
  */
 function JourneyMap({ active, phaseNames, phaseIndex, isUnit }: { active: boolean; phaseNames: readonly string[]; phaseIndex?: number; isUnit: boolean }) {
   const reduce = useReducedMotion();
+  const { instant } = useContext(StagingContext);
+  const still = reduce || instant;
   const n = phaseNames.length;
   const END_T = 0.82;
   const points = phaseNames.map((_, i) => wavePoint((i / (n - 1)) * END_T));
@@ -462,9 +585,9 @@ function JourneyMap({ active, phaseNames, phaseIndex, isUnit }: { active: boolea
   const reachedT = reachedThrough >= 0 ? (reachedThrough / (n - 1)) * END_T : 0;
   const currentPoint = isUnit ? goal : reachedThrough >= 0 ? points[reachedThrough] : null;
   const lit = (delay: number) => ({
-    initial: reduce ? (false as const) : { opacity: 0, scale: 0.4 },
-    animate: active || reduce ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.4 },
-    transition: { duration: reduce ? 0 : 0.32, delay: reduce ? 0 : delay, ease: "easeOut" as const },
+    initial: still ? (false as const) : { opacity: 0, scale: 0.4 },
+    animate: active || still ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.4 },
+    transition: { duration: still ? 0 : 0.32, delay: still ? 0 : delay, ease: "easeOut" as const },
   });
   const ariaLabel = isUnit
     ? `単元の道：${n}つのフェーズをすべて終え、終点の単元ミッションの旗に到達。現在地はその旗の位置`
@@ -476,9 +599,9 @@ function JourneyMap({ active, phaseNames, phaseIndex, isUnit }: { active: boolea
         <path d={wavePath(1)} fill="none" stroke="#c3d4ec" strokeWidth={9} strokeLinecap="round" />
         {/* 到達した道：緑の線が到達点まで伸びる */}
         {reachedThrough >= 0 && <motion.path d={wavePath(isUnit ? 1 : reachedT)} fill="none" stroke={GREEN} strokeWidth={9} strokeLinecap="round"
-          initial={reduce ? false : { pathLength: 0 }}
-          animate={{ pathLength: active || reduce ? 1 : 0 }}
-          transition={{ duration: reduce ? 0 : 0.9, delay: reduce ? 0 : 0.1, ease: "easeInOut" }} />}
+          initial={still ? false : { pathLength: 0 }}
+          animate={{ pathLength: active || still ? 1 : 0 }}
+          transition={{ duration: still ? 0 : 0.7, delay: still ? 0 : 0.05, ease: "easeInOut" }} />}
         {/* スタートの旗（控えめなグレー。主役の旗と取り違えない） */}
         <g opacity={0.75}>
           <line x1={first.x} y1={first.y} x2={first.x} y2={first.y - 46} stroke="#64748b" strokeWidth={4} strokeLinecap="round" />
@@ -493,20 +616,20 @@ function JourneyMap({ active, phaseNames, phaseIndex, isUnit }: { active: boolea
               <circle cx={point.x} cy={point.y} r={40} fill={playerTokens.surface} stroke="#c3d4ec" strokeWidth={5} />
               <text x={point.x} y={point.y} textAnchor="middle" dominantBaseline="central" fontSize={28} fontWeight={800}
                 fill="#64748b">{i + 1}</text>
-              {reached && <motion.g {...lit(0.25 + i * 0.1)} style={{ transformBox: "fill-box", transformOrigin: "center" }}>
+              {reached && <motion.g {...lit(0.15 + i * 0.08)} style={{ transformBox: "fill-box", transformOrigin: "center" }}>
                 <circle cx={point.x} cy={point.y} r={40} fill={GREEN} stroke={playerTokens.surface} strokeWidth={5} />
                 <path d={`M ${point.x - 14} ${point.y} l 9 9 l 19 -21`} fill="none" stroke={playerTokens.surface}
                   strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
               </motion.g>}
               <motion.text x={point.x} y={point.y + 72} textAnchor="middle" fontSize={21} fontWeight={700}
                 fill={playerTokens.text} stroke="#ffffff" strokeWidth={6} strokeLinejoin="round" style={{ paintOrder: "stroke" }}
-                initial={reduce ? false : { opacity: 0 }} animate={{ opacity: active || reduce ? 1 : 0 }}
-                transition={{ duration: reduce ? 0 : 0.3, delay: reduce ? 0 : 0.25 + i * 0.1 }}>
+                initial={still ? false : { opacity: 0 }} animate={{ opacity: active || still ? 1 : 0 }}
+                transition={{ duration: still ? 0 : 0.3, delay: still ? 0 : 0.15 + i * 0.08 }}>
                 {phaseNames[i]}
               </motion.text>
               {!isUnit && phaseIndex === i && (
-                <motion.g initial={reduce ? false : { opacity: 0 }} animate={{ opacity: active || reduce ? 1 : 0 }}
-                  transition={{ duration: reduce ? 0 : 0.3, delay: reduce ? 0 : 1.0 }}>
+                <motion.g initial={still ? false : { opacity: 0 }} animate={{ opacity: active || still ? 1 : 0 }}
+                  transition={{ duration: still ? 0 : 0.3, delay: still ? 0 : 0.8 }}>
                   <circle cx={point.x} cy={point.y} r={52} fill="none" stroke={playerTokens.focus} strokeWidth={3} strokeDasharray="6 5" />
                   <text x={point.x} y={point.y - 68} textAnchor="middle" fontSize={24} fontWeight={900} fill={playerTokens.focus}
                     stroke="#ffffff" strokeWidth={6} strokeLinejoin="round" style={{ paintOrder: "stroke" }}>現在地</text>
@@ -516,16 +639,16 @@ function JourneyMap({ active, phaseNames, phaseIndex, isUnit }: { active: boolea
           );
         })}
         {/* 終点：単元ミッションの旗 */}
-        <motion.g initial={reduce ? false : { opacity: 0, y: 8 }} animate={active || reduce ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
-          transition={{ duration: reduce ? 0 : 0.35, delay: reduce ? 0 : 1.0, ease: "easeOut" }}>
+        <motion.g initial={still ? false : { opacity: 0, y: 8 }} animate={active || still ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
+          transition={{ duration: still ? 0 : 0.35, delay: still ? 0 : 0.75, ease: "easeOut" }}>
           <line x1={goal.x} y1={goal.y} x2={goal.x} y2={goal.y - 56} stroke="#475569" strokeWidth={4} strokeLinecap="round" />
           <polygon points={`${goal.x},${goal.y - 56} ${goal.x},${goal.y - 28} ${goal.x - 32},${goal.y - 42}`} fill={playerTokens.focus} />
           <text x={goal.x + 8} y={goal.y - 68} textAnchor="end" fontSize={24} fontWeight={900} fill={playerTokens.focus}
             stroke="#ffffff" strokeWidth={6} strokeLinejoin="round" style={{ paintOrder: "stroke" }}>単元ミッション</text>
         </motion.g>
         {isUnit && currentPoint && (
-          <motion.g initial={reduce ? false : { opacity: 0 }} animate={{ opacity: active || reduce ? 1 : 0 }}
-            transition={{ duration: reduce ? 0 : 0.3, delay: reduce ? 0 : 1.15 }}>
+          <motion.g initial={still ? false : { opacity: 0 }} animate={{ opacity: active || still ? 1 : 0 }}
+            transition={{ duration: still ? 0 : 0.3, delay: still ? 0 : 0.9 }}>
             <circle cx={currentPoint.x} cy={currentPoint.y} r={30} fill="none" stroke={playerTokens.focus} strokeWidth={3} strokeDasharray="6 5" />
             <text x={currentPoint.x} y={currentPoint.y + 52} textAnchor="middle" fontSize={24} fontWeight={900} fill={playerTokens.focus}
               stroke="#ffffff" strokeWidth={6} strokeLinejoin="round" style={{ paintOrder: "stroke" }}>現在地</text>
