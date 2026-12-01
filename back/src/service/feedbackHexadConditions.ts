@@ -11,7 +11,7 @@ export type HexadScores = Record<HexadType, number>;
 export type ResearchFeedbackCondition = "STANDARD" | "TOP_1" | "ROULETTE" | "MULTI";
 
 // Review wording and its source before locking the participant experiment.
-export const HEXAD_DEFINITION_VERSION = "hexad-framing-ja-2026-11-v2";
+export const HEXAD_DEFINITION_VERSION = "hexad-framing-ja-2026-11-v11";
 export const HEXAD_DEFINITIONS: Record<HexadType, string> = {
   Achiever: "課題への挑戦、技能の向上、達成や熟達を価値として捉える傾向",
   Philanthropist: "他者への支援、貢献、意味のある目的への関与を価値として捉える傾向",
@@ -21,21 +21,57 @@ export const HEXAD_DEFINITIONS: Record<HexadType, string> = {
   Disruptor: "既存の仕組みを変えること、独自の試み、変化への影響を価値として捉える傾向",
 };
 
-/** v6 framing blocks for single-type conditions (TOP_1/ROULETTE). Each block is
- * the type description plus how to frame the purpose sentence in the main
- * recommendation's reason; the recommended actions themselves stay unchanged.
- * Source: https://docs.google.com/document/d/1___iyMG-1-QDucFOYZ6X5S0hbbfaHVNulzGBGC8Z-rs
- * Design rationale: https://docs.google.com/document/d/1bExbe1GC5ZEavbKxgMTyxVh9gER49XbXwW-L_X9GCXs
- * MULTI keeps the short HEXAD_DEFINITIONS above: its all-types wording is
- * undecided and MULTI is outside the current experiment design.
+/** Structured framing blocks for single-type conditions (TOP_1/ROULETTE). Each block guides
+ * how to frame the next goal, feedback body focus, and recommendation reason.
+ * The recommended actions and factual evidence stay unchanged.
  */
 export const HEXAD_FRAMING_BLOCKS: Record<HexadType, string> = {
-  Achiever: "この学習者は、課題を完了して前に進むこと、困難な挑戦に取り組んで自らを証明することに動機づけられる傾向がある。焦点は報酬ではなく、「できるようになった」という有能感そのものにある。\n書き方：主な推薦の理由では、学習記録に残っている達成を根拠に、何ができるようになったかと、次の一歩で届く到達点を具体的に書く。到達点は、単元完了や次の単元への前進として、また復習では弱点が埋まってできるようになることとして示す。行動の難度と、それに挑むことで確かめられる力にも触れ、挑戦として提示する。",
-  Philanthropist: "この学習者は、自分の行動や努力が持つ意味のために動く傾向がある。利他的で、見返りを期待せずに与えることを厭わない。他者との関わりでは、関わりそのものよりも、他者を助けるための関わりを重視する。\n書き方：主な推薦の理由では、その行動が次の単元や後の理解にどうつながるかを一文で示し、努力の長期的な意味が伝わるようにする。掲示板への投稿や作るクエストなどの推薦では、その成果が他の学習者の学びに使える形になることに触れ、誰かの役に立つ形になるという切り口で書く。自分の言葉で整理する行動、復習、次の単元へ進む行動でも、今の学びが先の理解や、将来ほかの学習者を助けたり知見を共有したりする場面での力につながるという切り口で、努力の持つ意味を示す。",
-  Socialiser: "この学習者は、他者と関わり、社会的なつながりを作ること自体を目的として動く傾向がある。他者を助けるためではなく、関わりそのものに関心がある。\n書き方：主な推薦の理由では、他者との関わりや、学んだことが人とつながる形になる点を切り口にする。掲示板への投稿、他の学習者が解く問題を作る行動、他の学習者の投稿を見る行動では、その関わりを理由の中で明示する。自分の言葉で整理する行動や知識カードの復習では、学んだ内容が人に説明できる・共有できる形になるという点に触れる。",
-  FreeSpirit: "この学習者は、外部からの統制なしに、自分を表現し、行動する自由を重視する傾向がある。システムの中で創造し、探索することを好み、システムの範囲そのものを変えようとはしない。\n書き方：主な推薦の理由では、学習者が自分で選び、自分のやり方で進められる点に触れる。復習では、対象や順序を自分で選んで進められる点に触れ、その選択の余地を切り口にする。新しい単元や題材を推薦する場合は、そこで初めて出会う考え方に触れ、探索として示す。",
-  Player: "この学習者は、得られるもののために動く傾向がある。活動の種類によらず、システムの中で報酬を得ることを重視し、焦点は有能感ではなく外から得られる報酬にある。\n書き方：主な推薦の理由では、その行動で得られるもの（実績や知識カードなど、アプリに実在する獲得物）を目的の一文に挙げ、何が得られるかを具体的に示す。獲得物の蓄積が表示される場面（単元完了時の実績のまとめなど）や、知識カードが続けて得られる場面では、これまでの獲得に今回の行動が加わる形で書き、積み上がっていく様子を切り口にする。",
-  Disruptor: "この学習者は、変化の引き金になることに動機づけられる傾向がある。システムの境界を試し、さらに押し広げようとする。混乱させること自体が目的ではなく、システムを改善する方向に働くこともある。\n書き方：主な推薦の理由では、受け身で用意された課題をこなす枠を超え、自分の手で新しいアプローチを試したり、学び方そのものを変えていける点に触れる。自分で問題を作る行動の推薦では、既存の問題を解く側から、新しい問題を生み出して仕組みを動かす側に回る点を書く。どの行動でも、これまでの当たり前とは違う角度から切り込める点や、変化を起こせる面白さを切り口にして書く。",
+  Achiever: [
+    "この学習者は、高いハードルを突破すること、自分の実力を証明して完全クリアへ進むことに強く動機づけられる傾向がある。",
+    "・次の目標（nextGoalText）：承認済みの教育的な到達点を簡潔に示す。特性に合わせて到達点や課題を追加せず、価値の説明は主にreasonTextで行う。",
+    "・現在地（currentState、必要時のみ）：観測事実で確認でき、他項目にない現在地だけを示す。特性に合わせた段階や実績を作らない。",
+    "・取り組み方（nextStepText）：承認済みexpectedPracticeの内容・手順を保って具体的に説明する。特性による追加作業や手順変更はしない。",
+    "・推薦の理由（reasonText）：自分の力で難所を突破し、実力が身についた手応えを得られる価値を1文で言い切る。"
+  ].join("\n"),
+
+  Philanthropist: [
+      "この学習者は、先に進んだ自分の学びや工夫が、困っている初学者や後輩の助けになること（利他的な貢献・恩送り）に動機づけられる傾向がある。",
+    "・次の目標（nextGoalText）：承認済みの教育的な到達点を簡潔に示す。特性に合わせて到達点や課題を追加せず、価値の説明は主にreasonTextで行う。",
+    "・現在地（currentState、必要時のみ）：観測事実で確認でき、他項目にない現在地だけを示す。特性に合わせた段階や実績を作らない。",
+    "・取り組み方（nextStepText）：承認済みexpectedPracticeの内容・手順を保って具体的に説明する。特性による追加作業や手順変更はしない。",
+      "・推薦の理由（reasonText）：つまずきやすい理由まで言葉にしておくことで、これから学ぶ人の迷いを減らし、誰かの理解を支えるガイドが作れる価値を1文で言い切る（架空の交流事実は作らない）。"
+    ].join("\n"),
+
+    Socialiser: [
+      "この学習者は、同じ立場・対等な仲間と「ここどう思った？」「なるほど！」と語り合い、共感や議論を通じてつながることに動機づけられる傾向がある。「教える・説明する」ではなく「対等な対話・意見交換」を軸にする。",
+    "・次の目標（nextGoalText）：承認済みの教育的な到達点を簡潔に示す。特性に合わせて到達点や課題を追加せず、価値の説明は主にreasonTextで行う。",
+    "・現在地（currentState、必要時のみ）：観測事実で確認でき、他項目にない現在地だけを示す。特性に合わせた段階や実績を作らない。",
+    "・取り組み方（nextStepText）：承認済みexpectedPracticeの内容・手順を保って具体的に説明する。特性による追加作業や手順変更はしない。",
+      "・推薦の理由（reasonText）：自分の考えを言葉にしておくことで、同じ単元を学ぶ仲間と議論したり、一緒に「なるほど」と確かめ合ったりする楽しさが広がる価値を1文で言い切る（架空の掲示板投稿や他者の存在は作らない）。"
+    ].join("\n"),
+
+  FreeSpirit: [
+    "この学習者は、決められた型に縛られず、自分の着眼点とペースで自由に観察・探究することに動機づけられる傾向がある。",
+    "・次の目標（nextGoalText）：承認済みの教育的な到達点を簡潔に示す。特性に合わせて到達点や課題を追加せず、価値の説明は主にreasonTextで行う。",
+    "・現在地（currentState、必要時のみ）：観測事実で確認でき、他項目にない現在地だけを示す。特性に合わせた段階や実績を作らない。",
+    "・取り組み方（nextStepText）：承認済みexpectedPracticeの内容・手順を保って具体的に説明する。特性による追加作業や手順変更はしない。",
+    "・推薦の理由（reasonText）：自分のやり方とペースで観察することで、教科書をなぞるだけでは得られない自分なりの発見を楽しめる面白さを1文で言い切る。"
+  ].join("\n"),
+
+  Player: [
+    "この学習者は、活動を通じて得られるポイント・バッジ・獲得物など、外的な報酬に価値を感じる傾向がある。知識・技能の向上そのものや、効率・課題達成を外的報酬に置き換えない。",
+    "外的報酬の価値を説明できるのは、その推薦行動との対応・獲得条件・未獲得であることが入力から確認できる場合だけである。state.cardsの所持情報だけから、次の行動の獲得物や解除条件を推測しない。",
+    "nextGoalTextとnextStepTextは承認済みの到達点・expectedPracticeを維持する。praise・strength・improvementは観測された事実と根拠だけを示す。",
+    "reasonTextでは、入力で確認できる外的報酬があれば、その獲得につながる価値を示す。なければ教育的な理由を保ち、架空のポイント・実績・記録機能・獲得物を作らない。攻略・武器・知識パーツの比喩だけで適応したことにしない。",
+    "rewardContextに報酬情報の不足が示されていれば、適応に限界があることをhexadAudit.rationaleで明記する。学習者向け本文へ内部監査情報を出さない。"
+  ].join("\n"),
+
+  Disruptor: [
+    "この学習者は、既存の仕組みを変えることや、その改善・変化に自分が影響を与えることに価値を感じる傾向がある。単なる境界条件の検証、意地悪な入力、自由な探索だけを変化への動機と同一視しない。",
+    "承認された取り組みが既存の仕組みの改善・変更に直接つながる場合は、reasonTextでその変化や影響の価値を説明する。承認されていない改善提案、実装変更、別解の作成、追加テスト、教材やシステムへの干渉は求めない。",
+    "nextGoalTextとnextStepTextは承認済みの到達点・expectedPracticeを維持する。praise・strength・improvementの根拠を特性に合わせて変えない。",
+    "承認された行動に変更・改善の機会がなければ教育的な理由を保ち、仕組みを変えられると約束しない。適応の限界はhexadAudit.rationaleに記録し、架空の変更機会で埋めない。"
+  ].join("\n"),
 };
 export type SingleTypeContext = {
   kind: "single";
@@ -118,6 +154,11 @@ export function resolveHexadCondition(
   assertHexadScores(scores);
   if (condition === "MULTI") return {
     condition, definitionVersion: HEXAD_DEFINITION_VERSION,
+    // App-side difference from the tuning four-arm set (deliberate, kept in the
+    // v19 integration): MULTI keeps the short HEXAD_DEFINITIONS. Its all-types
+    // wording is undecided and MULTI is outside the app experiment design
+    // (conditions are STANDARD / TOP_1 / ROULETTE), so the tuning variant that
+    // substitutes the Player/Disruptor framing blocks here is NOT ported.
     promptContext: { kind: "multi", scores: { ...scores }, definitions: { ...HEXAD_DEFINITIONS } },
     audit: { scores: { ...scores }, selectedType: null, top1Ties: [], rouletteWeights: null, rouletteProbabilities: null },
   };

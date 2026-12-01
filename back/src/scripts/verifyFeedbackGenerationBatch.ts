@@ -34,10 +34,11 @@ async function main() {
       assert(!prompt.includes("HEXAD"));
       return { model: "test-fixture", responseId: "support-" + supportCalls, usage: { input_tokens: 12 },
         output: {
-          schemaVersion: "support-plan-v1",
+          schemaVersion: "support-plan-v2",
           supportPlan: {
             educationalGoal:"探索範囲を確認する",currentStateSummary:"回答を修正した",
             feedbackLevels:["FP"],feedUp:null,feedBack:"再回答があった",feedForward:"図を確認する",
+            improvementTarget:null,
             uncertainty:[],evidenceIds:[],
           },
           approvedCandidates:[{candidateId:"C1",educationalReason:"同一単元の復習",
@@ -55,8 +56,11 @@ async function main() {
       : details.hexadContext?.kind === "multi" ? [HEXAD_TYPES[0], HEXAD_TYPES[2]] : [];
     return { model:"test-fixture",responseId:"compose-"+composeCalls,usage:{output_tokens:15},
       output:{
-        schemaVersion:"feedback-result-v1",nextGoalText:"比較して残す範囲を確かめる",
-        feedbackText:"探索範囲を更新する手順を振り返る",
+        schemaVersion:"feedback-result-v2",
+        praise:"探索範囲の更新を最後までやり切った",praiseHeadline:"範囲の更新をやり切った",
+        strength:"比較結果と残す範囲を対応づけて判断できた",strengthHeadline:"比較と範囲の対応づけ",
+        improvement:null,improvementHeadline:null,currentState:null,
+        nextGoalText:"比較して残す範囲を確かめる",
         recommendations:[{candidateId:details.approvedCandidates[0].candidateId,
           nextStepText:"図で残す範囲を追う",reasonText:"同じ判断をもう一度確認できる"}],
         hexadAudit:details.hexadContext
@@ -91,6 +95,10 @@ async function main() {
       .map(line=>JSON.parse(line) as ResultRecord);
     assert.equal(results.length, 34);
     assert(results.every(result => result.status === "success"));
+    // Structured sections (feedback-result-v2) are recorded, and the flat
+    // feedbackText is the text derived from them.
+    assert(results.every(result => result.sections?.praiseHeadline === "範囲の更新をやり切った"));
+    assert(results.every(result => result.feedbackText?.includes("探索範囲の更新を最後までやり切った")));
     const blind = (await readFile(join(out,"classifier-input.jsonl"),"utf8")).trim().split("\n")
       .map(line=>JSON.parse(line) as Record<string,unknown>);
     assert.equal(blind.length, 34);

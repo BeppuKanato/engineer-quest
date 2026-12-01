@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { resolveHexadCondition, type HexadScores } from "../service/feedbackHexadConditions";
 import {
   availableFeedbackCandidates, stage1Prompt, stage2Input, stage2Prompt,
-  validateStage1, validateStage2, generateFeedbackV2, supportPlanSchema, FEEDBACK_V2_PROMPT_VERSION,
+  validateStage1, validateStage2, generateFeedbackV2, supportPlanSchema,
+  FEEDBACK_V2_PROMPT_VERSION, FEEDBACK_V2_STAGE1_PROMPT_VERSION,
   type FeedbackV2Input, type SupportPlanResult, type ComposedFeedbackResult,
 } from "../service/feedbackV2.engine";
 
@@ -24,15 +25,18 @@ assert.equal(candidates[0].candidateId, "C1");
 assert(candidates.some(x => x.action.kind === "self_action"));
 assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not reach Stage1");
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-11-18-v6");
+assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-11-26-v9");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-11-26-v13");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
+assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
 
 const plan: SupportPlanResult = {
-  schemaVersion: "support-plan-v1",
+  schemaVersion: "support-plan-v2",
   supportPlan: {
     educationalGoal:"探索範囲の更新を確認する",currentStateSummary:"回答を修正した",
     feedbackLevels:["FP"],feedUp:"次の確認点",feedBack:"回答を修正",feedForward:"図を見直す",
+    improvementTarget:{ summary:"残す範囲の判断を見直す", evidenceIds:["answer-1"] },
     uncertainty:["誤答原因は未確定"],evidenceIds:["learning-1", "invented-source"],
   },
   approvedCandidates:[{
@@ -42,6 +46,11 @@ const plan: SupportPlanResult = {
 };
 const checked = validateStage1(base, plan, candidates);
 assert.equal(checked.discardedEvidenceIds, 1);
+// Improvement claims require traceable, observed evidence (support-plan-v2).
+assert.throws(() => validateStage1(base, {
+  ...plan, supportPlan: { ...plan.supportPlan,
+    improvementTarget: { summary: "根拠のない改善点", evidenceIds: ["invented-source"] } },
+}, candidates), /V2_IMPROVEMENT_EVIDENCE_NOT_OBSERVED/);
 const input = stage2Input(base, checked, candidates);
 assert.equal(input.hexadContext?.kind, "single");
 // Recommendation-reaction history is intentionally excluded from both
@@ -85,20 +94,28 @@ assert.equal(hydrated.contextFacts.filter(x=>x.sourceId.startsWith("question-his
 assert(hydrated.contextFacts.some(x=>x.statement.includes("drop-left") && x.statement.includes("drop-right")));
 
 assert(stage2Prompt(input).includes("Achiever"));
-assert(stage2Prompt(input).includes("【学習者への伝え方】"));
+assert(stage2Prompt(input).includes("【UIテキストとしての厳格な禁止ルール】"));
 assert(stage2Prompt(input).includes("【特性に合わせた調整】"));
-assert(stage2Prompt(input).includes("学習者にとってどんな意味や価値を持つか"));
-assert(stage2Prompt(input).includes("次の一歩で届く到達点を具体的に書く"));
+assert(stage2Prompt(input).includes("【各欄の役割】"));
+assert(stage2Prompt(input).includes("難所を突破し"), "v11 Achiever framing must reach Stage2");
 assert(stage2Prompt(input).includes("新しい機能・報酬・他者の存在を作らない"));
 assert(!stage2Prompt(input).includes("Socialiser\",\"definition"));
 const composed: ComposedFeedbackResult = {
-  schemaVersion:"feedback-result-v1",
+  schemaVersion:"feedback-result-v2",
+  praise:"比較の判断を最後までやり切った", praiseHeadline:"範囲の更新をやり切った",
+  strength:"比較結果と残す範囲を対応づけて判断できた", strengthHeadline:"比較と範囲を対応づけた判断",
+  improvement:"残す側の判断が一度ずれた", improvementHeadline:"残す側の判断を見直す",
+  currentState:null,
   nextGoalText:"残す側を説明する",
-  feedbackText:"比較結果と範囲の関係を整理する",
   recommendations:[{candidateId:"C1",nextStepText:"図の更新を追う",reasonText:"同じ判断を確認する"}],
   hexadAudit:{appliedTypes:["Achiever"],rationale:"達成感のある目標を強調"},
 };
 assert.equal(validateStage2(input, composed).recommendations[0].candidateId,"C1");
+// The improvement section must follow the locked plan's improvementTarget.
+assert.throws(() => validateStage2(input, { ...composed, improvement: null, improvementHeadline: null }),
+  /V2_IMPROVEMENT_PLAN_MISMATCH/);
+assert.throws(() => validateStage2(input, { ...composed, improvementHeadline: null }),
+  /IMPROVEMENT_SECTION_MISMATCH/);
 assert.throws(()=>validateStage2(input,{...composed,recommendations:[{...composed.recommendations[0],candidateId:"C999"}]}),/V2_CANDIDATE_NOT_APPROVED/);
 assert.throws(()=>validateStage1(base,{...plan,approvedCandidates:[{...plan.approvedCandidates[0],candidateId:"C999"}]},candidates),/V2_CANDIDATE_NOT_AVAILABLE/);
 assert.throws(()=>validateStage2(input,{...composed,hexadAudit:{appliedTypes:["Player"],rationale:"誤り"}}),/V2_SINGLE_TYPE_MISMATCH/);
@@ -112,6 +129,10 @@ const result = await generateFeedbackV2(base, async (stage,prompt)=>{
 }, async x=>{ logs.push(x); });
 assert.deepEqual(calls,["support","compose"]);
 assert.equal(result.selection.nextGoal,composed.nextGoalText);
+// The legacy flat text is derived from the structured sections (v2).
+assert.equal(result.feedbackText,[composed.praise, composed.strength, composed.improvement].join("\n"));
+assert.equal(result.composedFeedback.praise, composed.praise);
+assert.deepEqual(result.adaptationLimits,[]);
 assert.equal(result.validation.actionHref,"/courses/roadmap/u/learn?phase=phase-2");
 assert.deepEqual(result.hexadAudit?.appliedTypes,["Achiever"]);
 assert.equal(logs.length,5); // two stages, validated support plan, source ID repair, final validation
@@ -137,9 +158,9 @@ await assert.rejects(
 const standard: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("STANDARD",null)};
 const standardFacts=stage2Input(standard,validateStage1(standard,plan,candidates),candidates);
 assert.equal(standardFacts.hexadContext,null);
-assert(stage2Prompt(standardFacts).includes("【学習者への伝え方】"));
+assert(stage2Prompt(standardFacts).includes("【UIテキストとしての厳格な禁止ルール】"));
 assert(!stage2Prompt(standardFacts).includes("【特性に合わせた調整】"));
-assert(!stage2Prompt(standardFacts).includes("学習者にとってどんな意味や価値を持つか"));
+assert(!stage2Prompt(standardFacts).includes("難所を突破し"));
 assert(stage2Prompt(standardFacts).includes("hexadAuditはnullとする。"));
 assert.throws(()=>validateStage2(standardFacts,composed),/V2_STANDARD_HEXAD_LEAK/);
 
@@ -147,7 +168,7 @@ const multi: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("MULTI"
 const multiFacts=stage2Input(multi,validateStage1(multi,plan,candidates),candidates);
 assert.equal(multiFacts.hexadContext?.kind,"multi");
 assert.equal(validateStage2(multiFacts,{...composed,hexadAudit:{appliedTypes:["Achiever","Socialiser"],rationale:"双方を考慮"}}).hexadAudit?.appliedTypes.length,2);
-console.log("PASS: frozen Stage1 contract, HEXAD isolation, short candidate IDs, Stage2 audit and compatibility");
+console.log("PASS: v19 contract (Stage1 v9/support-plan-v2, Stage2 v13/feedback-result-v2), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
