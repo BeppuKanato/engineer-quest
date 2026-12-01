@@ -3,6 +3,7 @@
 > 状態：**試作の実装記録**。対象ブランチ `feat/feedback-screen-order-trial`（ベースは PR #578 の v19 統合）。マージしない前提の試作で、所有者がこのブランチで実際に単元を通しで学習し、実生成のフィードバックで新画面を見るためのもの。
 > 授権：2026-12-01 の所有者の指示。設計の正本は brushup サンドボックスの seg5（`engineer-quest-ui-brushup` の `src/app/design-preview/unit-feedback-segmented/page.tsx`、冒頭コメントに設計の背骨と新スキーマ）。
 > 前任の試作記録：`docs/feedback-screen-order-trial-2026-12-01.md`（原典順の行並び版）。本書はその改訂である。
+> 後任の改訂（2026-12-01 夜）：本書の構造の上に、アルドを全区切りの案内役にする段階提示（小出しの pacing と Feed Back の場面再生）を追加した。記録は `docs/feedback-screen-aldo-trial-2026-12-01.md`。本書のフィールド対応・構造の記述はそのまま有効。
 
 ## 1. 目的
 
