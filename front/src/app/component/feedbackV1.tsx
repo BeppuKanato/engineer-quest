@@ -30,15 +30,21 @@ export type FeedbackV1Kind = "mission" | "create" | "phase" | "unit";
  * 環境変数 NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE のときだけ、認証と API を経由せず
  * feedback-result-v2 の構造化セクションを持つ固定結果を返す。実画面で新しい並びを
  * 確認するためのもので、本採用の際はこの節ごと取り除く。
- * モードは2つ：
+ * モードは4つ：
  *   "1"      改善点あり（誤答を含むケース。文面は brushup サンドボックスの
  *            BFS 単元フィクスチャと同一にし、表示だけを比較できるようにする）
  *   "no-gap" 改善点なし（improvement / improvementHeadline が null。全問初回正解の
  *            ケースとして praise / strength を書き、推薦は次の到達点へ進む行動にする。
  *            seg5 試作のギャップなし表示を確認するため）
+ *   "generating" 生成中（status=GENERATING、feedback=null。待ち時間中の表示を
+ *            確認するため）
+ *   "explain" 主役候補が「自分の言葉で説明・整理する」種（capabilityId=
+ *            explain-reasoning の self_action。actionHref は null）のケース。
+ *            相談パネルへの接続（fix4）を確認するため、recommendation に
+ *            capabilityId の並びも持たせる
  */
 const TRIAL_FIXTURE_MODE = typeof process !== "undefined" ? process.env.NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE : undefined;
-const TRIAL_FIXTURE_ENABLED = TRIAL_FIXTURE_MODE === "1" || TRIAL_FIXTURE_MODE === "no-gap";
+const TRIAL_FIXTURE_ENABLED = TRIAL_FIXTURE_MODE === "1" || TRIAL_FIXTURE_MODE === "no-gap" || TRIAL_FIXTURE_MODE === "generating" || TRIAL_FIXTURE_MODE === "explain";
 const TRIAL_FIXTURE_RESULT: FeedbackV1Result = (() => {
   const learnBase = "/courses/roadmap/course-algorithm-breadth-first-search-v1/learn";
   const candidate1 = {
@@ -106,6 +112,52 @@ const TRIAL_FIXTURE_NO_GAP_RESULT: FeedbackV1Result = (() => {
   };
 })();
 
+/** 生成中の試作用フィクスチャ。feedback は null で、画面は生成待ち表示になる。 */
+const TRIAL_FIXTURE_GENERATING_RESULT: FeedbackV1Result = {
+  id: "trial-feedback-generating", status: "GENERATING", goalSnapshot: null, conceptSnapshot: null, feedback: null,
+};
+
+/**
+ * 「自分の言葉で説明・整理する」種が主役候補の試作用フィクスチャ。
+ * 候補1は capabilityId=explain-reasoning の self_action（画面遷移なしで実行できる
+ * 種）で、実生成では actionLabel が「この方法を試す」になり actionHref は null。
+ * 推薦の題材と理由は、所有者が実機で受けた実生成の文面に寄せた（fix4 の発端）。
+ * recommendation は実応答と同じく選択結果の写しで、候補の種はここにだけ残る。
+ */
+const TRIAL_FIXTURE_EXPLAIN_RESULT: FeedbackV1Result = (() => {
+  const learnBase = "/courses/roadmap/course-algorithm-breadth-first-search-v1/learn";
+  const candidate1 = {
+    candidateId: "candidate-1",
+    nextStep: "既習のBFSコードを題材に、初期化から結果の返却までの流れと、隣の反復・未発見判定・距離記録・キュー追加の関係を、自分の言葉で整理する",
+    reason: "処理の役割と依存関係を言葉にすると、並べ替えで確認したい順序を実装前に振り返れます。",
+    actionLabel: "この方法を試す",
+    actionHref: null,
+  };
+  const candidate2 = {
+    candidateId: "candidate-2",
+    nextStep: "次の「自分で実装」でBFSのコードを書き、実行結果をテストして確認・修正する",
+    reason: "コードを書いて実行結果を確かめることで、整理した処理順がキューや距離の更新にどう表れるか確認できます。",
+    actionLabel: "自分で実装に進む",
+    actionHref: `${learnBase}?phase=bfs-implementation`,
+  };
+  return {
+    id: "trial-feedback-unit-bfs-explain", status: "COMPLETED", goalSnapshot: null, conceptSnapshot: null,
+    recommendation: { capabilityId: "explain-reasoning", candidates: [{ capabilityId: "explain-reasoning" }, { capabilityId: null }] },
+    feedback: {
+      currentState: "幅優先探索（BFS）の単元を、最後の実装まで終えました。近い場所から順に広げていく探索の進め方は、図の問題でもコードでも追えています。",
+      praise: "動きの確認では、7問のうち2問を取り違えました。でも、その2問とも、答えを見る前に自分で考え直して、正しく直せています。とくに「Cを取り出したあと」の問題は、間違えた理由に自分で気づいて直しました。この立て直し方は、最後の実装でも同じように働いていました。",
+      praiseHeadline: "取り違えた2問を、どちらも自分で見直して直し切った",
+      strength: "土台になる動きは、もう固まっています。キューから次に取り出す場所と、新しく見つけた場所を末尾へ入れる判断は、確認問題の初回から全問合っていました。コードの確認でも、行の意味を初回で全問正しく選べています。",
+      strengthHeadline: "取り出す順番と、末尾へ入れる判断は、初回からそろっている",
+      improvement: "では、取り違えた2問に目を向けます。「Cを取り出したあと」では、もう記録済みのEを、もう一度キューに入れようとしました。「Fまでの歩数」では、記録の数え方がずれて、1歩少なく答えています。どちらも原因は同じで、見つけた場所をその場で記録する、という決め方が場面によってぶれています。実装の1回目のテストで同じ場所を二重に数えたのも、このためでした。だから、次の一歩では、この1点だけを確かめます。",
+      improvementHeadline: "ぶれているのは「記録するタイミング」だけ",
+      nextGoal: "BFSの各処理の順序とつながりを説明し、自分でコードを書いて動作を確かめられるようになる",
+      nextStep: candidate1.nextStep, reason: candidate1.reason, actionLabel: candidate1.actionLabel, actionHref: candidate1.actionHref,
+      recommendations: [candidate1, candidate2],
+    },
+  };
+})();
+
 /**
  * フィードバック v1 の取得と生成待ちポーリング（#202）。
  * 依頼（POST）は冪等で、先行生成済みなら即返る。生成中は1.5秒間隔で読み直す。
@@ -132,7 +184,13 @@ export function useFeedbackV1(kind: FeedbackV1Kind, eventId: string) {
   useEffect(() => {
     setResult(null); setError(false); setUnavailable(false);
     // 試作用フィクスチャ（上の TRIAL_FIXTURE_RESULT の節を参照）。通常経路では通らない。
-    if (TRIAL_FIXTURE_ENABLED) { setResult(TRIAL_FIXTURE_MODE === "no-gap" ? TRIAL_FIXTURE_NO_GAP_RESULT : TRIAL_FIXTURE_RESULT); return; }
+    if (TRIAL_FIXTURE_ENABLED) {
+      setResult(TRIAL_FIXTURE_MODE === "no-gap" ? TRIAL_FIXTURE_NO_GAP_RESULT
+        : TRIAL_FIXTURE_MODE === "generating" ? TRIAL_FIXTURE_GENERATING_RESULT
+        : TRIAL_FIXTURE_MODE === "explain" ? TRIAL_FIXTURE_EXPLAIN_RESULT
+        : TRIAL_FIXTURE_RESULT);
+      return;
+    }
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     let notFoundRetries = 0;
@@ -191,18 +249,46 @@ export function FeedbackV1({ kind, eventId, onAction }: {
   </Paper>;
 }
 
-export function FeedbackCandidates({ candidates, onAction, framing = "choice", hideFirstAction = false, presentation = "cards", destination }: { candidates: FeedbackCandidate[]; onAction?: (href: string | null) => boolean; framing?: "choice" | "next"; hideFirstAction?: boolean; presentation?: "cards" | "lead"; destination?: string | null }) {
-  // 試行形（2026-12-01、フィードバック画面の原典順試作）：主役1つ＋格下げ。
-  // 候補1だけが見出し・理由・行動ボタンを持つ主役で、候補2以降は「ほかの進み方」
-  // として静かなテキスト行（リンク形）に下げる。同格のカード並列をやめ、
+/**
+ * 「自分の言葉で説明・整理する」種の capabilityId（サーバ側 learningCapabilities の
+ * 正本は back/src/service/feedbackV1.engine.ts の explain-reasoning）。
+ * この種は画面遷移先が無く（self_action）、文面だけでは「何をすればいいか」が
+ * 伝わらないため、表示側でアルドへの相談パネルに接続して具体的な行動にする
+ * （2026-12-01 夜の所有者判断・fix4）。推薦の選択・順序は変えず、条件間で
+ * 同一の仕組みにする（刺激統制）。
+ */
+export const EXPLAIN_CAPABILITY_ID = "explain-reasoning";
+/**
+ * 相談パネル（AiConsultationPanel）へ「題材付きで開いてほしい」を伝える窓口
+ * イベント名。パネルはプレイヤーの殻に常駐し、フィードバック画面とは兄弟の
+ * 関係にあるため、props ではなくこのイベントで橋渡しする。パネル側も同じ
+ * 文字列で受ける（向こうの定義箇所にも同じ注記がある）。
+ */
+export const CONSULTATION_OPEN_EVENT = "eq:ai-consultation-open";
+
+function openConsultationWithTopic(topic: string) {
+  window.dispatchEvent(new CustomEvent(CONSULTATION_OPEN_EVENT, { detail: { topic } }));
+}
+
+/** 相談接続の案内文（行き先のある行動として読めるようにする表示側の担保）。 */
+const CONSULTATION_GUIDE_TEXT = "ボタンを押すと、アルドへの相談パネルが開きます。説明する題材は、下書きに入ります。";
+
+export function FeedbackCandidates({ candidates, onAction, framing = "choice", hideFirstAction = false, presentation = "cards", destination, candidateCapabilities }: { candidates: FeedbackCandidate[]; onAction?: (href: string | null) => boolean; framing?: "choice" | "next"; hideFirstAction?: boolean; presentation?: "cards" | "lead"; destination?: string | null; candidateCapabilities?: (string | null)[] }) {
+  // 試行形（2026-12-01、フィードバック画面の原典順試作）：主役1つに絞る。
+  // 候補1だけが見出し・理由・行動ボタンを持つ主役で、同格のカード並列をやめ、
   // 「次にすること」の答えが画面上で1つに定まるようにする。推薦に専用の
   // 見出しフィールドは無いため、主役の見出し位置には nextStep（行動文）自体を
   // 大きく置く——特性信号を載せる見出しの器は、この位置になる。
-  // 観測（FeedbackObservation）は data-feedback-candidate-id で候補を追うため、
-  // 格下げした行にも同じ属性を残す。
+  // 候補2以降（旧「ほかの進み方」）は fix4（2026-12-01 夜の所有者判断）で
+  // 表示から外した。今の出し方では不要という判断で、生成・データ側は変えない
+  // （観測の PRESENTED は従来どおり全候補を記録する）。表示だけの決定であり、
+  // 条件間で共通。
+  // 主役が「自分の言葉で説明・整理する」種（explain-reasoning）の場合は、
+  // 遷移先が無い代わりに相談パネルへの接続ボタンを出す（fix4）。
   if (presentation === "lead") {
-    const [lead, ...rest] = candidates;
+    const [lead] = candidates;
     if (!lead) return null;
+    const leadIsExplain = candidateCapabilities?.[0] === EXPLAIN_CAPABILITY_ID;
     const leadOptionalPhase = findOptionalPhase(lead.actionHref ? new URL(lead.actionHref, "http://localhost").searchParams.get("phase") : null);
     return <Stack spacing={1.5} aria-label={framing === "next" ? "次の学習" : "次の学習候補（実行は任意）"}>
       <Typography sx={{ fontSize: 14 }}>{framing === "next"
@@ -230,22 +316,14 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
         {!destination && <Typography component="h3" sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{lead.nextStep}</Typography>}
         <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 0.75, overflowWrap: "anywhere" }}>{lead.reason}</Typography>
         {leadOptionalPhase && <Box sx={{ mt: 1 }}><OptionalPhaseNote phase={leadOptionalPhase} /></Box>}
-        {lead.actionHref && !hideFirstAction && <Button component={Link} href={lead.actionHref} variant="contained"
-          sx={{ mt: 1.5, minHeight: 52, width: "100%", maxWidth: "100%", overflowWrap: "anywhere" }} onClick={event=>{if(onAction?.(lead.actionHref)) event.preventDefault();}}>{lead.actionLabel}</Button>}
+        {leadIsExplain ? (!hideFirstAction && <>
+          <Typography sx={{ fontSize: 14, mt: 1.5 }}>{CONSULTATION_GUIDE_TEXT}</Typography>
+          <Button variant="contained"
+            sx={{ mt: 1, minHeight: 52, width: "100%", maxWidth: "100%", overflowWrap: "anywhere" }}
+            onClick={() => openConsultationWithTopic(lead.nextStep)}>アルドに説明してみる</Button>
+        </>) : (lead.actionHref && !hideFirstAction && <Button component={Link} href={lead.actionHref} variant="contained"
+          sx={{ mt: 1.5, minHeight: 52, width: "100%", maxWidth: "100%", overflowWrap: "anywhere" }} onClick={event=>{if(onAction?.(lead.actionHref)) event.preventDefault();}}>{lead.actionLabel}</Button>)}
       </Paper>
-      {rest.length > 0 && <Box sx={{ pt: 0.5 }}>
-        <Typography sx={{ fontSize: 14, fontWeight: 800, mb: 0.75 }}>ほかの進み方</Typography>
-        <Stack spacing={1.25}>
-          {rest.map(candidate => { const optionalPhase = findOptionalPhase(candidate.actionHref ? new URL(candidate.actionHref, "http://localhost").searchParams.get("phase") : null); return <Box component="article" key={candidate.candidateId} data-feedback-candidate-id={candidate.candidateId}>
-            {candidate.actionHref
-              ? <Typography component={Link} href={candidate.actionHref} onClick={event=>{if(onAction?.(candidate.actionHref)) event.preventDefault();}}
-                  sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.6, overflowWrap: "anywhere", color: "#2563eb", textDecoration: "underline", textUnderlineOffset: 3 }}>{candidate.nextStep}</Typography>
-              : <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.6, overflowWrap: "anywhere" }}>{candidate.nextStep}</Typography>}
-            <Typography sx={{ fontSize: 14, lineHeight: 1.7, mt: 0.25, overflowWrap: "anywhere" }}>{candidate.reason}</Typography>
-            {optionalPhase && <Box sx={{ mt: 0.75 }}><OptionalPhaseNote phase={optionalPhase} /></Box>}
-          </Box>; })}
-        </Stack>
-      </Box>}
     </Stack>;
   }
   return <Stack spacing={1.5} aria-label={framing === "next" ? "次の学習" : "次の学習候補（実行は任意）"}>
@@ -260,8 +338,13 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
       {/* 推薦先が任意フェーズなら、定義カタログを引いてその旨をその場で出す
           （任意であること・位置・進捗に数えないこと。2026-11-28）。 */}
       {optionalPhase && <Box sx={{ mt: 1 }}><OptionalPhaseNote phase={optionalPhase} /></Box>}
-      {candidate.actionHref && !(hideFirstAction && index === 0) && <Button component={Link} href={candidate.actionHref} variant={index === 0 ? "contained" : "outlined"}
-        sx={{ mt: 1, minHeight: framing === "next" && index === 0 ? 52 : 44, width: framing === "next" && index === 0 ? "100%" : undefined, maxWidth: "100%", overflowWrap: "anywhere" }} onClick={event=>{if(onAction?.(candidate.actionHref)) event.preventDefault();}}>{candidate.actionLabel}</Button>}
+      {candidateCapabilities?.[index] === EXPLAIN_CAPABILITY_ID ? (!(hideFirstAction && index === 0) && <>
+        <Typography sx={{ fontSize: 14, mt: 1 }}>{CONSULTATION_GUIDE_TEXT}</Typography>
+        <Button variant={index === 0 ? "contained" : "outlined"}
+          sx={{ mt: 1, minHeight: 44, maxWidth: "100%", overflowWrap: "anywhere" }}
+          onClick={() => openConsultationWithTopic(candidate.nextStep)}>アルドに説明してみる</Button>
+      </>) : (candidate.actionHref && !(hideFirstAction && index === 0) && <Button component={Link} href={candidate.actionHref} variant={index === 0 ? "contained" : "outlined"}
+        sx={{ mt: 1, minHeight: framing === "next" && index === 0 ? 52 : 44, width: framing === "next" && index === 0 ? "100%" : undefined, maxWidth: "100%", overflowWrap: "anywhere" }} onClick={event=>{if(onAction?.(candidate.actionHref)) event.preventDefault();}}>{candidate.actionLabel}</Button>)}
     </Paper>;})}
   </Stack>;
 }

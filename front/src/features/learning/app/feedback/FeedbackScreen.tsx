@@ -147,6 +147,15 @@ const primaryButtonSx = {
  * ものの場合は出口を二重に出さず、推薦を次の学習として出す。
  * フィードバックが適用されない学習者（割り当てなし等）では、
  * 称賛の段が終わるのを待ってから onUnavailable で本来の導線へ進める。
+ * 2026-12-01 の fix4（docs/feedback-screen-fix4-trial-2026-12-01.md）：
+ * 所有者の追加指摘への対応。文字サイズの監査（アルドの入り口台詞を本文より
+ * 大きい 18px に統一、「次のパートへ」ピルの 13px をポリシー下限の 14px に、
+ * 達成の条件の 14px を本文と同格の 16px に）と、文字色の監査（読ませる文字は
+ * 黒に統一。text.secondary のグレー文字を撤去）。待ち時間中の表示（生成中・
+ * 受け渡し）を確定した配役に揃え、生成中はアルドが一緒に待つ形で段階の台詞を
+ * 出す。ホイール移動は、区切り内は原生の読みスクロール、端からはボタン移動と
+ * 同じ速さで1区切りだけ進める形に調整。「自分の言葉で説明・整理する」種の
+ * 推薦は、相談パネル（アルド）への接続ボタンにし、題材を文脈として渡す。
  */
 export function FeedbackScreen({ kind, eventId, heading, header, summary, scene, nextPhaseKey, onAction, onProceed, proceedLabel, onUnavailable, children, courseId, phaseNames, phaseIndex, closingContentAvailable }: {
   kind: Extract<FeedbackV1Kind, "phase" | "unit">;
@@ -181,6 +190,11 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   const headingRef = useRef<HTMLHeadingElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
+  // ホイールでの区切り移動の制御（fix4）。現在位置は state の写しを ref で持ち、
+  // 移動直後のクールダウンと直近のホイール時刻で「1ジェスチャ1区切り」を守る。
+  const activeSectionRef = useRef(0);
+  const wheelLockUntilRef = useRef(0);
+  const lastWheelAtRef = useRef(0);
   const proceededRef = useRef(false);
   const unavailableRef = useRef(false);
   unavailableRef.current = unavailable;
@@ -242,6 +256,13 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   const actionPhase = f?.actionHref ? new URL(f.actionHref, "http://localhost").searchParams.get("phase") : null;
   const actionIsNext = !!actionPhase && !!nextPhaseKey && actionPhase === nextPhaseKey;
   const topCandidate = f ? feedbackCandidates(f)[0] : undefined;
+  // 候補の「種」（capabilityId）は、表示用に整形された recommendations には無く、
+  // REST 応答の recommendation（選択結果の写し）にだけ残る。recommendations と
+  // 同じ添字で対応させる。推薦の選択・順序そのものは変えず、出し分け
+  // （自分の言葉で説明する種の相談接続・fix4）にだけ使う。
+  const selection = result?.recommendation ?? null;
+  const candidateCapabilities: (string | null)[] = (f ? feedbackCandidates(f) : []).map((_, index) =>
+    f?.recommendations ? selection?.candidates?.[index]?.capabilityId ?? null : selection?.capabilityId ?? null);
   // 次の一歩の固定バー（2026-11-24）：本文が縦に伸びて行動ボタンが画面下に
   // 埋もれる問題への対処。推薦先が次のフェーズそのもののときだけ、主役候補の
   // ボタンを画面下に常時ある1つだけにする（二重の出口を作らない）。
@@ -272,7 +293,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
         {praise ? (<>
           <Rise active={active} delay={0.1}>
             <AldoGuide state="point">
-              <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>{pickGuideLine(GUIDE_LINES_RESULT, `${result?.id ?? eventId}:result`)}</Typography>
+              <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{pickGuideLine(GUIDE_LINES_RESULT, `${result?.id ?? eventId}:result`)}</Typography>
             </AldoGuide>
           </Rise>
           {/* 意味づけ（適応箇所①）は指導者の文書としてカードで出す。
@@ -297,7 +318,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
         <SectionHeading icon={<FlagIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>ゴールと現在地</SectionHeading>
         <Rise active={active} delay={0.1}>
           <AldoGuide state="point">
-            <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>{pickGuideLine(GUIDE_LINES_FEEDUP, `${result?.id ?? eventId}:feedup`)}</Typography>
+            <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{pickGuideLine(GUIDE_LINES_FEEDUP, `${result?.id ?? eventId}:feedup`)}</Typography>
           </AldoGuide>
         </Rise>
         {mission && <Rise active={active} delay={1.1}><Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", overflow: "hidden", mb: 2 }}>
@@ -314,7 +335,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
             <Typography component="h3" sx={{ fontSize: 20, fontWeight: 900, mt: 0.75 }}>{mission.title}</Typography>
             <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 0.5 }}>{mission.description}</Typography>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mt: 1.5, flexWrap: "wrap" }}>
-              <Typography sx={{ fontSize: 14, fontWeight: 700 }}>達成の条件：{mission.successCondition}</Typography>
+              <Typography sx={{ fontSize: 16, fontWeight: 700 }}>達成の条件：{mission.successCondition}</Typography>
               {kind === "unit" && <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, bgcolor: GREEN, color: "#fff", borderRadius: 999, px: 1.5, py: 0.5 }}>
                 <CheckCircleIcon sx={{ fontSize: 18, color: "#fff" }} />
                 <Typography sx={{ fontSize: 14, fontWeight: 800, color: "#fff" }}>到達しました</Typography>
@@ -353,7 +374,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
         <SectionHeading icon={<FactCheckIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>できていること・直すところ</SectionHeading>
         <Rise active={active} delay={0.1}>
           <AldoGuide state="thinking">
-            <Typography sx={{ fontSize: 16, lineHeight: 1.8 }}>{pickGuideLine(feedbackGuideLines, `${result?.id ?? eventId}:feedback`)}</Typography>
+            <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{pickGuideLine(feedbackGuideLines, `${result?.id ?? eventId}:feedback`)}</Typography>
           </AldoGuide>
         </Rise>
         {f.strength ? (
@@ -420,7 +441,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
             （表示側テンプレート。評価・要約は入れない）。 */}
         {(praise || f.strength) && <Rise active={active} delay={0.1}>
           <AldoGuide state="point">
-            <Typography sx={{ fontSize: 18, lineHeight: 1.7 }}>{pickGuideLine(GUIDE_LINES_FEEDFORWARD, `${result?.id ?? eventId}:feedforward`)}</Typography>
+            <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{pickGuideLine(GUIDE_LINES_FEEDFORWARD, `${result?.id ?? eventId}:feedforward`)}</Typography>
           </AldoGuide>
         </Rise>}
         <Rise active={active} delay={1.3}>
@@ -428,7 +449,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
           <ArrowForwardIcon sx={{ fontSize: 20, color: playerTokens.focus }} />
           <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>次の一歩</Typography>
         </Box>
-        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar} presentation="lead" destination={f.nextGoal} />
+        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar} presentation="lead" destination={f.nextGoal} candidateCapabilities={candidateCapabilities} />
         </Rise>
         </>);
       },
@@ -485,6 +506,62 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
     return () => io.disconnect();
   }, [stage, sectionCount, result?.id]);
 
+  useEffect(() => {
+    activeSectionRef.current = activeSection;
+  }, [activeSection]);
+
+  /**
+   * ホイールでの移動量の調整（fix4。所有者の実機レビュー：ボタン移動の速さは
+   * 良いが、マウスホイールでは移動しすぎる、への対処）。
+   * - 区切りの内側にまだ読み進める余地がある間は、原生のスクロールに任せる
+   *   （1093×614 では区切りがビューポートより高い前提。通常の読みを妨げない）。
+   * - 区切りの端に達した後のホイールは、原生の大きな移動量で飛ばさず、
+   *   ボタン移動と同じ scrollIntoView（smooth）で次の区切りへ1つだけ進める。
+   * - 連続ノッチやトラックパッドの惰性で多段スキップしないよう、移動には
+   *   クールダウン（1秒）を置き、その間のホイールは飲み込む。新しい移動は
+   *   直前のホイールから 200ms 以上空いた「新しいジェスチャ」でだけ始める。
+   * - トラックパッドの滑らかなスクロール自体には介入しない（端に来るまでは
+   *   preventDefault しない）。ピンチズーム（ctrlKey）と横方向は対象外。
+   */
+  useEffect(() => {
+    if (stage !== "feedback" || sectionCount < 2) return;
+    const root = scrollRef.current;
+    if (!root) return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.deltaY === 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const now = performance.now();
+      const prevWheelAt = lastWheelAtRef.current;
+      lastWheelAtRef.current = now;
+      if (now < wheelLockUntilRef.current) {
+        // 移動の演出中はホイールを飲み込み、原生の移動で先へ飛ばさない。
+        e.preventDefault();
+        return;
+      }
+      const idx = activeSectionRef.current;
+      const el = sectionRefs.current[idx];
+      if (!el) return;
+      const rootRect = root.getBoundingClientRect();
+      const sectionTop = el.getBoundingClientRect().top - rootRect.top + root.scrollTop;
+      const sectionBottom = sectionTop + el.offsetHeight;
+      const viewTop = root.scrollTop;
+      const viewBottom = viewTop + root.clientHeight;
+      const EPS = 2;
+      const down = e.deltaY > 0;
+      const atEdge = down ? viewBottom >= sectionBottom - EPS : viewTop <= sectionTop + EPS;
+      if (!atEdge) return;
+      const target = down ? idx + 1 : idx - 1;
+      if (target < 0 || target >= sectionCount) return;
+      // 端にいる間は原生の移動を止める（スナップの暴走防止）。ただし実際に
+      // 進めるのは、ホイールの間隔が空いた新しいジェスチャのときだけ。
+      e.preventDefault();
+      if (now - prevWheelAt < 200) return;
+      wheelLockUntilRef.current = now + 1000;
+      sectionRefs.current[target]?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    };
+    root.addEventListener("wheel", onWheel, { passive: false });
+    return () => root.removeEventListener("wheel", onWheel);
+  }, [stage, sectionCount, result?.id, reduce]);
+
   const goToSection = (idx: number) => {
     sectionRefs.current[idx]?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
   };
@@ -512,7 +589,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
         {!header && <Typography ref={headingRef} component="h2" tabIndex={-1} sx={headingSx}>{heading}</Typography>}
         <Box sx={{ position: "relative", flex: 1, minHeight: 0, width: "100%" }}>
           <Box ref={scrollRef} sx={{ height: "100%", overflowY: "auto", scrollSnapType: f ? "y mandatory" : undefined, scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" }, width: "100%" }}>
-          {unavailable ? <Typography role="status" color="text.secondary">フィードバックはありません。次へ進みます。</Typography>
+          {unavailable ? <Typography role="status">フィードバックはありません。次へ進みます。</Typography>
             : failed && !retrying ? <Stack spacing={1.5} sx={{ width: "100%", maxWidth: 640, mx: "auto" }}>
                 <Alert severity="warning">フィードバックを生成できませんでした。学習は続けられます。</Alert>
                 <Button variant="outlined" onClick={retry} disabled={retrying} sx={{ alignSelf: "center", minHeight: 44 }}>再生成</Button>
@@ -539,7 +616,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
                             ラベルを併記し、役割が一目で分かる形にする。 */}
                         <Box component="button" type="button" onClick={() => goToSection(i + 1)} aria-label="次のパートへ進む"
                           sx={{ display: "flex", alignItems: "center", gap: 0.25, bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: 999, pl: 1.75, pr: 1.25, py: 0.75, cursor: "pointer", pointerEvents: "auto", boxShadow: "0 2px 8px rgba(15, 23, 42, 0.10)", "&:hover": { bgcolor: "#eef4ff" } }}>
-                          <Typography sx={{ fontSize: 13, fontWeight: 800, color: playerTokens.focus }}>次のパートへ</Typography>
+                          <Typography sx={{ fontSize: 14, fontWeight: 800, color: playerTokens.focus }}>次のパートへ</Typography>
                           <KeyboardArrowDownIcon sx={{ fontSize: 22, color: playerTokens.focus }} />
                         </Box>
                       </motion.div>
@@ -808,42 +885,48 @@ function JourneyMap({ active, phaseNames, phaseIndex, isUnit }: { active: boolea
 }
 
 /**
- * フィードバックの受け渡し（案内役。praise が無い旧形式データ等の受け皿）。
- * 仲介の対象は「次の一歩」の提案だけではなく、機械が出した文章全体。
- * 到着の場面でマスコットが全体を手渡すことで、「システムの文書を読む」から
- * 「相棒が持ってきたものを受け取る」に変える。本文には一切触れない。
+ * フィードバックの受け渡し（praise が無い旧形式データ等の受け皿）。
+ * フィードバック本文は指導者の文書であり、アルドはそれを「届ける」側に徹する
+ * （fix3 で確定した配役）。この一文は生成文ではなく受け渡しの定型文＝アルド
+ * 自身の台詞で、入り口台詞と同じ吹き出しの形（AldoGuide）で出す。本文には
+ * 一切触れない。
  */
 function FeedbackDelivery({ state = "point" }: { state?: "point" | "celebrate" | "thinking" }) {
   const reduce = useReducedMotion();
   return <motion.div initial={reduce ? false : { opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }}
-    transition={{ duration: 0.35 }}
-    style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
-    <RobotFigure alt="相棒" size="M" state={state} motion="float" grounding="shadow" />
-    <Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "14px", px: 2, py: 1.25 }}>
-      <Typography sx={{ fontSize: 18, fontWeight: 700 }}>フィードバック、持ってきたよ。</Typography>
-    </Box>
+    transition={{ duration: 0.35 }} style={{ width: "100%" }}>
+    <AldoGuide state={state}>
+      <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>フィードバック、持ってきたよ。</Typography>
+    </AldoGuide>
   </motion.div>;
 }
 
 /**
- * 生成待ち（案内役。2026-11-20 方針の場面表）。
- * 考え中のマスコットと、段階に沿った一言（記録を確認している→次の一歩を
- * 考えている）で待たせる。中身には先触れしない。
+ * 生成待ちのアルドの台詞（表示側テンプレート。fix4 で見直し）。
+ * フィードバックを作るのは指導者側で、アルドは学習者と一緒に待つ仲間として、
+ * いま何が起きているかを段階で伝える（「〜してもらっている」はその役割分担の
+ * 表現）。中身（評価・推薦）には先触れしない。段階は時間で進む：記録の確認
+ * （〜4秒）→ 文章の整え（〜12秒）→ 長引いた場合の声かけ（12秒〜）。
  */
+const GENERATING_LINES: readonly string[] = [
+  "待っててね。今、キミの学習の記録を確認してもらっているよ。",
+  "もう少しだよ。記録に合わせて、文章を整えてもらっているよ。",
+  "少し時間がかかっているね。準備ができたら、僕が持ってくるよ。",
+];
+
 function FeedbackGenerating() {
   const [step, setStep] = useState(0);
   useEffect(() => {
-    const timer = setTimeout(() => setStep(1), 3500);
-    return () => clearTimeout(timer);
+    const t1 = setTimeout(() => setStep(1), 4000);
+    const t2 = setTimeout(() => setStep(2), 12000);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
   }, []);
-  return <Box role="status" sx={{ display: "flex", alignItems: "center", gap: 2, maxWidth: 640, py: 2 }}>
-    <RobotFigure alt="相棒" size="M" state="thinking" motion="float" grounding="shadow" />
-    <Box>
-      <Typography sx={{ fontSize: 16, fontWeight: 700 }}>
-        {step === 0 ? "学習の記録を確認しているよ。" : "次の一歩を考えているよ。"}
-      </Typography>
-      <Typography sx={{ fontSize: 14, mt: 0.5 }}>フィードバックを準備しています。</Typography>
-    </Box>
+  return <Box role="status" sx={{ width: "100%", maxWidth: 640, py: 2 }}>
+    <AldoGuide state="thinking">
+      <motion.div key={step} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4 }}>
+        <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{GENERATING_LINES[step]}</Typography>
+      </motion.div>
+    </AldoGuide>
   </Box>;
 }
 

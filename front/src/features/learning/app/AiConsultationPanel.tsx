@@ -59,6 +59,9 @@ export function AiConsultationPanel({
   const [sending, setSending] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // フィードバックの「自分の言葉で説明・整理する」推薦から渡された題材。
+  // バナーで出所を示し、入力欄には説明の下書きとして入れる（fix4）。
+  const [topic, setTopic] = useState<string | null>(null);
   const historyLoaded = useRef(false);
   const listRef = useRef<HTMLDivElement | null>(null);
 
@@ -89,6 +92,24 @@ export function AiConsultationPanel({
   useEffect(() => {
     if (open) void loadHistory();
   }, [open, loadHistory]);
+
+  // フィードバック画面からの「題材付きで開いてほしい」という窓口
+  // （feedbackV1.tsx の CONSULTATION_OPEN_EVENT と同じ文字列。送り側は
+  // フィードバックの推薦ボタンで、パネルとは兄弟関係のためイベントで渡す）。
+  // 題材はバナー表示し、入力欄が空なら説明の下書きとして入れる。学習者が
+  // 書きかけている文がある場合は、その文を上書きしない。
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ topic?: string }>).detail;
+      setOpen(true);
+      const nextTopic = detail?.topic?.trim();
+      if (!nextTopic) return;
+      setTopic(nextTopic);
+      setInput((current) => (current.trim() ? current : `「${nextTopic}」について、自分の言葉で説明します。\n`));
+    };
+    window.addEventListener("eq:ai-consultation-open", handler);
+    return () => window.removeEventListener("eq:ai-consultation-open", handler);
+  }, []);
 
   const send = useCallback(async () => {
     const text = input.trim();
@@ -190,6 +211,19 @@ export function AiConsultationPanel({
             </IconButton>
           </Box>
         </Box>
+
+        {topic ? (
+          <Box sx={{ flexShrink: 0, px: 2, py: 1.25, bgcolor: "#fff7ed", borderBottom: "1px solid #fed7aa", display: "flex", gap: 1, alignItems: "flex-start" }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography sx={{ fontSize: 14, fontWeight: 800, color: TEXT_BLACK }}>フィードバックからの話題</Typography>
+              <Typography sx={{ fontSize: 14, color: TEXT_BLACK, mt: 0.25 }}>{topic}</Typography>
+              <Typography sx={{ fontSize: 14, color: TEXT_BLACK, mt: 0.25 }}>この題材を、自分の言葉で説明してみてください。下書きは入力欄に入っています。</Typography>
+            </Box>
+            <IconButton onClick={() => setTopic(null)} aria-label="話題を消す" sx={{ color: TEXT_BLACK, mt: -0.5, mr: -0.5 }}>
+              <CloseRoundedIcon sx={{ fontSize: 18 }} />
+            </IconButton>
+          </Box>
+        ) : null}
 
         <Box ref={listRef} sx={{ flex: 1, minHeight: 0, overflowY: "auto", px: 2, py: 2, display: "flex", flexDirection: "column", gap: 1.5, bgcolor: "#ffffff" }}>
           <Box sx={{ display: "flex", gap: 1, alignItems: "flex-end" }}>

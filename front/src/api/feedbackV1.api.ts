@@ -25,7 +25,20 @@ export type FeedbackGoalSnapshot = {
     current?: number; target?: number; unit?: string;
   }>;
 };
+/**
+ * REST 応答に含まれる選択結果そのもの（recommendation）。表示用の recommendations は
+ * 検証済みの actionHref 等に整形された写しだが、候補の「種」（capabilityId）は
+ * こちらの並びにだけ残る。recommendations と同じ添字で対応する。
+ * 種の判定は表示側の出し分け（例：自分の言葉で説明する種の相談接続）にだけ使い、
+ * 推薦の選択・順序そのものは変えない。
+ */
+export type FeedbackRecommendationSelection = {
+  capabilityId?: string | null;
+  candidates?: Array<{ capabilityId?: string | null }> | null;
+};
+
 export type FeedbackV1Result = { id: string; status: string; conceptSnapshot?: ConceptSnapshot | null;
+  recommendation?: FeedbackRecommendationSelection | null;
   goalSnapshot?: FeedbackGoalSnapshot | null;
   feedback: null | { praise?: string | null; praiseHeadline?: string | null; strength?: string | null; strengthHeadline?: string | null; improvement?: string | null; improvementHeadline?: string | null; currentState?: string | null; explanation?: string | null; nextGoal: string; nextStep: string; reason: string; actionLabel: string; actionHref: string | null; recommendations?: FeedbackCandidate[] } };
 export const getFeedbackV1 = (token: string, kind: string, eventId: string, method: string) =>

@@ -7,16 +7,23 @@
 // 含まれているため（ガード側は変更しない）。
 // 表示データは環境変数 NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE のときに
 // useFeedbackV1 が返す feedback-result-v2 形式のフィクスチャ。
-// モードは2つ（2026-12-01 の seg5 試作で追加）：
+// モードは4つ（2026-12-01 の seg5 試作で追加、fix4 で拡張）：
 //   =1      改善点あり（BFS 単元・誤答を含むケース）
 //   =no-gap 改善点なし（全問初回正解ケース。ギャップなしの締め帯と
 //           「差はなかったので、次は到達点へ進みます」の bridge を確認する）
+//   =generating 生成中（待ち時間中の表示を確認する）
+//   =explain 主役候補が「自分の言葉で説明・整理する」種のケース。
+//           相談パネルへの接続を確認するため、このモードのときだけ
+//           AiConsultationPanel（実 API を呼ばない harness 形）も置く
 // 本採用の際はこのページごと取り除く。
 
 import { Box } from "@mui/material";
 
 import { FeedbackScreen } from "@/features/learning/app/feedback/FeedbackScreen";
 import { MissionUnlockNotice } from "@/features/learning/app/MissionUnlockNotice";
+import { AiConsultationPanel } from "@/features/learning/app/AiConsultationPanel";
+
+const FIXTURE_MODE = typeof process !== "undefined" ? process.env.NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE : undefined;
 
 const BFS_COURSE_ID = "course-algorithm-breadth-first-search-v1";
 const BFS_PHASE_NAMES = ["導入", "動きの説明", "動きの確認", "動きとコード", "コードの確認", "応用問題", "自分で実装"] as const;
@@ -29,6 +36,9 @@ export default function FeedbackTrialPreviewPage() {
         onProceed={() => {}} proceedLabel="結果に戻る" onUnavailable={() => {}}>
         <MissionUnlockNotice courseId={BFS_COURSE_ID} />
       </FeedbackScreen>
+      {FIXTURE_MODE === "explain" && (
+        <AiConsultationPanel courseId={BFS_COURSE_ID} getToken={async () => ""} disableFetch />
+      )}
     </Box>
   );
 }
