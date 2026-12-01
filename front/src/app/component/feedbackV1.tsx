@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 import { Alert, Box, Button, Paper, Stack, Typography } from "@mui/material";
+import FlagIcon from "@mui/icons-material/Flag";
 import Link from "next/link";
 import { findOptionalPhase } from "@/features/learning/unit/optionalPhases";
 import { OptionalPhaseNote } from "@/features/learning/unit/OptionalPhaseNote";
@@ -26,12 +27,18 @@ export type FeedbackV1Kind = "mission" | "create" | "phase" | "unit";
 
 /**
  * 試作用の表示確認フィクスチャ（ブランチ feat/feedback-screen-order-trial 専用の足場）。
- * 環境変数 NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE=1 のときだけ、認証と API を経由せず
+ * 環境変数 NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE のときだけ、認証と API を経由せず
  * feedback-result-v2 の構造化セクションを持つ固定結果を返す。実画面で新しい並びを
- * 確認するためのもので、本採用の際はこの節ごと取り除く。文面は brushup サンドボックスの
- * BFS 単元フィクスチャ（誤答を含むケース）と同一にし、表示だけを比較できるようにする。
+ * 確認するためのもので、本採用の際はこの節ごと取り除く。
+ * モードは2つ：
+ *   "1"      改善点あり（誤答を含むケース。文面は brushup サンドボックスの
+ *            BFS 単元フィクスチャと同一にし、表示だけを比較できるようにする）
+ *   "no-gap" 改善点なし（improvement / improvementHeadline が null。全問初回正解の
+ *            ケースとして praise / strength を書き、推薦は次の到達点へ進む行動にする。
+ *            seg5 試作のギャップなし表示を確認するため）
  */
-const TRIAL_FIXTURE_ENABLED = typeof process !== "undefined" && process.env.NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE === "1";
+const TRIAL_FIXTURE_MODE = typeof process !== "undefined" ? process.env.NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE : undefined;
+const TRIAL_FIXTURE_ENABLED = TRIAL_FIXTURE_MODE === "1" || TRIAL_FIXTURE_MODE === "no-gap";
 const TRIAL_FIXTURE_RESULT: FeedbackV1Result = (() => {
   const learnBase = "/courses/roadmap/course-algorithm-breadth-first-search-v1/learn";
   const candidate1 = {
@@ -65,6 +72,40 @@ const TRIAL_FIXTURE_RESULT: FeedbackV1Result = (() => {
   };
 })();
 
+/** 改善点なし（ギャップなし）の試作用フィクスチャ。全問初回正解のケース。 */
+const TRIAL_FIXTURE_NO_GAP_RESULT: FeedbackV1Result = (() => {
+  const learnBase = "/courses/roadmap/course-algorithm-breadth-first-search-v1/learn";
+  const candidate1 = {
+    candidateId: "candidate-1",
+    nextStep: "発展ミッション「ダンジョンの最短脱出」に挑戦する",
+    reason: "単元で身につけた探索を、初めて見るダンジョンでそのまま使えるか確かめる挑戦です。見つけた場所をその場で記録する進め方は、単元で初回からできていました。",
+    actionLabel: "発展ミッションに挑戦する",
+    actionHref: "/missions",
+  };
+  const candidate2 = {
+    candidateId: "candidate-2",
+    nextStep: "動きの確認問題を開いて、探索の順番を見返す",
+    reason: "全問初回で正解しています。見返しは定着の確認で、迷った場面があったところだけ目を通せば十分です。",
+    actionLabel: "動きの確認問題を見返す",
+    actionHref: `${learnBase}?phase=bfs-check`,
+  };
+  return {
+    id: "trial-feedback-unit-bfs-no-gap", status: "COMPLETED", goalSnapshot: null, conceptSnapshot: null,
+    feedback: {
+      currentState: "幅優先探索（BFS）の単元を、最後の実装まで終えました。確認問題は全問、初回の解答で正解しています。",
+      praise: "動きの確認では、7問すべてを初回の解答で正しく答えました。取り違えて直す場面が一度もなく、近い場所から順に広げていく進め方が、図の問題でもコードでもぶれていません。最後の実装も、テストを1回目で通過しました。",
+      praiseHeadline: "全問を初回の解答で正解し、実装も1回で通過した",
+      strength: "土台になる動きは、もう固まっています。キューから次に取り出す場所と、新しく見つけた場所を末尾へ入れる判断は、確認問題の初回から全問合っていました。見つけた場所をその場で記録する決め方も、場面が変わってもぶれていません。",
+      strengthHeadline: "取り出す順番と、記録するタイミングは、初回からそろっている",
+      improvement: null,
+      improvementHeadline: null,
+      nextGoal: "初めて見るダンジョンでも、最短の脱出経路を迷わず求められるようになる",
+      nextStep: candidate1.nextStep, reason: candidate1.reason, actionLabel: candidate1.actionLabel, actionHref: candidate1.actionHref,
+      recommendations: [candidate1, candidate2],
+    },
+  };
+})();
+
 /**
  * フィードバック v1 の取得と生成待ちポーリング（#202）。
  * 依頼（POST）は冪等で、先行生成済みなら即返る。生成中は1.5秒間隔で読み直す。
@@ -91,7 +132,7 @@ export function useFeedbackV1(kind: FeedbackV1Kind, eventId: string) {
   useEffect(() => {
     setResult(null); setError(false); setUnavailable(false);
     // 試作用フィクスチャ（上の TRIAL_FIXTURE_RESULT の節を参照）。通常経路では通らない。
-    if (TRIAL_FIXTURE_ENABLED) { setResult(TRIAL_FIXTURE_RESULT); return; }
+    if (TRIAL_FIXTURE_ENABLED) { setResult(TRIAL_FIXTURE_MODE === "no-gap" ? TRIAL_FIXTURE_NO_GAP_RESULT : TRIAL_FIXTURE_RESULT); return; }
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     let notFoundRetries = 0;
@@ -150,7 +191,7 @@ export function FeedbackV1({ kind, eventId, onAction }: {
   </Paper>;
 }
 
-export function FeedbackCandidates({ candidates, onAction, framing = "choice", hideFirstAction = false, presentation = "cards" }: { candidates: FeedbackCandidate[]; onAction?: (href: string | null) => boolean; framing?: "choice" | "next"; hideFirstAction?: boolean; presentation?: "cards" | "lead" }) {
+export function FeedbackCandidates({ candidates, onAction, framing = "choice", hideFirstAction = false, presentation = "cards", destination }: { candidates: FeedbackCandidate[]; onAction?: (href: string | null) => boolean; framing?: "choice" | "next"; hideFirstAction?: boolean; presentation?: "cards" | "lead"; destination?: string | null }) {
   // 試行形（2026-12-01、フィードバック画面の原典順試作）：主役1つ＋格下げ。
   // 候補1だけが見出し・理由・行動ボタンを持つ主役で、候補2以降は「ほかの進み方」
   // として静かなテキスト行（リンク形）に下げる。同格のカード並列をやめ、
@@ -167,8 +208,23 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
       <Typography sx={{ fontSize: 14 }}>{framing === "next"
         ? "次の学習では、この内容に進みます。"
         : "取り組むかどうかは自分で選べます。そのまま次へ進むこともできます。"}</Typography>
+      {/* seg5 試作（2026-12-01）：destination（到達点＝旧 nextGoal）がある場合、主役候補の
+          nextStep をカードの外（上）に見出しとして出し（適応箇所②の提示位置）、カードの
+          先頭に到達点の帯を置いて、行動と到達点を対で提示する。destination が無い場合は
+          従来の lead 表示と完全に同じ。 */}
+      {destination && <Typography component="h3" sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{lead.nextStep}</Typography>}
       <Paper component="article" variant="outlined" data-feedback-candidate-id={lead.candidateId} sx={{ p: 2, borderRadius: 2 }}>
-        <Typography component="h3" sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{lead.nextStep}</Typography>
+        {destination && <Box sx={{ bgcolor: "#f3f4f6", borderRadius: "12px", px: 2, py: 1.75, mb: 1.5 }}>
+          {/* 下地は playerTokens.layers.layer0（#f3f4f6）、旗は focus（#2563eb）。
+              このファイルは verify:feedback-candidates の VM 実行対象で新規 import を
+              足せないため、トークン値を直接書く（従来節の注記と同じ制約）。 */}
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <FlagIcon sx={{ fontSize: 18, color: "#2563eb" }} />
+            <Typography sx={{ fontSize: 14, fontWeight: 800 }}>到達点</Typography>
+          </Box>
+          <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.6, mt: 0.5, overflowWrap: "anywhere" }}>{destination}</Typography>
+        </Box>}
+        {!destination && <Typography component="h3" sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{lead.nextStep}</Typography>}
         <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 0.75, overflowWrap: "anywhere" }}>{lead.reason}</Typography>
         {leadOptionalPhase && <Box sx={{ mt: 1 }}><OptionalPhaseNote phase={leadOptionalPhase} /></Box>}
         {lead.actionHref && !hideFirstAction && <Button component={Link} href={lead.actionHref} variant="contained"
