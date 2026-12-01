@@ -37,7 +37,7 @@ import { FeedbackScreen } from "./feedback/FeedbackScreen";
 import { findUnitMission } from "./missionRegistry";
 import { hasSeenMissionStory } from "./missionStoryStore";
 import { MissionPresentation } from "./MissionPresentation";
-import { MissionUnlockNotice } from "./MissionUnlockNotice";
+import { MissionUnlockNotice, missionsUnlockedByUnit } from "./MissionUnlockNotice";
 import { AiConsultationPanel } from "./AiConsultationPanel";
 import { appendImplementationClear, parseImplementationClears } from "../implementation/answerReveal";
 
@@ -176,7 +176,18 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
   const renderPhaseFeedbackScreen = useCallback((phaseKey: string, nextPhaseKey: string | null, nav: { goToPhase: (phaseKey: string) => void; goNext: () => void; goBack: () => void; figure: ReactNode; header?: ReactNode; summary?: ReactNode; scene?: ReactNode }) => {
     const phase = unit.phases.find(item => item.id === phaseKey);
     const achieved = phaseAchievedGoals[phaseKey] ?? [];
+    // 副次的な出口（proceed）の文言は、行き先のフェーズ名を入れて「次」が何か
+    // 分かる形にする（2026-12-01 夜の所有者レビュー）。最終フェーズの表示名は
+    // 単元画面の並びとそろえて「最終チャレンジ」。次のフェーズが引けない場合は
+    // 行き先を名指さない文言にする。
+    const nextPhase = nextPhaseKey ? unit.phases.find(item => item.id === nextPhaseKey) : undefined;
+    const nextPhaseName = nextPhase ? (nextPhase.transitionOut === "final" ? "最終チャレンジ" : nextPhase.shortName) : null;
+    const phaseProceedLabel = nextPhaseName ? `この一歩はやらずに『${nextPhaseName}』へ進む` : "おすすめの一歩をやらずに進む";
     return <FeedbackScreen kind="phase" eventId={phaseFeedbackEventId(phaseKey, nextPhaseKey)}
+      courseId={courseId}
+      phaseNames={unit.phases.map(p => p.shortName)}
+      phaseIndex={unit.phases.findIndex(p => p.id === phaseKey)}
+      closingContentAvailable={achieved.length > 0}
       heading={phase ? `${phase.formalName}のフィードバック` : "フィードバック"}
       header={nav.header}
       summary={nav.summary}
@@ -189,13 +200,16 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
         if (target === nextPhaseKey) nav.goNext(); else nav.goToPhase(target);
         return true;
       }}
-      onProceed={nav.goNext} proceedLabel="そのまま次へ"
+      onProceed={nav.goNext} proceedLabel={phaseProceedLabel}
       onUnavailable={() => { setFeedbackAvailability("unavailable"); nav.goNext(); }}>
       {achieved.length ? <BigGoalNextProposal achievedGoal={achieved[0]} getToken={getToken} /> : null}
     </FeedbackScreen>;
-  }, [phaseFeedbackEventId, phaseAchievedGoals, getToken, unit]);
+  }, [phaseFeedbackEventId, phaseAchievedGoals, getToken, unit, courseId]);
   const renderUnitFeedbackScreen = useCallback((nav: { goBack: () => void; figure: ReactNode; summary?: ReactNode }) => (
     <FeedbackScreen kind="unit" eventId={courseId} heading="単元のフィードバック"
+      courseId={courseId}
+      phaseNames={unit.phases.map(p => p.shortName)}
+      closingContentAvailable={unitAchievedGoals.length > 0 || missionsUnlockedByUnit(courseId).length > 0}
       summary={nav.summary}
       onProceed={nav.goBack} proceedLabel="結果に戻る"
       onUnavailable={() => { setFeedbackAvailability("unavailable"); nav.goBack(); }}>
@@ -203,7 +217,7 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
       {/* 発展ミッションへの導線：単元完了で解放されるミッションを、フィードバックの流れの中で出す（主導線）。 */}
       <MissionUnlockNotice courseId={courseId} />
     </FeedbackScreen>
-  ), [courseId, unitAchievedGoals, getToken]);
+  ), [courseId, unitAchievedGoals, getToken, unit]);
   // 最終リザルトの「次の実績」：単元保存が済んで解除分が確定してから、実績一覧で
   // 最も達成に近い未獲得（進捗率最大）を1件選ぶ（2026-11-24）。
   const [nextAchievement, setNextAchievement] = useState<{ id: string; title: string; description: string; rarity: string; progress: number; goal: number } | null>(null);
