@@ -200,11 +200,35 @@ export async function processFeedbackV1Task(
       throw new Error("COMPLETION_CHANGED");
     }
     const savedInput = row.input as unknown as Input;
-    const result = await generateForExperiment(savedInput, generator, async data => {
+    const logCall = async (data: unknown) => {
       await prisma.feedbackV1Call.create({ data: { feedbackId: row.id, data: json(data) } });
-    }, row.id);
-    const fresh = await buildFeedbackV1Context(row.user.firebaseUid, payload.kind, payload.eventId, savedInput.experimentV2);
-    result.validation = validateGeneratedSelection({ ...fresh.input, hexad: savedInput.hexad }, result);
+    };
+    // Generate against the saved input, then re-validate against a freshly
+    // built context. If a recommended target moved between the request
+    // snapshot and re-validation (e.g. the learner completed the target
+    // unit meanwhile), the completed generation is discarded by the
+    // validation although the text itself is fine. Re-run generation once
+    // with a refreshed context instead of failing the row: the new attempt
+    // recommends against current targets. A second TARGET_NOT_AVAILABLE
+    // failure keeps the existing terminal outcome (see the catch below).
+    let result = await generateForExperiment(savedInput, generator, logCall, row.id);
+    const validateAgainstFresh = async () => {
+      const fresh = await buildFeedbackV1Context(row.user.firebaseUid, payload.kind, payload.eventId, savedInput.experimentV2);
+      return validateGeneratedSelection({ ...fresh.input, hexad: savedInput.hexad }, result);
+    };
+    try {
+      result.validation = await validateAgainstFresh();
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.startsWith("TARGET_NOT_AVAILABLE")) throw error;
+      await prisma.feedbackV1Call.create({ data: { feedbackId: row.id, data: json({
+        stage: "target_refresh_retry", attemptedAt: new Date().toISOString(),
+        previousFailureCode: "TARGET_NOT_AVAILABLE",
+      }) } });
+      const refreshed = await buildFeedbackV1Context(row.user.firebaseUid, payload.kind, payload.eventId, savedInput.experimentV2);
+      const refreshedInput: Input = { ...refreshed.input, hexad: savedInput.hexad };
+      result = await generateForExperiment(refreshedInput, generator, logCall, row.id);
+      result.validation = await validateAgainstFresh();
+    }
     const updated = await prisma.feedbackV1.updateMany({
       where: owned,
       data: { status: "COMPLETED", result: json(result), generatedAt: new Date(), runToken: null, runExpiresAt: null, failureCode: null },
