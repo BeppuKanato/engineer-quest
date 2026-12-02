@@ -17,9 +17,11 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import {
   FeedbackObservation,
   FeedbackCandidates,
+  logFeedbackV1Interaction,
   useFeedbackV1,
   type FeedbackV1Kind,
 } from "@/app/component/feedbackV1";
+import { SegmentDwellTracker } from "./segmentDwell";
 import { feedbackCandidates, type FeedbackGenerationStage } from "@/api/feedbackV1.api";
 import { RobotFigure, type RobotState } from "@/app/component/robotFigure";
 import { WaitingTipCard } from "./WaitingTipCard";
@@ -201,6 +203,9 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   const wheelLockUntilRef = useRef(0);
   const lastWheelAtRef = useRef(0);
   const proceededRef = useRef(false);
+  // 区切りごとの滞在時間の記録（下の useEffect 群を参照）。
+  const dwellRef = useRef<SegmentDwellTracker | null>(null);
+  const sectionKeysRef = useRef<string[]>([]);
   const unavailableRef = useRef(false);
   unavailableRef.current = unavailable;
   const reduce = useReducedMotion();
@@ -472,6 +477,8 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   ] : [];
 
   const sectionCount = sections.length;
+  sectionKeysRef.current = sections.map((s) => s.key);
+  const sectionKeysSignature = sectionKeysRef.current.join(",");
   useEffect(() => {
     // 新しいフィードバックが来たら、見た記録と現在位置を先頭に戻す。
     setActiveSection(0);
@@ -519,6 +526,56 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   useEffect(() => {
     activeSectionRef.current = activeSection;
   }, [activeSection]);
+
+  /**
+   * 区切りごとの滞在時間の記録（2026-12-02 所有者決定）。
+   * 実験の解釈可能性のため、「どの区切りまで到達し、各区切りにどれだけ
+   * 滞在したか」を FeedbackV1Interaction（type=VISIBLE_DURATION、
+   * data.scope="segment"）に残す。表示・生成・条件には一切影響しない。
+   * - 閲覧（viewId）ごとに集計し、flush のたびにその区切りの累計を送る。
+   *   受け側は作成のみで上書きしないため、分析では (viewId, segment)
+   *   ごとの最大値がその区切りの滞在時間になる（segmentDwell.ts 参照）。
+   * - 計時の信号は、既存の現在位置（activeSection＝画面中央の帯を
+   *   横切った区切り）をそのまま使う。生成中は区切りが無いので記録しない。
+   * - flush は、区切りの切り替わり・タブが隠れたとき・ページを離れる
+   *   とき・下の出口ボタンを押したとき（ボタンの onClick 側）。
+   */
+  useEffect(() => {
+    if (!result?.id || !f) return;
+    const feedbackId = result.id;
+    const tracker = new SegmentDwellTracker(crypto.randomUUID(), () => performance.now(), (record) => {
+      void logFeedbackV1Interaction(feedbackId, "VISIBLE_DURATION", { scope: "segment", ...record });
+    });
+    dwellRef.current = tracker;
+    return () => {
+      tracker.flushAll();
+      if (dwellRef.current === tracker) dwellRef.current = null;
+    };
+  }, [result?.id, f]);
+  useEffect(() => {
+    const tracker = dwellRef.current;
+    if (!tracker) return;
+    if (stage !== "feedback" || !f || sectionCount === 0) {
+      tracker.leave();
+      return;
+    }
+    const keys = sectionKeysRef.current;
+    const idx = Math.min(Math.max(activeSection, 0), keys.length - 1);
+    const key = keys[idx];
+    if (key) tracker.enter(key, idx, document.visibilityState === "visible");
+    // sectionKeysSignature は区切りの並びが変わったときに追随するための依存。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, activeSection, sectionCount, sectionKeysSignature, result?.id]);
+  useEffect(() => {
+    const onVisibility = () => dwellRef.current?.setVisible(document.visibilityState === "visible");
+    const onPageHide = () => dwellRef.current?.flushAll();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, []);
 
   /**
    * ホイールでの移動量の調整（fix4。所有者の実機レビュー：ボタン移動の速さは
@@ -660,13 +717,13 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
           <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>次の一歩</Typography>
         </Box>
         <Button variant="contained" sx={{ ...primaryButtonSx, flex: 1, minHeight: 52, maxWidth: 760 }}
-          onClick={() => { if (!onAction?.(topCandidate.actionHref) && topCandidate.actionHref) window.location.href = topCandidate.actionHref; }}>
+          onClick={() => { dwellRef.current?.flushAll(); if (!onAction?.(topCandidate.actionHref) && topCandidate.actionHref) window.location.href = topCandidate.actionHref; }}>
           {topCandidate.actionLabel}
         </Button>
       </Box>
     </motion.div>}
     {!actionIsNext && <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap sx={{ justifyContent: "center", mt: 1, flexShrink: 0 }}>
-      <Button data-feedback-skip variant={f?.actionHref ? "text" : "contained"} onClick={onProceed} disabled={generating}
+      <Button data-feedback-skip variant={f?.actionHref ? "text" : "contained"} onClick={() => { dwellRef.current?.flushAll(); onProceed(); }} disabled={generating}
         sx={f?.actionHref ? { minHeight: 48, px: 2, fontSize: 16, fontWeight: 700, color: playerTokens.control } : primaryButtonSx}>
         {proceedLabel}
       </Button>
