@@ -16,6 +16,12 @@ export const AI_CONSULTATION_CODE_MAX_LENGTH = 8000;
 export const AI_CONSULTATION_TEST_SUMMARY_MAX_LENGTH = 2000;
 /** 出所が「フィードバックの推薦」であることを示す記録値。 */
 export const AI_CONSULTATION_SOURCE_FEEDBACK_RECOMMENDATION = "feedback-recommendation";
+/** 出所が「フィードバック生成待ち時間の小ネタ」であることを示す記録値。 */
+export const AI_CONSULTATION_SOURCE_WAITING_TIP = "waiting-tip";
+/** 記録に残す出所の値（この2値だけを出所として扱う）。 */
+export type AiConsultationProvenanceSource =
+  | typeof AI_CONSULTATION_SOURCE_FEEDBACK_RECOMMENDATION
+  | typeof AI_CONSULTATION_SOURCE_WAITING_TIP;
 /** 記録に残す題材文の上限（文字数）。 */
 export const AI_CONSULTATION_TOPIC_MAX_LENGTH = 200;
 
@@ -31,12 +37,12 @@ export type AiConsultationContext = {
   /** 直近のテスト結果の要約（任意）。上限までで切り詰めて文脈に渡す。 */
   testSummary?: string;
   /**
-   * 出所（記録専用）。フィードバックの推薦から開いた相談のときだけ付く。
-   * 記録の context に保存するためだけの情報で、プロンプト構築
-   * （buildAiConsultationMessages）には絶対に渡さない。
+   * 出所（記録専用）。フィードバックの推薦、または生成待ち時間の小ネタから
+   * 開いた相談のときだけ付く。記録の context に保存するためだけの情報で、
+   * プロンプト構築（buildAiConsultationMessages）には絶対に渡さない。
    */
   source?: string;
-  /** 題材文（記録専用）。出所がフィードバックの推薦のときの nextStep 文。 */
+  /** 題材文（記録専用）。推薦の nextStep 文、または小ネタの見出し語。 */
   topic?: string;
   /** 推薦の capabilityId（記録専用）。 */
   capabilityId?: string;
@@ -45,12 +51,13 @@ export type AiConsultationContext = {
 };
 
 /**
- * 記録に残す出所情報。相談がフィードバックの推薦から来たことを、後段の
- * 分析（Stage 1 入力・推薦→相談の到達確認）で辿れるようにするためのもの。
- * 学習者への表示にもアルドの応答生成にも使わない。
+ * 記録に残す出所情報。相談がどこから来たか（フィードバックの推薦／生成
+ * 待ち時間の小ネタ）を、後段の分析（Stage 1 入力・推薦→相談の到達確認）で
+ * 辿れるようにするためのもの。学習者への表示にもアルドの応答生成にも
+ * 使わない。
  */
 export type AiConsultationProvenance = {
-  source: typeof AI_CONSULTATION_SOURCE_FEEDBACK_RECOMMENDATION;
+  source: AiConsultationProvenanceSource;
   topic?: string;
   capabilityId?: string;
   feedbackResultId?: string;
@@ -58,19 +65,22 @@ export type AiConsultationProvenance = {
 
 /**
  * 文脈から出所情報を取り出して整える（純粋関数）。
- * 出所が「フィードバックの推薦」でない相談では undefined を返し、記録は
- * 従来どおりになる。題材文は上限で切り詰める。
+ * 出所が既知の2値（フィードバックの推薦／生成待ち時間の小ネタ）でない
+ * 相談では undefined を返し、記録は従来どおりになる。題材文は上限で
+ * 切り詰める。
  */
 export const extractAiConsultationProvenance = (
   context?: AiConsultationContext | null
 ): AiConsultationProvenance | undefined => {
-  if (!context || context.source !== AI_CONSULTATION_SOURCE_FEEDBACK_RECOMMENDATION) return undefined;
+  if (!context) return undefined;
+  const source = context.source;
+  if (source !== AI_CONSULTATION_SOURCE_FEEDBACK_RECOMMENDATION && source !== AI_CONSULTATION_SOURCE_WAITING_TIP) return undefined;
   const shortText = (value: string | undefined, maxLength: number): string | undefined => {
     const trimmed = value?.trim();
     return trimmed ? truncate(trimmed, maxLength) : undefined;
   };
   return {
-    source: AI_CONSULTATION_SOURCE_FEEDBACK_RECOMMENDATION,
+    source,
     topic: shortText(context.topic, AI_CONSULTATION_TOPIC_MAX_LENGTH),
     capabilityId: shortText(context.capabilityId, 100),
     feedbackResultId: shortText(context.feedbackResultId, 100),
