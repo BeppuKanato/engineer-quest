@@ -20,7 +20,7 @@ import {
   useFeedbackV1,
   type FeedbackV1Kind,
 } from "@/app/component/feedbackV1";
-import { feedbackCandidates } from "@/api/feedbackV1.api";
+import { feedbackCandidates, type FeedbackGenerationStage } from "@/api/feedbackV1.api";
 import { RobotFigure, type RobotState } from "@/app/component/robotFigure";
 import { WaitingTipCard } from "./WaitingTipCard";
 import { playerTokens } from "../../player/player.tokens";
@@ -604,7 +604,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
                 <Alert severity="warning">フィードバックを生成できませんでした。学習は続けられます。</Alert>
                 <Button variant="outlined" onClick={retry} disabled={retrying} sx={{ alignSelf: "center", minHeight: 44 }}>再生成</Button>
               </Stack>
-            : !f ? <Box sx={{ display: "flex", justifyContent: "center" }}><FeedbackGenerating /></Box>
+            : !f ? <Box sx={{ display: "flex", justifyContent: "center" }}><FeedbackGenerating stage={result?.stage ?? null} /></Box>
             : <>
                 <FeedbackObservation id={result.id} href={f.actionHref} candidates={feedbackCandidates(f)} />
                 {sections.map((section, i) => (
@@ -915,26 +915,36 @@ function FeedbackDelivery({ state = "point" }: { state?: "point" | "celebrate" |
  * 生成待ちのアルドの台詞（表示側テンプレート。fix4 で見直し）。
  * フィードバックを作るのは指導者側で、アルドは学習者と一緒に待つ仲間として、
  * いま何が起きているかを段階で伝える（「〜してもらっている」はその役割分担の
- * 表現）。中身（評価・推薦）には先触れしない。段階は時間で進む：記録の確認
- * （〜4秒）→ 文章の整え（〜12秒）→ 長引いた場合の声かけ（12秒〜）。
+ * 表現）。中身（評価・推薦）には先触れしない。
+ * 段階はサーバーの実段階（ポーリング応答の stage）に連動する（2026-12-02
+ * 所有者指示で、従来のタイマー式から変更）。stage は生成側の呼び出し記録
+ * （完了した呼び出し）から導かれるため、「いまその段階の真っ最中」ではなく
+ * 「直近に終わった段階」の表示になる。自動リトライで段階が巻き戻れば、
+ * 台詞も正直に追随する（単調なクランプはしない）。
+ * 時間ベースで残すのは長待ちの声かけだけ：同じ段階が約60秒続いたら出す。
  */
-const GENERATING_LINES: readonly string[] = [
-  "待っててね。今、キミの学習の記録を確認してもらっているよ。",
-  "もう少しだよ。記録に合わせて、文章を整えてもらっているよ。",
-  "少し時間がかかっているね。準備ができたら、僕が持ってくるよ。",
-];
+const GENERATING_LINE_BY_STAGE: Record<FeedbackGenerationStage, string> = {
+  preparing: "待っててね。今、キミの学習の記録を確認してもらっているよ。",
+  analysis: "待っててね。今、キミの学習の記録を確認してもらっているよ。",
+  selection: "もう少しだよ。記録に合わせて、文章を整えてもらっているよ。",
+  validation: "あと少しだよ。できた文章に間違いがないか、最後の確認をしてもらっているよ。",
+};
+const GENERATING_LONG_WAIT_LINE = "少し時間がかかっているね。準備ができたら、僕が持ってくるよ。";
+const GENERATING_LONG_WAIT_MS = 60_000;
 
-function FeedbackGenerating() {
-  const [step, setStep] = useState(0);
+function FeedbackGenerating({ stage }: { stage: FeedbackGenerationStage | null }) {
+  const effectiveStage: FeedbackGenerationStage = stage ?? "preparing";
+  const [longWait, setLongWait] = useState(false);
   useEffect(() => {
-    const t1 = setTimeout(() => setStep(1), 4000);
-    const t2 = setTimeout(() => setStep(2), 12000);
-    return () => { clearTimeout(t1); clearTimeout(t2); };
-  }, []);
+    setLongWait(false);
+    const t = setTimeout(() => setLongWait(true), GENERATING_LONG_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [effectiveStage]);
+  const line = longWait ? GENERATING_LONG_WAIT_LINE : GENERATING_LINE_BY_STAGE[effectiveStage];
   return <Box role="status" sx={{ width: "100%", maxWidth: 640, py: 2 }}>
     <AldoGuide state="thinking">
-      <motion.div key={step} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4 }}>
-        <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{GENERATING_LINES[step]}</Typography>
+      <motion.div key={line} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4 }}>
+        <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{line}</Typography>
       </motion.div>
     </AldoGuide>
     {/* 待ち時間の読み物（2026-12-02）：出典つきの IT の小ネタ。待ち台詞の

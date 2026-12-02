@@ -37,7 +37,9 @@ export type FeedbackRecommendationSelection = {
   candidates?: Array<{ capabilityId?: string | null }> | null;
 };
 
-export type FeedbackV1Result = { id: string; status: string; conceptSnapshot?: ConceptSnapshot | null;
+/** 生成中の表示段階（待ち画面の台詞の出し分け用。生成中でないときは null）。 */
+export type FeedbackGenerationStage = "preparing" | "analysis" | "selection" | "validation";
+export type FeedbackV1Result = { id: string; status: string; stage?: FeedbackGenerationStage | null; conceptSnapshot?: ConceptSnapshot | null;
   recommendation?: FeedbackRecommendationSelection | null;
   goalSnapshot?: FeedbackGoalSnapshot | null;
   feedback: null | { praise?: string | null; praiseHeadline?: string | null; strength?: string | null; strengthHeadline?: string | null; improvement?: string | null; improvementHeadline?: string | null; currentState?: string | null; explanation?: string | null; nextGoal: string; nextStep: string; reason: string; actionLabel: string; actionHref: string | null; recommendations?: FeedbackCandidate[] } };
