@@ -60,7 +60,7 @@ async function main() {
         praise:"探索範囲の更新を最後までやり切った",praiseHeadline:"範囲の更新をやり切った",
         meaningText:"更新をやり切ったことが、次の判断の土台になる",
         strength:"比較結果と残す範囲を対応づけて判断できた",strengthHeadline:"比較と範囲の対応づけ",
-        improvement:null,improvementHeadline:null,currentState:null,
+        improvement:null,improvementHeadline:null,currentState:"探索範囲の更新を終えた現在地",
         nextGoalText:"比較して残す範囲を確かめる",
         inviteText:"残す範囲を、図でもう一度確かめよう",
         recommendations:[{candidateId:details.approvedCandidates[0].candidateId,

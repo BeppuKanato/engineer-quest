@@ -169,7 +169,10 @@ export type ResultRecord = {
     meaningText?: string;
     strength: string; strengthHeadline: string;
     improvement: string | null; improvementHeadline: string | null;
-    currentState: string | null;
+    // Always present on new records since Stage 2 v17 (currentState-always).
+    // Sections are only built from the current run's composed output, never
+    // reconstructed from stored v2 records, so this stays non-nullable.
+    currentState: string;
     inviteText?: string;
   };
   recommendations?: { candidateId: string; nextStepText: string; reasonText: string }[];

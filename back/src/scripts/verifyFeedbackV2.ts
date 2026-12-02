@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { resolveHexadCondition, type HexadScores } from "../service/feedbackHexadConditions";
 import {
   availableFeedbackCandidates, stage1Prompt, stage2Input, stage2Prompt,
-  validateStage1, validateStage2, generateFeedbackV2, supportPlanSchema, adaptationLimits,
+  validateStage1, validateStage2, generateFeedbackV2, supportPlanSchema, composedFeedbackSchema, adaptationLimits,
   FEEDBACK_V2_PROMPT_VERSION, FEEDBACK_V2_STAGE1_PROMPT_VERSION,
   type FeedbackV2Input, type SupportPlanResult, type ComposedFeedbackResult,
 } from "../service/feedbackV2.engine";
@@ -26,7 +26,7 @@ assert(candidates.some(x => x.action.kind === "self_action"));
 assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not reach Stage1");
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-11-26-v9");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-02-v16");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-02-v17");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -100,6 +100,12 @@ assert(stage2Prompt(input).includes("【各欄の役割】"));
 assert(stage2Prompt(input).includes("残る距離が見えている"), "v15 Achiever slot framing must reach Stage2");
 assert(stage2Prompt(input).includes("meaningText") && stage2Prompt(input).includes("inviteText"),
   "two-slot fields must be part of the Stage2 instruction");
+assert(stage2Prompt(input).includes("現在地を一文で必ず示す"),
+  "currentState instruction must be unconditional (v17 currentState-always)");
+assert(!stage2Prompt(input).includes("同じ内容しかなければnullにする"),
+  "the currentState null gate must be gone (v17)");
+assert(stage2Prompt(input).includes("6点を確認する") && stage2Prompt(input).includes("currentStateが現在地を一文で示しているか"),
+  "self-check must carry the currentState point as (5) of 6 (v17)");
 assert(stage2Prompt(input).includes("新しい機能・報酬・他者の存在を作らない"));
 assert(!stage2Prompt(input).includes("Socialiser\",\"definition"));
 const composed: ComposedFeedbackResult = {
@@ -108,7 +114,7 @@ const composed: ComposedFeedbackResult = {
   meaningText:"重いところを越え、残る距離が見えている",
   strength:"比較結果と残す範囲を対応づけて判断できた", strengthHeadline:"比較と範囲を対応づけた判断",
   improvement:"残す側の判断が一度ずれた", improvementHeadline:"残す側の判断を見直す",
-  currentState:null,
+  currentState:"残す範囲の判断を終えた現在地",
   nextGoalText:"残す側を説明する",
   inviteText:"残る一点を、最後まで使いこなそう",
   recommendations:[{candidateId:"C1",nextStepText:"図の更新を追う",reasonText:"同じ判断を確認する"}],
@@ -116,6 +122,13 @@ const composed: ComposedFeedbackResult = {
     slots:{meaning:["Achiever"],invite:["Achiever"]}},
 };
 assert.equal(validateStage2(input, composed).recommendations[0].candidateId,"C1");
+// currentState is required and non-empty for new generations (v17); stored
+// v2/v3 records with null are a read-path concern, never parsed here.
+assert.doesNotThrow(() => composedFeedbackSchema.parse(composed));
+assert.throws(() => composedFeedbackSchema.parse({ ...composed, currentState: null }),
+  "currentState is required (always present)");
+assert.throws(() => composedFeedbackSchema.parse({ ...composed, currentState: "" }),
+  "currentState must be non-empty");
 // The improvement section must follow the locked plan's improvementTarget.
 assert.throws(() => validateStage2(input, { ...composed, improvement: null, improvementHeadline: null }),
   /V2_IMPROVEMENT_PLAN_MISMATCH/);
@@ -181,7 +194,7 @@ const multi: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("MULTI"
 const multiFacts=stage2Input(multi,validateStage1(multi,plan,candidates),candidates);
 assert.equal(multiFacts.hexadContext?.kind,"multi");
 assert.equal(validateStage2(multiFacts,{...composed,hexadAudit:{appliedTypes:["Achiever","Socialiser"],rationale:"双方を考慮",slots:{meaning:["Achiever","Socialiser"],invite:["Achiever"]}}}).hexadAudit?.appliedTypes.length,2);
-console.log("PASS: v20 contract (Stage1 v9/support-plan-v2, Stage2 v16/feedback-result-v3), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: v20 contract (Stage1 v9/support-plan-v2, Stage2 v17/feedback-result-v3), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
