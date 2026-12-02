@@ -22,6 +22,7 @@ import {
 } from "@/app/component/feedbackV1";
 import { feedbackCandidates } from "@/api/feedbackV1.api";
 import { RobotFigure, type RobotState } from "@/app/component/robotFigure";
+import { WaitingTipCard } from "./WaitingTipCard";
 import { playerTokens } from "../../player/player.tokens";
 import { findUnitMission } from "../missionRegistry";
 import { missionThumbnailFor } from "../MissionThumbnail";
@@ -142,9 +143,13 @@ const primaryButtonSx = {
  * 次の一歩の行動ボタンは、その一歩を提示する文書カードに同居させる
  * （推薦先が次のフェーズそのものの場合は、固定バーがその場所になる）。
  * 推薦が画面の主ボタンで、行き先を名指す副次的な出口
- * （proceedLabel は呼び出し側が行き先名入りの文言を渡す）は生成中・失敗時を
- * 含め常時置く（着手は学習者の任意のまま）。ただし推薦先が次のフェーズその
- * ものの場合は出口を二重に出さず、推薦を次の学習として出す。
+ * （proceedLabel は呼び出し側が行き先名入りの文言を渡す）は常時置く。
+ * ただし有効・無効は生成の状態で切り替える（2026-12-02 所有者決定で、
+ * 従来の「生成中も常に有効」から変更）：生成中は非アクティブにし、
+ * 生成が完了するか失敗が確定したら有効に戻す。失敗しても出口と再生成の
+ * 両方が使えるため、生成が終わらない場合に学習者が閉じ込められることは
+ * ない。推薦先が次のフェーズそのものの場合は出口を二重に出さず、推薦を
+ * 次の学習として出す。
  * フィードバックが適用されない学習者（割り当てなし等）では、
  * 称賛の段が終わるのを待ってから onUnavailable で本来の導線へ進める。
  * 2026-12-01 の fix4（docs/feedback-screen-fix4-trial-2026-12-01.md）：
@@ -250,6 +255,11 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   }, [stage, header]);
   const f = result?.feedback;
   const failed = error || result?.status === "FAILED";
+  // 生成中かどうか（出口ボタンの有効・無効の切り替えに使う）。結果がまだ
+  // 無く、失敗も確定しておらず、受け渡し不可でも再生成中でもない間。
+  // 再生成中は「一度失敗した後」なので、出口は有効なままにする
+  // （2026-12-02 所有者決定）。
+  const generating = !f && !failed && !unavailable && !retrying;
   const praise = f?.praise ?? null;
   // 推薦先が次のフェーズそのものなら、それは「選べる候補」ではなく次の学習
   // そのもの（GPT レビュー §5）。選択の体裁と二重の進むボタンをやめる。
@@ -656,7 +666,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
       </Box>
     </motion.div>}
     {!actionIsNext && <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap sx={{ justifyContent: "center", mt: 1, flexShrink: 0 }}>
-      <Button data-feedback-skip variant={f?.actionHref ? "text" : "contained"} onClick={onProceed}
+      <Button data-feedback-skip variant={f?.actionHref ? "text" : "contained"} onClick={onProceed} disabled={generating}
         sx={f?.actionHref ? { minHeight: 48, px: 2, fontSize: 16, fontWeight: 700, color: playerTokens.control } : primaryButtonSx}>
         {proceedLabel}
       </Button>
@@ -927,6 +937,11 @@ function FeedbackGenerating() {
         <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{GENERATING_LINES[step]}</Typography>
       </motion.div>
     </AldoGuide>
+    {/* 待ち時間の読み物（2026-12-02）：出典つきの IT の小ネタ。待ち台詞の
+        下に同じ列（最大幅 640）で置く。生成が終われば待ち表示ごと消える。 */}
+    <Box sx={{ mt: 2.5 }}>
+      <WaitingTipCard />
+    </Box>
   </Box>;
 }
 

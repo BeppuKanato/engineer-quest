@@ -11,7 +11,9 @@
 //   =1      改善点あり（BFS 単元・誤答を含むケース）
 //   =no-gap 改善点なし（全問初回正解ケース。ギャップなしの締め帯と
 //           「差はなかったので、次は到達点へ進みます」の bridge を確認する）
-//   =generating 生成中（待ち時間中の表示を確認する）
+//   =generating 生成中（待ち時間中の表示を確認する。待ち時間の小ネタから
+//           相談パネルへの接続も確認するため、AiConsultationPanel
+//           （実 API を呼ばない harness 形）も置く）
 //   =explain 主役候補が「自分の言葉で説明・整理する」種のケース。
 //           相談パネルへの接続を確認するため、このモードのときだけ
 //           AiConsultationPanel（実 API を呼ばない harness 形）も置く
@@ -36,7 +38,7 @@ export default function FeedbackTrialPreviewPage() {
         onProceed={() => {}} proceedLabel="結果に戻る" onUnavailable={() => {}}>
         <MissionUnlockNotice courseId={BFS_COURSE_ID} />
       </FeedbackScreen>
-      {FIXTURE_MODE === "explain" && (
+      {(FIXTURE_MODE === "explain" || FIXTURE_MODE === "generating") && (
         <AiConsultationPanel courseId={BFS_COURSE_ID} getToken={async () => ""} disableFetch />
       )}
     </Box>
