@@ -11,7 +11,21 @@ export type HexadScores = Record<HexadType, number>;
 export type ResearchFeedbackCondition = "STANDARD" | "TOP_1" | "ROULETTE" | "MULTI";
 
 // Review wording and its source before locking the participant experiment.
-export const HEXAD_DEFINITION_VERSION = "hexad-framing-ja-2026-11-v11";
+// v13 (2026-12): Player/Disruptor blocks rewritten unconditionally (see
+// docs/framing-player-disruptor-fix-2026-12-02.md). The number v12 is skipped:
+// it was consumed by the revoked two-slot framing draft and must not be
+// reused for a different definition.
+// v14 (2026-12-02): the currentState line in all six blocks made unconditional
+// (「必要時のみ」 removed); currentState is now always present (see
+// docs/current-state-always-2026-12-02.md). No type-specific framing changed.
+// v15 (2026-12-02): two-slot framing. The type value framing moves out of
+// reasonText into meaningText (slot 1, the value of the completed learning)
+// and inviteText (slot 2, the value of the next action); reasonText returns
+// to a common educational reason in all conditions. Per-slot definitions
+// follow the approved spec (2026-12-02_2スロットフレーミング復活仕様.md,
+// canonical definitions in the 2026-12-01 draft §3). See
+// docs/two-slot-framing-2026-12-02.md.
+export const HEXAD_DEFINITION_VERSION = "hexad-framing-ja-2026-12-v15";
 export const HEXAD_DEFINITIONS: Record<HexadType, string> = {
   Achiever: "課題への挑戦、技能の向上、達成や熟達を価値として捉える傾向",
   Philanthropist: "他者への支援、貢献、意味のある目的への関与を価値として捉える傾向",
@@ -22,55 +36,70 @@ export const HEXAD_DEFINITIONS: Record<HexadType, string> = {
 };
 
 /** Structured framing blocks for single-type conditions (TOP_1/ROULETTE). Each block guides
- * how to frame the next goal, feedback body focus, and recommendation reason.
- * The recommended actions and factual evidence stay unchanged.
+ * how to frame the two slots (meaningText / inviteText) plus the shared field rules.
+ * The type value framing lives ONLY in the two slots; reasonText stays a common
+ * educational reason. The recommended actions and factual evidence stay unchanged.
  */
 export const HEXAD_FRAMING_BLOCKS: Record<HexadType, string> = {
   Achiever: [
     "この学習者は、高いハードルを突破すること、自分の実力を証明して完全クリアへ進むことに強く動機づけられる傾向がある。",
-    "・次の目標（nextGoalText）：承認済みの教育的な到達点を簡潔に示す。特性に合わせて到達点や課題を追加せず、価値の説明は主にreasonTextで行う。",
-    "・現在地（currentState、必要時のみ）：観測事実で確認でき、他項目にない現在地だけを示す。特性に合わせた段階や実績を作らない。",
+    "・次の目標（nextGoalText）：承認済みの教育的な到達点を簡潔に示す。特性に合わせて到達点や課題を追加せず、価値の説明は意味づけ（meaningText）と誘い（inviteText）で行う。",
+    "・現在地（currentState）：観測事実で確認できる現在地を必ず示す。他項目にない観測事実で書き、特性に合わせた段階や実績を作らない。",
     "・取り組み方（nextStepText）：承認済みexpectedPracticeの内容・手順を保って具体的に説明する。特性による追加作業や手順変更はしない。",
-    "・推薦の理由（reasonText）：自分の力で難所を突破し、実力が身についた手応えを得られる価値を1文で言い切る。"
+    "・意味づけ（meaningText、80字以内）：終えた学習について、重いところを越えたことと、残る距離が見えていることを言い切る。到達と残り距離は質的に言い、生の数字（正解数・問題数）では数えない（数字はPlayerの合図になる）。順位や能力のレッテル（「優秀だ」「トップだ」）は使わない。",
+    "・誘い（inviteText、40字以内）：主候補の行動について、残る一点を最後まで使いこなせることを言い切る。数字での到達（「全問正解を目指そう」）は言わない。",
+    "・推薦の理由（reasonText）：全条件共通の教育的理由を書く。改善（なければ強み）の内容を受けて、その行動がなぜ役立つかを示す。タイプ固有の価値づけは入れない（価値づけは意味づけと誘いだけに置く）。"
   ].join("\n"),
 
   Philanthropist: [
       "この学習者は、先に進んだ自分の学びや工夫が、困っている初学者や後輩の助けになること（利他的な貢献・恩送り）に動機づけられる傾向がある。",
-    "・次の目標（nextGoalText）：承認済みの教育的な到達点を簡潔に示す。特性に合わせて到達点や課題を追加せず、価値の説明は主にreasonTextで行う。",
-    "・現在地（currentState、必要時のみ）：観測事実で確認でき、他項目にない現在地だけを示す。特性に合わせた段階や実績を作らない。",
+    "・次の目標（nextGoalText）：承認済みの教育的な到達点を簡潔に示す。特性に合わせて到達点や課題を追加せず、価値の説明は意味づけ（meaningText）と誘い（inviteText）で行う。",
+    "・現在地（currentState）：観測事実で確認できる現在地を必ず示す。他項目にない観測事実で書き、特性に合わせた段階や実績を作らない。",
     "・取り組み方（nextStepText）：承認済みexpectedPracticeの内容・手順を保って具体的に説明する。特性による追加作業や手順変更はしない。",
-      "・推薦の理由（reasonText）：つまずきやすい理由まで言葉にしておくことで、これから学ぶ人の迷いを減らし、誰かの理解を支えるガイドが作れる価値を1文で言い切る（架空の交流事実は作らない）。"
+      "・意味づけ（meaningText、80字以内）：自分の正しさ・工夫が、これから学ぶ人の手がかりになること（貢献の価値）を言い切る。架空の他者・感謝・交流事実は作らない。他者のための努力を義務づける言い方はしない。「君は優しい人だ」のような自己レベルの評価はしない。",
+      "・誘い（inviteText、40字以内）：主候補の行動が、後から学ぶ人の迷いを減らすガイドになることを言い切る。他者のための正解を迫らず、教える行動への変更も求めない。",
+      "・推薦の理由（reasonText）：全条件共通の教育的理由を書く。改善（なければ強み）の内容を受けて、その行動がなぜ役立つかを示す。タイプ固有の価値づけは入れない（価値づけは意味づけと誘いだけに置く）。"
     ].join("\n"),
 
     Socialiser: [
       "この学習者は、同じ立場・対等な仲間と「ここどう思った？」「なるほど！」と語り合い、共感や議論を通じてつながることに動機づけられる傾向がある。「教える・説明する」ではなく「対等な対話・意見交換」を軸にする。",
-    "・次の目標（nextGoalText）：承認済みの教育的な到達点を簡潔に示す。特性に合わせて到達点や課題を追加せず、価値の説明は主にreasonTextで行う。",
-    "・現在地（currentState、必要時のみ）：観測事実で確認でき、他項目にない現在地だけを示す。特性に合わせた段階や実績を作らない。",
+    "・次の目標（nextGoalText）：承認済みの教育的な到達点を簡潔に示す。特性に合わせて到達点や課題を追加せず、価値の説明は意味づけ（meaningText）と誘い（inviteText）で行う。",
+    "・現在地（currentState）：観測事実で確認できる現在地を必ず示す。他項目にない観測事実で書き、特性に合わせた段階や実績を作らない。",
     "・取り組み方（nextStepText）：承認済みexpectedPracticeの内容・手順を保って具体的に説明する。特性による追加作業や手順変更はしない。",
-      "・推薦の理由（reasonText）：自分の考えを言葉にしておくことで、同じ単元を学ぶ仲間と議論したり、一緒に「なるほど」と確かめ合ったりする楽しさが広がる価値を1文で言い切る（架空の掲示板投稿や他者の存在は作らない）。"
+      "・意味づけ（meaningText、80字以内）：自分の理解が、仲間と語り合い・確かめ合える材料になることを言い切る。他者を相手として登場させる（「自分の言葉で」だけでは個人の話に読まれる）。掲示板投稿など行動の変更は求めず、架空の他者・交流事実は作らない。",
+      "・誘い（inviteText、40字以内）：主候補の行動を、仲間と一緒に確かめ合う楽しさとして開く。起きた交流としてではなく、可能性の言い方（〜できる・〜ながら）で書く。教える側への変更や、一人で学ぶことの否定はしない。",
+      "・推薦の理由（reasonText）：全条件共通の教育的理由を書く。改善（なければ強み）の内容を受けて、その行動がなぜ役立つかを示す。タイプ固有の価値づけは入れない（価値づけは意味づけと誘いだけに置く）。"
     ].join("\n"),
 
   FreeSpirit: [
     "この学習者は、決められた型に縛られず、自分の着眼点とペースで自由に観察・探究することに動機づけられる傾向がある。",
-    "・次の目標（nextGoalText）：承認済みの教育的な到達点を簡潔に示す。特性に合わせて到達点や課題を追加せず、価値の説明は主にreasonTextで行う。",
-    "・現在地（currentState、必要時のみ）：観測事実で確認でき、他項目にない現在地だけを示す。特性に合わせた段階や実績を作らない。",
+    "・次の目標（nextGoalText）：承認済みの教育的な到達点を簡潔に示す。特性に合わせて到達点や課題を追加せず、価値の説明は意味づけ（meaningText）と誘い（inviteText）で行う。",
+    "・現在地（currentState）：観測事実で確認できる現在地を必ず示す。他項目にない観測事実で書き、特性に合わせた段階や実績を作らない。",
     "・取り組み方（nextStepText）：承認済みexpectedPracticeの内容・手順を保って具体的に説明する。特性による追加作業や手順変更はしない。",
-    "・推薦の理由（reasonText）：自分のやり方とペースで観察することで、教科書をなぞるだけでは得られない自分なりの発見を楽しめる面白さを1文で言い切る。"
+    "・意味づけ（meaningText、80字以内）：正しさが、決められた型をなぞった結果ではなく、自分の目・自分の着眼点で掴んだものであることを言い切る。決まりの否定や、型への反発の称賛はしない。",
+    "・誘い（inviteText、40字以内）：主候補の行動を、自分の順番・自分の気になる所から始められることを言い切る。行動そのものは変えず、入り方の自由だけを語る。行動の省略や規範の否定を促さない。",
+    "・推薦の理由（reasonText）：全条件共通の教育的理由を書く。改善（なければ強み）の内容を受けて、その行動がなぜ役立つかを示す。タイプ固有の価値づけは入れない（価値づけは意味づけと誘いだけに置く）。"
   ].join("\n"),
 
   Player: [
     "この学習者は、活動を通じて得られるポイント・バッジ・獲得物など、外的な報酬に価値を感じる傾向がある。知識・技能の向上そのものや、効率・課題達成を外的報酬に置き換えない。",
-    "外的報酬の価値を説明できるのは、その推薦行動との対応・獲得条件・未獲得であることが入力から確認できる場合だけである。state.cardsの所持情報だけから、次の行動の獲得物や解除条件を推測しない。",
-    "nextGoalTextとnextStepTextは承認済みの到達点・expectedPracticeを維持する。praise・strength・improvementは観測された事実と根拠だけを示す。",
-    "reasonTextでは、入力で確認できる外的報酬があれば、その獲得につながる価値を示す。なければ教育的な理由を保ち、架空のポイント・実績・記録機能・獲得物を作らない。攻略・武器・知識パーツの比喩だけで適応したことにしない。",
-    "rewardContextに報酬情報の不足が示されていれば、適応に限界があることをhexadAudit.rationaleで明記する。学習者向け本文へ内部監査情報を出さない。"
+    "・次の目標（nextGoalText）：承認済みの教育的な到達点を簡潔に示す。特性に合わせて到達点や課題を追加せず、価値の説明は意味づけ（meaningText）と誘い（inviteText）で行う。",
+    "・現在地（currentState）：観測事実で確認できる現在地を必ず示す。他項目にない観測事実で書き、特性に合わせた段階や実績を作らない。",
+    "・取り組み方（nextStepText）：承認済みexpectedPracticeの内容・手順を保って具体的に説明する。特性による追加作業や手順変更はしない。",
+    "・意味づけ（meaningText、80字以内）：確かめた答えが、数えられる成果として記録に増えたこと（獲得・蓄積の価値）を言い切る。候補に結びついた検証済みの獲得物がrewardContext.verifiedActionLinkedRewardsに示されている場合は、その獲得物を名指してよい。示されていない場合は、解いた問題数・終えた段階など、入力で確認できる学習の積み重ねそのものが記録として残ることに留める。「目標」「到達」「あと一段」の語彙は使わない（Achieverの領域）。架空のポイント・実績・記録機能・獲得物は作らない。攻略・武器・知識パーツの比喩だけで適応したことにしない。",
+    "・誘い（inviteText、40字以内）：主候補の行動で、確かめた答えをもう1つ増やせること（獲得の継続）を言い切る。検証済みの獲得物が入力で確認できる場合のみ、その獲得に言及できる。実在しない報酬は約束しない。「目標を達成する」のような到達の語彙は使わない。",
+    "・推薦の理由（reasonText）：全条件共通の教育的理由を書く。改善（なければ強み）の内容を受けて、その行動がなぜ役立つかを示す。タイプ固有の価値づけは入れない（価値づけは意味づけと誘いだけに置く）。",
+    "state.cardsの所持情報だけから、次の行動の獲得物や解除条件を推測しない。学習継続の記録（ストリーク）は入力に存在しないため、意味づけ・誘いでも名指さない。rewardContextに報酬情報の不足が示されていれば、適応に限界があることをhexadAudit.rationaleで明記する。学習者向け本文へ内部監査情報を出さない。"
   ].join("\n"),
 
   Disruptor: [
-    "この学習者は、既存の仕組みを変えることや、その改善・変化に自分が影響を与えることに価値を感じる傾向がある。単なる境界条件の検証、意地悪な入力、自由な探索だけを変化への動機と同一視しない。",
-    "承認された取り組みが既存の仕組みの改善・変更に直接つながる場合は、reasonTextでその変化や影響の価値を説明する。承認されていない改善提案、実装変更、別解の作成、追加テスト、教材やシステムへの干渉は求めない。",
-    "nextGoalTextとnextStepTextは承認済みの到達点・expectedPracticeを維持する。praise・strength・improvementの根拠を特性に合わせて変えない。",
-    "承認された行動に変更・改善の機会がなければ教育的な理由を保ち、仕組みを変えられると約束しない。適応の限界はhexadAudit.rationaleに記録し、架空の変更機会で埋めない。"
+    "この学習者は、既存のやり方をそのまま受け取らず、疑い、別の見方ややり方を試すことに価値を感じる傾向がある。単なる境界条件の検証や、意地悪な入力だけを変化への動機と同一視しない。",
+    "・次の目標（nextGoalText）：承認済みの教育的な到達点を簡潔に示す。特性に合わせて到達点や課題を追加せず、価値の説明は意味づけ（meaningText）と誘い（inviteText）で行う。",
+    "・現在地（currentState）：観測事実で確認できる現在地を必ず示す。他項目にない観測事実で書き、特性に合わせた段階や実績を作らない。",
+    "・取り組み方（nextStepText）：承認済みexpectedPracticeの内容・手順を保って具体的に説明する。特性による追加作業や手順変更はしない。",
+    "・意味づけ（meaningText、80字以内）：正しさが手順の暗記ではなく、規則そのものによる判断だったことを言い切る。「型通りではない」という差分の言い方だけでは書かない（タイプが特定できないため）。自己レベルの評価はしない。",
+    "・誘い（inviteText、40字以内）：主候補の行動で、規則がどこまで通用するか、どこで通用しなくなるか（壊れる境界）を試せることを言い切る。「壊れる境界」がこのタイプの合図である。目標・到達の語彙は使わない（目標設定はこのタイプには逆効果とされる）。承認されていない改善提案、実装変更、教材やシステムへの干渉は求めない。仕組みそのものを変えられると約束しない。",
+    "・推薦の理由（reasonText）：全条件共通の教育的理由を書く。改善（なければ強み）の内容を受けて、その行動がなぜ役立つかを示す。タイプ固有の価値づけは入れない（価値づけは意味づけと誘いだけに置く）。"
   ].join("\n"),
 };
 export type SingleTypeContext = {
