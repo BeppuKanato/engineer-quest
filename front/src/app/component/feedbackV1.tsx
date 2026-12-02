@@ -44,9 +44,13 @@ export type FeedbackV1Kind = "mission" | "create" | "phase" | "unit";
  *            explain-reasoning の self_action。actionHref は null）のケース。
  *            相談パネルへの接続（fix4）を確認するため、recommendation に
  *            capabilityId の並びも持たせる
+ *   "v3"     feedback-result-v3 のケース。"1" と同じ本文に、2スロット
+ *            （meaningText=意味づけ／inviteText=誘い）を持たせる。区切り1の
+ *            意味づけ段落と区切り4の誘い見出しの表示確認用。それ以外の
+ *            モードは v2 形式（両スロット無し）のまま、従来表示の確認に使う
  */
 const TRIAL_FIXTURE_MODE = typeof process !== "undefined" ? process.env.NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE : undefined;
-const TRIAL_FIXTURE_ENABLED = TRIAL_FIXTURE_MODE === "1" || TRIAL_FIXTURE_MODE === "no-gap" || TRIAL_FIXTURE_MODE === "generating" || TRIAL_FIXTURE_MODE === "generating-selection" || TRIAL_FIXTURE_MODE === "generating-validation" || TRIAL_FIXTURE_MODE === "explain";
+const TRIAL_FIXTURE_ENABLED = TRIAL_FIXTURE_MODE === "1" || TRIAL_FIXTURE_MODE === "no-gap" || TRIAL_FIXTURE_MODE === "generating" || TRIAL_FIXTURE_MODE === "generating-selection" || TRIAL_FIXTURE_MODE === "generating-validation" || TRIAL_FIXTURE_MODE === "explain" || TRIAL_FIXTURE_MODE === "v3";
 const TRIAL_FIXTURE_RESULT: FeedbackV1Result = (() => {
   const learnBase = "/courses/roadmap/course-algorithm-breadth-first-search-v1/learn";
   const candidate1 = {
@@ -79,6 +83,21 @@ const TRIAL_FIXTURE_RESULT: FeedbackV1Result = (() => {
     },
   };
 })();
+
+/**
+ * feedback-result-v3 の試作用フィクスチャ。"1" と同じ本文・推薦に、
+ * 2スロット（意味づけ meaningText／誘い inviteText）だけを足したもの。
+ * スロット文は表示確認用の文面（Achiever の言い回しに寄せた）。
+ */
+const TRIAL_FIXTURE_V3_RESULT: FeedbackV1Result = {
+  ...TRIAL_FIXTURE_RESULT,
+  id: "trial-feedback-unit-bfs-v3",
+  feedback: TRIAL_FIXTURE_RESULT.feedback && {
+    ...TRIAL_FIXTURE_RESULT.feedback,
+    meaningText: "取り違えた2問を自分で直し切ったことで、残る課題は「記録するタイミング」をそろえることだけになりました。",
+    inviteText: "残る一点を確かめれば、判断のぶれは消えます。",
+  },
+};
 
 /** 改善点なし（ギャップなし）の試作用フィクスチャ。全問初回正解のケース。 */
 const TRIAL_FIXTURE_NO_GAP_RESULT: FeedbackV1Result = (() => {
@@ -193,6 +212,7 @@ export function useFeedbackV1(kind: FeedbackV1Kind, eventId: string) {
         : TRIAL_FIXTURE_MODE === "generating-selection" ? { ...TRIAL_FIXTURE_GENERATING_RESULT, stage: "selection" as const }
         : TRIAL_FIXTURE_MODE === "generating-validation" ? { ...TRIAL_FIXTURE_GENERATING_RESULT, stage: "validation" as const }
         : TRIAL_FIXTURE_MODE === "explain" ? TRIAL_FIXTURE_EXPLAIN_RESULT
+        : TRIAL_FIXTURE_MODE === "v3" ? TRIAL_FIXTURE_V3_RESULT
         : TRIAL_FIXTURE_RESULT);
       return;
     }
@@ -295,12 +315,15 @@ export function openConsultationWithTopic(topic: string, provenance?: Consultati
 /** 相談接続の案内文（行き先のある行動として読めるようにする表示側の担保）。 */
 const CONSULTATION_GUIDE_TEXT = "ボタンを押すと、アルドへの相談パネルが開きます。説明する題材は、下書きに入ります。";
 
-export function FeedbackCandidates({ candidates, onAction, framing = "choice", hideFirstAction = false, presentation = "cards", destination, candidateCapabilities, feedbackResultId }: { candidates: FeedbackCandidate[]; onAction?: (href: string | null) => boolean; framing?: "choice" | "next"; hideFirstAction?: boolean; presentation?: "cards" | "lead"; destination?: string | null; candidateCapabilities?: (string | null)[]; feedbackResultId?: string | null }) {
+export function FeedbackCandidates({ candidates, onAction, framing = "choice", hideFirstAction = false, presentation = "cards", destination, inviteText, candidateCapabilities, feedbackResultId }: { candidates: FeedbackCandidate[]; onAction?: (href: string | null) => boolean; framing?: "choice" | "next"; hideFirstAction?: boolean; presentation?: "cards" | "lead"; destination?: string | null; inviteText?: string | null; candidateCapabilities?: (string | null)[]; feedbackResultId?: string | null }) {
   // 試行形（2026-12-01、フィードバック画面の原典順試作）：主役1つに絞る。
   // 候補1だけが見出し・理由・行動ボタンを持つ主役で、同格のカード並列をやめ、
   // 「次にすること」の答えが画面上で1つに定まるようにする。推薦に専用の
   // 見出しフィールドは無いため、主役の見出し位置には nextStep（行動文）自体を
   // 大きく置く——特性信号を載せる見出しの器は、この位置になる。
+  // （2026-12-02 追記：feedback-result-v3 で専用の見出しフィールド
+  // inviteText ができたため、この位置は誘いが担うようになった。下の
+  // lead 分岐の注記を参照。v2 以前の結果では従来どおり nextStep が出る。）
   // 候補2以降（旧「ほかの進み方」）は fix4（2026-12-01 夜の所有者判断）で
   // 表示から外した。今の出し方では不要という判断で、生成・データ側は変えない
   // （観測の PRESENTED は従来どおり全候補を記録する）。表示だけの決定であり、
@@ -310,6 +333,12 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
   if (presentation === "lead") {
     const [lead] = candidates;
     if (!lead) return null;
+    // feedback-result-v3 の誘い（inviteText）がある場合、主役候補の見出し位置は
+    // 誘いが担い、行動文（nextStep）はカード内に行動の見出しとして出す。
+    // v2 以前の結果では inviteText が無いため、従来どおり nextStep が
+    // 見出し位置にそのまま出る（表示は完全に同じ）。
+    const invite = inviteText && inviteText.trim().length > 0 ? inviteText : null;
+    const headline = invite ?? lead.nextStep;
     const leadIsExplain = candidateCapabilities?.[0] === EXPLAIN_CAPABILITY_ID;
     const leadOptionalPhase = findOptionalPhase(lead.actionHref ? new URL(lead.actionHref, "http://localhost").searchParams.get("phase") : null);
     return <Stack spacing={1.5} aria-label={framing === "next" ? "次の学習" : "次の学習候補（実行は任意）"}>
@@ -323,7 +352,7 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
           言葉にする（2026-12-01 夜の所有者レビュー。「到達点」は設計側の用語）。 */}
       {/* fix3（2026-12-01）：nextStep（誘い）は指導者の文書として、常に見出し
           として出す。アルドの吹き出しへ差し込む仕組み（旧 leadHeading）は廃止。 */}
-      {destination && <Typography component="h3" sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{lead.nextStep}</Typography>}
+      {destination && <Typography component="h3" sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{headline}</Typography>}
       <Paper component="article" variant="outlined" data-feedback-candidate-id={lead.candidateId} sx={{ p: 2, borderRadius: 2 }}>
         {destination && <Box sx={{ bgcolor: "#f3f4f6", borderRadius: "12px", px: 2, py: 1.75, mb: 1.5 }}>
           {/* 下地は playerTokens.layers.layer0（#f3f4f6）、旗は focus（#2563eb）。
@@ -335,7 +364,13 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
           </Box>
           <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.6, mt: 0.5, overflowWrap: "anywhere" }}>{destination}</Typography>
         </Box>}
-        {!destination && <Typography component="h3" sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{lead.nextStep}</Typography>}
+        {!destination && <Typography component="h3" sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{headline}</Typography>}
+        {/* 誘いが見出しを担う場合だけ、行動文をカード内に行動の見出しとして
+            続ける（到達点の帯がある場合はその下、無い場合は誘いの直下）。
+            誘いが無い場合はこの行自体が出ない。 */}
+        {invite && <Typography sx={destination
+          ? { fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }
+          : { fontSize: 16, fontWeight: 700, lineHeight: 1.6, mt: 0.5, overflowWrap: "anywhere" }}>{lead.nextStep}</Typography>}
         <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 0.75, overflowWrap: "anywhere" }}>{lead.reason}</Typography>
         {leadOptionalPhase && <Box sx={{ mt: 1 }}><OptionalPhaseNote phase={leadOptionalPhase} /></Box>}
         {leadIsExplain ? (!hideFirstAction && <>
