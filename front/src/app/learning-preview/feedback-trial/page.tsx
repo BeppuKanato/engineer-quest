@@ -38,7 +38,7 @@ export default function FeedbackTrialPreviewPage() {
         onProceed={() => {}} proceedLabel="結果に戻る" onUnavailable={() => {}}>
         <MissionUnlockNotice courseId={BFS_COURSE_ID} />
       </FeedbackScreen>
-      {(FIXTURE_MODE === "explain" || FIXTURE_MODE === "generating") && (
+      {(FIXTURE_MODE === "explain" || FIXTURE_MODE?.startsWith("generating")) && (
         <AiConsultationPanel courseId={BFS_COURSE_ID} getToken={async () => ""} disableFetch />
       )}
     </Box>
