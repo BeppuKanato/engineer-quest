@@ -14,6 +14,7 @@ import { getCollection, type CollectionKnowledgeTip, type CollectionResponse } f
 import { AppBreadcrumbs } from "@/app/component/appBreadcrumbs";
 import { AppHeader } from "@/app/component/appHeader";
 import { sortKnowledgeCards } from "@/features/collection/knowledgeCards";
+import { isDisplayedUnit } from "@/features/learning/app/unitCatalog";
 import { UnknownKnowledgeCard } from "@/features/collection/UnknownKnowledgeCard";
 import { RelatedQuestLinks } from "@/features/collection/RelatedQuestLinks";
 import { knowledgeCardTones as rarityStyle } from "@/features/collection/knowledgeCard.tokens";
@@ -44,8 +45,9 @@ export default function KnowledgeCardsPage() {
     return () => { isMounted = false; };
   }, [status, token, cachedCollection]);
 
+  // 表示対象単元のカードだけを一覧と集計の対象にする（2026-12-02 決定、定義は unitCatalog）。
   const cards = useMemo(
-    () => collection?.knowledgeTips.items ?? [],
+    () => (collection?.knowledgeTips.items ?? []).filter((card) => isDisplayedUnit(card.courseId)),
     [collection]
   );
   const courseOptions = useMemo(() => {
@@ -69,8 +71,8 @@ export default function KnowledgeCardsPage() {
     [cards, selectedCardId]
   );
 
-  const collectedCount = collection?.knowledgeTips.collectedCount ?? 0;
-  const totalCount = collection?.knowledgeTips.totalCount ?? 0;
+  const collectedCount = cards.filter((card) => card.isCollected).length;
+  const totalCount = cards.length;
   const progress = totalCount === 0 ? 0 : Math.round((collectedCount / totalCount) * 100);
   const commonCount = cards.filter((card) => card.isCollected && card.rarity === "COMMON").length;
   const rareCount = cards.filter((card) => card.isCollected && card.rarity === "RARE").length;

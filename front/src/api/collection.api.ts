@@ -9,7 +9,7 @@ export type CollectionKnowledgeTip = {
   relatedQuests: { id: string; title: string }[];
 };
 export type CollectionAchievement = {
-  id: string; category: string; categoryLabel: string; status: AchievementStatus; title: string;
+  id: string; category: string; categoryLabel: string; courseId: string | null; status: AchievementStatus; title: string;
   description: string; conditionLabel: string | null; achievedAt: string | null;
   rarity: AchievementRarity; iconKey: string; isProfileSelected: boolean;
 };

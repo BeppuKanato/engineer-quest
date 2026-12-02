@@ -37,6 +37,20 @@ import {
 import { fetchClientQuery, peekClientQueryData, queryTags, updateClientQueryData } from "@/lib/clientQueryCache";
 import { useUserSession } from "@/app/component/userSession";
 import { learningUnits } from "@/features/learning/app/unitRegistry";
+import { isDisplayedForCourse } from "@/features/learning/app/unitCatalog";
+
+/**
+ * 表示対象単元の絞り（2026-12-02 決定、定義は unitCatalog）：
+ * 非表示単元に紐づく実績は一覧に出さず、空になったカテゴリも落とす。
+ * 実績の定義・解除条件・進捗計算には触らない（表示だけの絞り）。
+ */
+const visibleGroups = (groups: AchievementCategoryGroup[]): AchievementCategoryGroup[] =>
+  groups
+    .map((group) => ({
+      ...group,
+      achievements: group.achievements.filter((achievement) => isDisplayedForCourse(achievement.courseId)),
+    }))
+    .filter((group) => group.achievements.length > 0);
 
 /** 単元に紐づく実績の「対象単元」名。カード面で単元を区別するために使う。 */
 const unitTitleFor = (courseId: string | null) =>
@@ -172,12 +186,12 @@ function AchievementsPageContent() {
   const searchParams = useSearchParams();
   const { status, token } = useUserSession();
   const [cachedAchievements] = useState(() => peekClientQueryData<AchievementsResponse>("achievements"));
-  const [groups, setGroups] = useState<AchievementCategoryGroup[]>(cachedAchievements?.groups ?? []);
+  const [groups, setGroups] = useState<AchievementCategoryGroup[]>(() => visibleGroups(cachedAchievements?.groups ?? []));
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [selectedSeriesKey, setSelectedSeriesKey] = useState<string | null>(null);
   const [targetSeriesKey, setTargetSeriesKey] = useState<string | null>(() => {
     if (!cachedAchievements?.targetAchievementId) return null;
-    return toSeries(cachedAchievements.groups).find((series) => series.levels.some((level) => level.id === cachedAchievements.targetAchievementId))?.key ?? null;
+    return toSeries(visibleGroups(cachedAchievements.groups)).find((series) => series.levels.some((level) => level.id === cachedAchievements.targetAchievementId))?.key ?? null;
   });
   const [profileAchievementId, setProfileAchievementId] = useState<string | null>(cachedAchievements?.profileAchievementId ?? null);
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: AlertColor }>({
@@ -198,10 +212,11 @@ function AchievementsPageContent() {
     fetchClientQuery("achievements", () => getAchievements(token), { staleTimeMs: 300_000, tags: [queryTags.achievements] })
       .then(data => {
         if (!isMounted) return;
-        setGroups(data.groups);
+        const filteredGroups = visibleGroups(data.groups);
+        setGroups(filteredGroups);
         setProfileAchievementId(data.profileAchievementId);
         const targetSeries = data.targetAchievementId
-          ? toSeries(data.groups).find((series) =>
+          ? toSeries(filteredGroups).find((series) =>
               series.levels.some((level) => level.id === data.targetAchievementId)
             )
           : null;
