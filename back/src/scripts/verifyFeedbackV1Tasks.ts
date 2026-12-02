@@ -111,6 +111,55 @@ async function main() {
   // recoveryAttempt is a stub-side bookkeeping field, never in the real body.
   for (const task of enqueued) assert.doesNotThrow(() => feedbackTaskSchema.parse({ feedbackId: task.feedbackId, kind: task.kind, eventId: task.eventId, retryCount: task.retryCount }), "enqueued task must pass the router schema");
   assert.equal(logs.length,4); // prior 2 + manual_retry audit + new generation
+  // A late re-validation that fails with TARGET_NOT_AVAILABLE must re-run
+  // generation once with a refreshed context instead of discarding the
+  // completed text. Race: the recommended unit completes between the request
+  // snapshot and re-validation, so the fresh context no longer lists it.
+  const inputBefore: Input = {
+    learning: { id: "answer-1" }, state: {},
+    actions: [
+      { id: 15, label: "XPを見る", purpose: "振り返り", condition: "表示可能", targetIds: ["profile"] },
+      { id: 20, label: "次の単元を始める", purpose: "学習を続ける", condition: "未着手の単元がある", targetIds: ["unit-x"] },
+    ],
+    targets: { 15: [{ id: "profile", href: "/profile" }], 20: [{ id: "unit-x", href: "/units/bubble-sort" }] },
+    hexad: null, bigGoal: null,
+  };
+  const inputAfter: Input = {
+    ...inputBefore,
+    actions: [
+      { id: 15, label: "XPを見る", purpose: "振り返り", condition: "表示可能", targetIds: ["profile"] },
+      { id: 20, label: "次の単元を始める", purpose: "学習を続ける", condition: "未着手の単元がある", targetIds: [] },
+    ],
+    targets: { 15: [{ id: "profile", href: "/profile" }], 20: [] },
+  };
+  let contextCalls = 0;
+  (contextModule as { buildFeedbackV1Context: unknown }).buildFeedbackV1Context = async () => ({ userId: "user-1", condition: "STANDARD", input: ++contextCalls === 1 ? inputBefore : inputAfter });
+  const race = await feedbackV1("uid", "mission", "event-4", true);
+  assert.equal(race.status, "GENERATING");
+  assert.equal(typeof race.id, "string");
+  const racePayload = { feedbackId: race.id as string, kind: "mission" as const, eventId: "event-4" };
+  let raceGenerations = 0;
+  const racy: typeof generate = async (_input, _call, log) => {
+    raceGenerations++;
+    await log?.({ stage: "analysis", model: "fixture" });
+    // First generation recommends the unit that completes mid-flight; the
+    // refreshed generation must recommend against current targets instead.
+    const first = raceGenerations === 1;
+    const selection = first
+      ? { nextGoal: "次の目標", nextStep: "次の単元を始める", actionLabel: "単元を始める", actionId: 20, targetId: "unit-x", capabilityId: null, purpose: "学習を続ける", reason: "次へ進む", personalizationAdjustment: null }
+      : { nextGoal: "次の目標", nextStep: "XPを見る", actionLabel: "プロフィール", actionId: 15, targetId: "profile", capabilityId: null, purpose: "振り返り", reason: "学習を確認", personalizationAdjustment: null };
+    return {
+      analysis: { currentState: "確認した", understood: [], needsImprovement: [], uncertain: [], conceptClaims: [], evidence: [{ sourceId: "answer-1", fact: "記録", inference: false }] },
+      selection, validation: { valid: true, actionHref: first ? "/units/bubble-sort" : "/profile", candidates: [{ candidateId: "candidate-1", actionHref: first ? "/units/bubble-sort" : "/profile" }] },
+    };
+  };
+  assert.equal(await processFeedbackV1Task(racePayload, racy), "done");
+  const raceRow = rows.get(race.id!);
+  assert.equal(raceRow?.status, "COMPLETED");
+  assert.equal(raceGenerations, 2, "late TARGET_NOT_AVAILABLE must trigger exactly one fresh-context re-generation");
+  assert.equal(raceRow?.runAttempts, 1, "the re-generation stays inside the same run attempt");
+  assert.equal((raceRow?.result as { selection?: { targetId?: string } } | null)?.selection?.targetId, "profile", "the saved result must be the refreshed generation's");
+  assert.equal(logs.some(entry => (entry as { stage?: string }).stage === "target_refresh_retry"), true, "the refresh must be recorded in the call log");
   console.log("PASS: Cloud Tasks generation keys, old task rejection, user-triggered retry and preserved completed results");
 }
 void main().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>prisma.$disconnect());
