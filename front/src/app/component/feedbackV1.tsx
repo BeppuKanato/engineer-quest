@@ -371,6 +371,19 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
   </Stack>;
 }
 
+export type FeedbackV1InteractionType = "PRESENTED" | "VIEWED" | "CLICKED" | "VISIBLE_DURATION" | "REUSED" | "NAVIGATION_SELECTED" | "ARRIVED" | "ARRIVAL_FAILED";
+
+/**
+ * フィードバックへのインタラクション記録（既存の /interactions/log 経路。
+ * FeedbackObservation の内部 log と同じ形）。記録の失敗で画面は止めない。
+ * 未ログイン（試作用ハーネス等）では何もしない。
+ */
+export async function logFeedbackV1Interaction(id: string, type: FeedbackV1InteractionType, data: Record<string, unknown> = {}) {
+  const user = auth.currentUser;
+  if (!user) return;
+  await fetcher(`/feedback-v1/${encodeURIComponent(id)}/interactions/log`, { method: "POST", token: await user.getIdToken(), body: JSON.stringify({ id: crypto.randomUUID(), type, data: { occurredAt: new Date().toISOString(), ...data } }) }).catch(() => {});
+}
+
 export function FeedbackObservation({ id, href, candidates }: { id: string; href?: string | null; candidates?: FeedbackCandidate[] }) {
   const marker = useRef<HTMLSpanElement>(null);
   const serialized = JSON.stringify(candidates ?? [{candidateId:"candidate-1",actionHref:href ?? null}]);
