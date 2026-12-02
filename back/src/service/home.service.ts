@@ -32,6 +32,24 @@ export function homeFeedbackStep(result: Prisma.JsonValue | null) {
   return typeof value === "string" && value.trim() ? value.replace(/\s+/g, " ").trim() : null;
 }
 
+/** 生成済みの主役候補（候補の先頭。フィードバック画面の区切り4で主役として出す候補と
+ * 同じもの）を、行動のボタン先ごと読む。ホームの「次にやること」再掲用。
+ * ボタン先は生成時に検証済みの validation 側の href をそのまま使い、再解決はしない。
+ * 生成・再評価は行わない。 */
+export function homeFeedbackNextStep(result: Prisma.JsonValue | null) {
+  const text = homeFeedbackStep(result);
+  if (!text) return null;
+  const selection = object(object(result).selection);
+  const first = Array.isArray(selection.candidates) ? object(selection.candidates[0]) : {};
+  const labelValue = typeof first.actionLabel === "string" ? first.actionLabel : selection.actionLabel;
+  const actionLabel = typeof labelValue === "string" && labelValue.trim() ? labelValue.replace(/\s+/g, " ").trim() : null;
+  const validation = object(object(result).validation);
+  const validatedFirst = Array.isArray(validation.candidates) ? object(validation.candidates[0]) : {};
+  const hrefValue = typeof validatedFirst.actionHref === "string" ? validatedFirst.actionHref : validation.actionHref;
+  const actionHref = typeof hrefValue === "string" && hrefValue.startsWith("/") && !hrefValue.startsWith("//") && !hrefValue.includes("\\") ? hrefValue : null;
+  return { text, actionLabel, actionHref };
+}
+
 export const getHomeByUser = async (user: {
   id: string; displayName: string | null; selectedMascotId: string; selectedTargetAchievementId: string | null;
 }) => {
@@ -108,6 +126,9 @@ export const getHomeByUser = async (user: {
     today: { recommended, nearAchievements: nearAchievements.map(({ id, title, progress, goal, href, conditionLabel }) => ({ id, title, progress, goal, href, conditionLabel: conditionLabel ?? null })),
       nearCards: overviewUnits.filter(unit => unit.collectedCards > 0 && unit.collectedCards === unit.totalCards - 1) },
     resume: resume ? { ...resume, nextStep: feedback ? homeFeedbackStep(feedback.result) : null } : null,
+    // 直近の完了済みフィードバックの主役候補の再掲（「次にやること」）。進捗由来の
+    // 内容なので、無いときは null のまま返し、画面側は枠ごと出さない。
+    nextStep: feedback ? homeFeedbackNextStep(feedback.result) : null,
     hasInProgressUnit: active.length > 0,
     latestCard,
     questions,

@@ -3,8 +3,10 @@
 // ホームの確定形（2026-11-25 決定群＋2026-11-27 の目標帯の確定）。
 // 上から：目標（学習者が自分で設定した単元ミッション。page がスロットで渡す）→
 // 今日の行動（左＝今日の狙い、右＝今日の復習）→ 前回の続き（再開単元が今日の狙いと
-// 違うときだけ）→ 最近の状況（左＝ストリーク／次の実績／知識カード、右＝学んだ知識を
-// 活かそう）。単元一覧はコース一覧の仕事なのでホームには置かない。
+// 違うときだけ）→ 次にやること（直近のフィードバックの主役候補の再掲。再開単元が
+// あるときは狙い／前回の続きの引用が担うので、そのときは出さない）→ 最近の状況
+// （左＝ストリーク／次の実績／知識カード、右＝学んだ知識を活かそう）。
+// 単元一覧はコース一覧の仕事なのでホームには置かない。
 // 色の意味：青＝行動と現在地、緑＝完了した量、グレー＝操作できない状態だけ。
 import { Box, Button, Chip, Link as MuiLink, Paper, Stack, Typography } from "@mui/material";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
@@ -38,13 +40,20 @@ const S1 = { borderRadius: "18px", border: `1px solid ${HAIRLINE}`, boxShadow: "
 /** 実績の段階表記は「第N段階」で統一する（Lv.表記は出さない）。 */
 const achievementTitle = (title: string) => title.replace(/\s*Lv\.?\s*(\d+)/gi, " 第$1段階").replace(/\s+/g, " ").trim();
 
-/** 前回のフィードバックの「次の一歩」の引用。マスコットのバストアップと並べる。 */
-const FeedbackQuote: React.FC<{ nextStep: string }> = ({ nextStep }) => (
+/** 前回のフィードバックの「次の一歩」の引用。マスコットのバストアップと並べる。
+ * 主役候補に検証済みのボタン先があるときは、候補の行動ボタンも添える
+ * （フィードバック画面の区切り4と同じ行き先）。 */
+const FeedbackQuote: React.FC<{ nextStep: string; action?: { label: string; href: string } | null }> = ({ nextStep, action }) => (
   <Box sx={{ display: "flex", gap: 1.5, alignItems: "flex-end" }}>
     <RobotBust state="normal" width={148} height={102} />
     <Box sx={{ flex: 1, minWidth: 0, border: `1px solid ${HAIRLINE}`, borderRadius: "14px", px: 2, py: 1.5, bgcolor: "#fbfcfe", position: "relative", "&::before": { content: "\"\"", position: "absolute", left: -7, bottom: 26, width: 12, height: 12, bgcolor: "#fbfcfe", borderLeft: `1px solid ${HAIRLINE}`, borderBottom: `1px solid ${HAIRLINE}`, transform: "rotate(45deg)" } }}>
       <Typography sx={{ fontSize: 14, fontWeight: 900, color: PRIMARY }}>次の一歩</Typography>
       <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.7 }}>{nextStep}</Typography>
+      {action && (
+        <Button component={Link} href={action.href} variant="contained" endIcon={<ArrowForwardIcon />} sx={{ mt: 1.5, bgcolor: PRIMARY, fontSize: 14, fontWeight: 900, px: 2, py: 0.75, borderRadius: "10px", boxShadow: "none", "&:hover": { bgcolor: PRIMARY, boxShadow: "none" } }}>
+          {action.label}
+        </Button>
+      )}
     </Box>
   </Box>
 );
@@ -98,6 +107,8 @@ const FreshStartCard: React.FC<{ units: HomeUnit[] }> = ({ units }) => (
 
 export function HomeDashboard({ data, review, goalBand }: { data: HomeResponse; review?: ReactNode; goalBand?: ReactNode }) {
   const { overview, today, resume, week, questions, latestCard } = data;
+  // 主役候補の行動ボタン（ボタン先があるときだけ）。引用の表示位置すべてで同じ行き先を使う。
+  const nextStepAction = data.nextStep?.actionHref ? { label: data.nextStep.actionLabel ?? "開く", href: data.nextStep.actionHref } : null;
   const current = today.recommended;
   const achievement = today.nearAchievements[0];
   const sameUnit = !!(resume && current && resume.id === current.id);
@@ -121,7 +132,7 @@ export function HomeDashboard({ data, review, goalBand }: { data: HomeResponse; 
               <Typography component="h2" sx={{ fontSize: { xs: 24, md: 28 }, fontWeight: 900, lineHeight: 1.3, mt: 0.5 }}>{current.title}</Typography>
               {sameUnit && resume?.nextStep ? (
                 <Box sx={{ mt: 2 }}>
-                  <FeedbackQuote nextStep={resume.nextStep} />
+                  <FeedbackQuote nextStep={resume.nextStep} action={nextStepAction} />
                 </Box>
               ) : (
                 <Box sx={{ mt: 2 }}>
@@ -144,13 +155,29 @@ export function HomeDashboard({ data, review, goalBand }: { data: HomeResponse; 
         <Paper component="section" data-home-section="resume" aria-label="前回の続き" elevation={0} sx={{ ...S1, p: { xs: 2.5, md: 3.5 } }}>
           <Typography sx={{ fontSize: 14, fontWeight: 900, letterSpacing: "0.08em" }}>前回の続き</Typography>
           <Typography component="h2" sx={{ fontSize: 22, fontWeight: 900, lineHeight: 1.35, mt: 0.5 }}>{resume.title}</Typography>
-          {resume.nextStep && <Box sx={{ mt: 2 }}><FeedbackQuote nextStep={resume.nextStep} /></Box>}
+          {resume.nextStep && <Box sx={{ mt: 2 }}><FeedbackQuote nextStep={resume.nextStep} action={nextStepAction} /></Box>}
           <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", mt: 2 }}>
             {resume.nextPhase && <Typography sx={{ fontSize: 16 }}>次は『{resume.nextPhase}』から</Typography>}
             <Button component={Link} href={resume.resumeHref} variant="outlined" endIcon={<ArrowRightAltIcon />} sx={{ fontSize: 16, fontWeight: 900, px: 2.5, py: 1, borderRadius: "12px", color: PRIMARY, borderColor: PRIMARY }}>
               この単元を再開する
             </Button>
           </Box>
+        </Paper>
+      )}
+
+      {/* 次にやること：直近のフィードバックの主役候補の再掲。再開中の単元があるときは
+          狙い／前回の続きの引用が同じ内容とボタンを持つので、独立した枠は再開単元が
+          無いとき（単元を終えて次を始めていない等）だけ出す。進捗由来の内容なので、
+          フィードバックが無ければ枠ごと出さない（2026-11-27 の空状態方針）。 */}
+      {data.nextStep && !resume && (
+        <Paper component="section" data-home-section="next-step" aria-label="次にやること" elevation={0} sx={{ ...S1, p: { xs: 2.5, md: 3.5 } }}>
+          <Typography sx={{ fontSize: 14, fontWeight: 900, letterSpacing: "0.08em", color: PRIMARY }}>次にやること</Typography>
+          <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.7, mt: 1 }}>{data.nextStep.text}</Typography>
+          {nextStepAction && (
+            <Button component={Link} href={nextStepAction.href} variant="contained" endIcon={<ArrowForwardIcon />} sx={{ mt: 2, bgcolor: PRIMARY, fontSize: 16, fontWeight: 900, px: 3, py: 1.25, borderRadius: "12px", boxShadow: "none", "&:hover": { bgcolor: PRIMARY, boxShadow: "none" } }}>
+              {nextStepAction.label}
+            </Button>
+          )}
         </Paper>
       )}
 
