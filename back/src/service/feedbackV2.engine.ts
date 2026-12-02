@@ -18,6 +18,15 @@ const feedbackLevelSchema = z.enum(["FT", "FP", "FR"]);
 const hexadTypeSchema = z.enum(HEXAD_TYPES);
 // Stage1 has its own schema/prompt version: never relabel legacy v8 plans.
 export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-11-26-v9";
+// v18 (2026-12-02): buildRewardContext ported from feedback-tuning — the
+// Stage 2 rewardContext is now derived mechanically from the frozen
+// snapshot (the current unit's UNIT_COMPLETE / KNOWLEDGE_CARD_COUNT /
+// PHASE_COMPLETED achievements in the targets catalogue, linked to
+// progress-making navigation candidates), so the Player slot can name
+// verified action-linked rewards instead of always falling back to
+// collection language. Derivation rules are tuning's, unchanged; when
+// nothing links, the context stays not-provided and adaptationLimits
+// keeps flagging the Player limit.
 // v17 (2026-12-02): currentState made unconditional (always present) in the
 // Stage 2 instruction, the self-check (now 6 points) and the output schema —
 // tuning's v15 currentState-always delta (docs/current-state-always-
@@ -27,10 +36,7 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // version advances to v17 here rather than reusing v16 for changed text.
 // The read path is unchanged: stored v2/v3 results with a null currentState
 // and legacy results still map as before (they never pass through the
-// generation schema). One deliberate app divergence from tuning remains:
-// rewardContext stays not-provided — tuning's buildRewardContext wiring is
-// NOT ported, so the Player slot falls back to collection language and
-// adaptationLimits flags it.
+// generation schema).
 // v16 (2026-12-02): two-slot framing, ported from feedback-tuning
 // feat/two-slot-framing (see docs/two-slot-framing-2026-12-02.md there and
 // 2026-12-02_2スロット_アプリ移植報告.md). Stage 2 also composes meaningText
@@ -38,7 +44,7 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // those two fields and reasonText returns to a common educational reason.
 // Output schema becomes feedback-result-v3 and hexadAudit records the
 // applied types per slot.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-02-v17";
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-02-v18";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v2"),
@@ -247,6 +253,79 @@ function readObservedValue(root: Record<string, unknown>, path: string): unknown
   return value ?? null;
 }
 
+export type VerifiedActionLinkedReward = {
+  candidateId: string;
+  rewardId: string;
+  rewardName: string;
+  /** Achievement condition as written in the frozen catalogue (text before "(condition: …)"). */
+  conditionText: string;
+  /** Machine condition copied from the catalogue, e.g. "UNIT_COMPLETE/null". */
+  conditionCode: string;
+};
+
+const ACTION_LINKED_REWARD_CONDITIONS = new Set(["UNIT_COMPLETE", "KNOWLEDGE_CARD_COUNT", "PHASE_COMPLETED"]);
+
+/**
+ * Derive the rewards each approved candidate verifiably approaches, using
+ * only the frozen snapshot. The achievement catalogue serialized in
+ * `targets` names the current unit's completion / implementation /
+ * card-collection achievements together with their conditions. A navigation
+ * candidate that progresses inside the current, not-yet-completed unit
+ * approaches those achievements. Nothing else is treated as verified:
+ * owned cards (state.cards) say what is already held, not what the next
+ * action earns, and the snapshot carries no streak state.
+ */
+export function buildRewardContext(
+  input: FeedbackV2Input,
+  validated: ReturnType<typeof validateStage1>,
+  all: ResolvedCandidate[],
+): { verifiedActionLinkedRewards: VerifiedActionLinkedReward[]; status: "provided" | "not-provided" } {
+  const empty = { verifiedActionLinkedRewards: [] as VerifiedActionLinkedReward[], status: "not-provided" as const };
+  const unit = obj(obj(input.learning).unit);
+  const unitId = typeof unit.id === "string" ? unit.id : null;
+  const unitTitle = typeof unit.title === "string" ? unit.title : null;
+  if (!unitId || !unitTitle || unit.status === "COMPLETED") return empty;
+  const unitCoreName = unitTitle.split(/[（(]/)[0]?.trim();
+  if (!unitCoreName) return empty;
+  const catalogue = new Map<string, { rewardName: string; conditionText: string; conditionCode: string }>();
+  for (const targets of Object.values(input.targets ?? {})) {
+    for (const target of targets ?? []) {
+      if (!target.id.startsWith("ach-") || catalogue.has(target.id)) continue;
+      const content = target.learningContent ?? "";
+      const match = /\(condition: ([A-Z_]+)\/([^)]*)\)\s*$/.exec(content);
+      if (!match || !ACTION_LINKED_REWARD_CONDITIONS.has(match[1])) continue;
+      if (!content.includes(unitCoreName)) continue;
+      catalogue.set(target.id, {
+        rewardName: target.name ?? target.id,
+        conditionText: content.slice(0, match.index).trim(),
+        conditionCode: `${match[1]}/${match[2]}`,
+      });
+    }
+  }
+  if (!catalogue.size) return empty;
+  // A candidate whose target phase is already completed does not advance the
+  // unit toward these achievements; only progress-making candidates link.
+  const completedPhaseIds = new Set<string>();
+  for (const phases of [obj(input.learning).phases, obj(obj(input.state).unit).phases]) {
+    for (const phase of Array.isArray(phases) ? phases : []) {
+      const row = obj(phase);
+      if (typeof row.id === "string" && row.status === "COMPLETED") completedPhaseIds.add(row.id);
+    }
+  }
+  const byId = new Map(all.map(c => [c.candidateId, c]));
+  const rewards: VerifiedActionLinkedReward[] = [];
+  for (const approved of validated.approvedCandidates) {
+    const candidate = byId.get(approved.candidateId);
+    if (!candidate || candidate.action.kind !== "navigation") continue;
+    if (!candidate.action.href.includes(`/courses/roadmap/${unitId}/`)) continue;
+    if (completedPhaseIds.has(candidate.action.targetId)) continue;
+    for (const [rewardId, reward] of catalogue) {
+      rewards.push({ candidateId: candidate.candidateId, rewardId, ...reward });
+    }
+  }
+  return rewards.length ? { verifiedActionLinkedRewards: rewards, status: "provided" as const } : empty;
+}
+
 /** Only the frozen snapshot can supply context facts. No model-generated facts. */
 export function stage2Input(input: FeedbackV2Input, validated: ReturnType<typeof validateStage1>, all: ResolvedCandidate[]) {
   const ids = new Set([
@@ -323,9 +402,10 @@ export function stage2Input(input: FeedbackV2Input, validated: ReturnType<typeof
       relatedConceptHistory:obj(input.learning).relatedConceptHistory??[],
       referencePosts:obj(input.learning).referencePosts??[],
     },
-    // Current candidate contract has no verified action-linked reward source.
-    // Do not infer opportunities from owned cards or from completion itself.
-    rewardContext: { verifiedActionLinkedRewards: [], status: "not-provided" as const },
+    // Verified rewards are derived mechanically from the frozen snapshot
+    // (see buildRewardContext). Never inferred from owned cards or from
+    // completion itself.
+    rewardContext: buildRewardContext(input, validated, all),
     hexadContext: input.experimentV2.promptContext,
   };
 }
