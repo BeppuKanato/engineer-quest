@@ -6,7 +6,8 @@
 // HexadRouteGuard の認証リダイレクト exempt に既存のプレビュー経路として
 // 含まれているため（ガード側は変更しない）。
 // 表示データは環境変数 NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE のときに
-// useFeedbackV1 が返す feedback-result-v2 形式のフィクスチャ。
+// useFeedbackV1 が返すフィクスチャ（基本は feedback-result-v2 形式、
+// =v3 モードだけ feedback-result-v3 形式で 2スロット付き）。
 // モードは4つ（2026-12-01 の seg5 試作で追加、fix4 で拡張）：
 //   =1      改善点あり（BFS 単元・誤答を含むケース）
 //   =no-gap 改善点なし（全問初回正解ケース。ギャップなしの締め帯と
@@ -17,6 +18,9 @@
 //   =explain 主役候補が「自分の言葉で説明・整理する」種のケース。
 //           相談パネルへの接続を確認するため、このモードのときだけ
 //           AiConsultationPanel（実 API を呼ばない harness 形）も置く
+//   =v3     feedback-result-v3 のケース（2スロット：意味づけ・誘い付き）。
+//           区切り1の意味づけ段落と区切り4の誘い見出しを確認する。
+//           それ以外のモードは v2 形式のままで、従来表示の確認に使う
 // 本採用の際はこのページごと取り除く。
 
 import { Box } from "@mui/material";
