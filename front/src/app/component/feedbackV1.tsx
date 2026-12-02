@@ -48,9 +48,15 @@ export type FeedbackV1Kind = "mission" | "create" | "phase" | "unit";
  *            （meaningText=意味づけ／inviteText=誘い）を持たせる。区切り1の
  *            意味づけ段落と区切り4の誘い見出しの表示確認用。それ以外の
  *            モードは v2 形式（両スロット無し）のまま、従来表示の確認に使う
+ *   "v3d"    feedback-result-v3 のフェーズフィードバックのケース
+ *            （ダイクストラ法・コードの確認、Philanthropist の2スロット）。
+ *            所有者が実機で受けた実生成（2026-12-02 撮影）の見出し・称賛・
+ *            意味づけ・現在地・誘い・次の一歩・理由を写し取り、区切り1の
+ *            意味づけ段落の強調試作（feat/meaning-emphasis-trial）の
+ *            比較撮影に使う。強み・改善点は表示確認用の仮文
  */
 const TRIAL_FIXTURE_MODE = typeof process !== "undefined" ? process.env.NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE : undefined;
-const TRIAL_FIXTURE_ENABLED = TRIAL_FIXTURE_MODE === "1" || TRIAL_FIXTURE_MODE === "no-gap" || TRIAL_FIXTURE_MODE === "generating" || TRIAL_FIXTURE_MODE === "generating-selection" || TRIAL_FIXTURE_MODE === "generating-validation" || TRIAL_FIXTURE_MODE === "explain" || TRIAL_FIXTURE_MODE === "v3";
+const TRIAL_FIXTURE_ENABLED = TRIAL_FIXTURE_MODE === "1" || TRIAL_FIXTURE_MODE === "no-gap" || TRIAL_FIXTURE_MODE === "generating" || TRIAL_FIXTURE_MODE === "generating-selection" || TRIAL_FIXTURE_MODE === "generating-validation" || TRIAL_FIXTURE_MODE === "explain" || TRIAL_FIXTURE_MODE === "v3" || TRIAL_FIXTURE_MODE === "v3d";
 const TRIAL_FIXTURE_RESULT: FeedbackV1Result = (() => {
   const learnBase = "/courses/roadmap/course-algorithm-breadth-first-search-v1/learn";
   const candidate1 = {
@@ -98,6 +104,53 @@ const TRIAL_FIXTURE_V3_RESULT: FeedbackV1Result = {
     inviteText: "残る一点を確かめれば、判断のぶれは消えます。",
   },
 };
+
+/**
+ * feedback-result-v3 のフェーズフィードバック用フィクスチャ（ダイクストラ法・
+ * コードの確認）。所有者が実機で受けた実生成（2026-12-02 撮影）の文面を
+ * 写し取ったもの：見出し・称賛・意味づけ（Philanthropist）・現在地・
+ * 到達点・誘い・次の一歩・理由・固定バーのボタン文言は実生成どおり。
+ * 強み・改善点は写真に写っていないため、表示確認用の仮文を置く。
+ * 結果 id は、アルドの入り口台詞が実機写真と同じ並び（区切り1=「結果が
+ * 出たよ。僕と一緒に、最初から見ていこう。」／区切り2=「キミの現在地、
+ * 地図の上で確かめてみよう。」／区切り4=「ここから先、キミはどう進みたい？
+ * 用意されてる一歩を見てみよう。」）になるよう、台詞選択のハッシュに
+ * 合わせて末尾の番号まで含めて決めた。
+ */
+const TRIAL_FIXTURE_V3D_RESULT: FeedbackV1Result = (() => {
+  const learnBase = "/courses/roadmap/course-algorithm-dijkstra-v1/learn";
+  const candidate1 = {
+    candidateId: "candidate-1",
+    nextStep: "応用問題に進み、別のグラフの最小コストや更新値、候補が空の場合、辺コストの条件、コードの処理順に取り組みましょう。候補値と既存の記録を照らし合わせて考えます。",
+    reason: "候補選択と距離更新の規則を別のグラフや境界条件にも適用し、直前ノードを記録する処理とのつながりも確かめられます。",
+    actionLabel: "この方法を試す",
+    actionHref: `${learnBase}?phase=dijkstra-consolidation`,
+  };
+  const candidate2 = {
+    candidateId: "candidate-2",
+    nextStep: "コードの確認問題を開いて、直前ノードを記録する処理をもう一度確かめる",
+    reason: "記録する場所をもう一度見ることで、応用問題で経路をたどるときの迷いを減らせます。",
+    actionLabel: "コードの確認問題をもう一度解く",
+    actionHref: `${learnBase}?phase=dijkstra-code-check`,
+  };
+  return {
+    id: "trial-feedback-phase-dijkstra-v3-3", status: "COMPLETED", goalSnapshot: null, conceptSnapshot: null,
+    feedback: {
+      currentState: "図の動きの確認とコード確認を終え、ダイクストラ法の次の段階である応用問題へ進むところです。",
+      praise: "動きの確認問題に続いて、ダイクストラ法のコード確認問題を最後まで進めました。候補選択や距離更新、ゴール判定などの処理も確認できました。",
+      praiseHeadline: "コード確認問題まで進みました！",
+      meaningText: "ここで確かめた考え方は、これから学ぶ人がコードを読むときの手がかりにもなります。",
+      strength: "コードの確認では、まだ確定していない場所の中で一番小さい候補を選ぶ処理と、より小さい合計が見つかったときに距離を書き換える処理を、どちらも初回で正しく選べています。ゴールに着いたかを判定する処理も、迷わず選べていました。",
+      strengthHeadline: "候補を選ぶ処理と、距離を更新する処理は、初回から選べている",
+      improvement: "直前ノードをどこで記録するかは、コードの確認では入口だけの確認でした。経路を最後にたどるには、この記録が欠かせません。次の一歩の応用問題で、別のグラフでも同じように記録できるか確かめます。",
+      improvementHeadline: "直前ノードを記録する処理は、応用問題で確かめる",
+      nextGoal: "別のグラフや条件でも、候補選択・距離更新・直前ノードの記録を結び付けて使えるようになりましょう。",
+      inviteText: "応用問題で考え方を確かめれば、後から学ぶ人の迷いを減らすガイドにもなります。",
+      nextStep: candidate1.nextStep, reason: candidate1.reason, actionLabel: candidate1.actionLabel, actionHref: candidate1.actionHref,
+      recommendations: [candidate1, candidate2],
+    },
+  };
+})();
 
 /** 改善点なし（ギャップなし）の試作用フィクスチャ。全問初回正解のケース。 */
 const TRIAL_FIXTURE_NO_GAP_RESULT: FeedbackV1Result = (() => {
@@ -213,6 +266,7 @@ export function useFeedbackV1(kind: FeedbackV1Kind, eventId: string) {
         : TRIAL_FIXTURE_MODE === "generating-validation" ? { ...TRIAL_FIXTURE_GENERATING_RESULT, stage: "validation" as const }
         : TRIAL_FIXTURE_MODE === "explain" ? TRIAL_FIXTURE_EXPLAIN_RESULT
         : TRIAL_FIXTURE_MODE === "v3" ? TRIAL_FIXTURE_V3_RESULT
+        : TRIAL_FIXTURE_MODE === "v3d" ? TRIAL_FIXTURE_V3D_RESULT
         : TRIAL_FIXTURE_RESULT);
       return;
     }
