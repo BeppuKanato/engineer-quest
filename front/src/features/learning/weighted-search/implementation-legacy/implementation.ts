@@ -1,6 +1,6 @@
-import type { PythonTestCase } from "../../../lib/pyodideRunner";
-import { weightedNodes, weightedEdges, weightedHeuristic, type WeightedSearchMode } from "../graphs/weightedSearch";
-import { weightedMaterials } from "./content";
+import type { PythonTestCase } from "../../../../lib/pyodideRunner";
+import { weightedNodes, weightedEdges, weightedHeuristic, type WeightedSearchMode } from "../../graphs/weightedSearch";
+import { weightedMaterials } from "../content";
 type Graph=Record<string, [string, number][]>;
 type WeightedTest=PythonTestCase & {visibility:"display"|"judgement"; graph:Graph; start:string; goal:string; cost:number|null};
 function graphOf(ids: readonly string[], edges:readonly (readonly [string,string,number])[]):Graph {

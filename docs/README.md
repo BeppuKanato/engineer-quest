@@ -53,6 +53,7 @@
 | [BFS フェーズ6](../front/src/features/learning/bfs/consolidation/README.md) | 現行 | Issue #74 の転移・境界ケース・Parsonsの5問、初回結果のタグ別診断、任意復習とソフトゲート。全単元のParsons誤答時の表示は [UI定義 §5.2](concept/learning-player-ui.md#52-質問画面の3段組)（#352） |
 | [BFS 視覚的デバッグ](../front/src/features/learning/bfs/trace/README.md) | 現行 | Issue #76 のD1限定トレース・共通キャンバス再生・停止／上限／最終状態と対応範囲 |
 | [BFS フェーズ7](../front/src/features/learning/bfs/implementation/README.md) | 現行 | プログラム形式（標準入出力）への置き換え（Issue #513）。旧・関数形は implementation-legacy に保存 |
+| [ダイクストラ法・A*探索 フェーズ7](../front/src/features/learning/weighted-search/program/README.md) | 現行 | プログラム形式（標準入出力）への統一（2026-12-02）。旧・関数形は weighted-search/implementation-legacy に保存。実装報告は [weighted-phase7-program-2026-12.md](weighted-phase7-program-2026-12.md) |
 | [BFS 単元フロー](../front/src/features/learning/bfs/unit/README.md) | 現行 | Issue #77 のフェーズ1〜7の接続、遷移3類型、リザルト画面、単元内ナビゲーションと確認手順 |
 
 従来フロー（Course / Mission / Activity）の学習設計文書、概念・設計検討文書、コース設計記録は、2026-11-04 の判断で削除した。従来フローの現在の挙動と教材内容は、実行コード、Prisma schema、seed を正とする。
@@ -82,6 +83,7 @@
 
 | 文書 | 状態 | 用途 |
 | --- | --- | --- |
+| [weighted-phase7-program-2026-12.md](weighted-phase7-program-2026-12.md) | 実装・自動検証（2サイズ撮影は未実施） | ダイクストラ法・A*探索フェーズ7のプログラム形式統一。共通シェル接続、経路の意味判定、旧・関数形のレガシー保存 |
 | [unit-to-create-link-490.md](unit-to-create-link-490.md) | 実装・自動検証・関連あり／なし2サイズ撮影済み | 強化接続2。最終結果の「作るで試す」、公開クエストの関連コース逆引きAPI、検索キーワードとの並立 |
 | [intro-sibling-references-489.md](intro-sibling-references-489.md) | 実装・自動検証・4単元2サイズ撮影済み | 強化接続1。BFSとDFS、棒倒し法と穴掘り法の導入文での相互言及、対象4単元の導入キャプションの教材版管理 |
 | [prediction-questions-bfs-487.md](prediction-questions-bfs-487.md) | 実装・自動検証・実プレビュー2サイズ撮影済み | 強化G1-a。フェーズ2の非採点の予想、BFS4か所、正誤・スキップ後の継続、教材版・採点記録の分離 |
