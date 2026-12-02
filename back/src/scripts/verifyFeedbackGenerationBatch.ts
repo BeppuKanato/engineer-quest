@@ -56,15 +56,18 @@ async function main() {
       : details.hexadContext?.kind === "multi" ? [HEXAD_TYPES[0], HEXAD_TYPES[2]] : [];
     return { model:"test-fixture",responseId:"compose-"+composeCalls,usage:{output_tokens:15},
       output:{
-        schemaVersion:"feedback-result-v2",
+        schemaVersion:"feedback-result-v3",
         praise:"探索範囲の更新を最後までやり切った",praiseHeadline:"範囲の更新をやり切った",
+        meaningText:"更新をやり切ったことが、次の判断の土台になる",
         strength:"比較結果と残す範囲を対応づけて判断できた",strengthHeadline:"比較と範囲の対応づけ",
         improvement:null,improvementHeadline:null,currentState:null,
         nextGoalText:"比較して残す範囲を確かめる",
+        inviteText:"残す範囲を、図でもう一度確かめよう",
         recommendations:[{candidateId:details.approvedCandidates[0].candidateId,
           nextStepText:"図で残す範囲を追う",reasonText:"同じ判断をもう一度確認できる"}],
         hexadAudit:details.hexadContext
-          ? {appliedTypes,rationale:"テスト用の選択"} : null,
+          ? {appliedTypes,rationale:"テスト用の選択",
+             slots:{meaning:appliedTypes,invite:appliedTypes}} : null,
       },
     };
   };
@@ -95,10 +98,17 @@ async function main() {
       .map(line=>JSON.parse(line) as ResultRecord);
     assert.equal(results.length, 34);
     assert(results.every(result => result.status === "success"));
-    // Structured sections (feedback-result-v2) are recorded, and the flat
+    // Structured sections (feedback-result-v3) are recorded, and the flat
     // feedbackText is the text derived from them.
     assert(results.every(result => result.sections?.praiseHeadline === "範囲の更新をやり切った"));
     assert(results.every(result => result.feedbackText?.includes("探索範囲の更新を最後までやり切った")));
+    // Two-slot fields are recorded in the sections, and the per-slot audit
+    // is copied to hexadSlots (null on STANDARD, present otherwise).
+    assert(results.every(result => result.sections?.meaningText === "更新をやり切ったことが、次の判断の土台になる"));
+    assert(results.every(result => result.sections?.inviteText === "残す範囲を、図でもう一度確かめよう"));
+    assert(results.every(result => result.condition === "STANDARD"
+      ? result.hexadSlots === null
+      : Array.isArray(result.hexadSlots?.meaning) && Array.isArray(result.hexadSlots?.invite)));
     const blind = (await readFile(join(out,"classifier-input.jsonl"),"utf8")).trim().split("\n")
       .map(line=>JSON.parse(line) as Record<string,unknown>);
     assert.equal(blind.length, 34);

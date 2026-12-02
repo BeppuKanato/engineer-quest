@@ -160,16 +160,23 @@ export type ResultRecord = {
   promptVersion: string; definitionVersion: string; model: string;
   status: "success" | "error"; createdAt: string;
   nextGoalText?: string; feedbackText?: string;
-  // Structured sections (feedback-result-v2), recorded alongside the derived
-  // flat feedbackText so offline runs keep the learner-facing source of truth.
+  // Structured sections (feedback-result-v3; v2 records lack the two slot
+  // fields), recorded alongside the derived flat feedbackText so offline
+  // runs keep the learner-facing source of truth.
   sections?: {
     praise: string; praiseHeadline: string;
+    // Two-slot framing fields (feedback-result-v3). Absent on v2 records.
+    meaningText?: string;
     strength: string; strengthHeadline: string;
     improvement: string | null; improvementHeadline: string | null;
     currentState: string | null;
+    inviteText?: string;
   };
   recommendations?: { candidateId: string; nextStepText: string; reasonText: string }[];
   appliedTypes?: HexadType[]; hexadRationale?: string | null;
+  // Per-slot applied types from hexadAudit (feedback-result-v3). Null on
+  // STANDARD records and absent on v2 records.
+  hexadSlots?: { meaning: HexadType[]; invite: HexadType[] } | null;
   calls: Array<{ stage: string; model?: string; responseId?: string; usage?: unknown; durationMs?: number }>;
   error?: string;
 };
@@ -270,21 +277,24 @@ export async function runBatch(settings: BatchSettings, outDirInput: string, opt
         }, stage1ByCase.get(job.caseId));
         meta.status = "success";
         meta.nextGoalText = output.composedFeedback.nextGoalText;
-        // feedback-result-v2 has no flat feedbackText on the composed result;
+        // feedback-result-v3 has no flat feedbackText on the composed result;
         // the legacy shape derives it from the structured sections.
         meta.feedbackText = output.feedbackText;
         meta.sections = {
           praise: output.composedFeedback.praise,
           praiseHeadline: output.composedFeedback.praiseHeadline,
+          meaningText: output.composedFeedback.meaningText,
           strength: output.composedFeedback.strength,
           strengthHeadline: output.composedFeedback.strengthHeadline,
           improvement: output.composedFeedback.improvement,
           improvementHeadline: output.composedFeedback.improvementHeadline,
           currentState: output.composedFeedback.currentState,
+          inviteText: output.composedFeedback.inviteText,
         };
         meta.recommendations = output.composedFeedback.recommendations;
         meta.appliedTypes = output.composedFeedback.hexadAudit?.appliedTypes ?? [];
         meta.hexadRationale = output.composedFeedback.hexadAudit?.rationale ?? null;
+        meta.hexadSlots = output.composedFeedback.hexadAudit?.slots ?? null;
         succeeded++;
         successes.set(job.key, meta);
         await appendJsonl(resultPath, meta);
