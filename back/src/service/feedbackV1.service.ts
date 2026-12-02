@@ -53,6 +53,43 @@ function validateGeneratedSelection(input: Input, result: Awaited<ReturnType<typ
 
 export type FeedbackV1Kind = "mission" | "create" | "phase" | "unit";
 
+/**
+ * Display stage of an in-progress generation, for the waiting screen's lines.
+ * The call log's stage names differ between engines (v1: analysis/selection;
+ * v2: support/compose) and include bookkeeping entries; normalize them onto
+ * the four display stages. Call records are written when a call completes, so
+ * the stage reflects the latest finished step: no generation call yet (or only
+ * bookkeeping entries such as manual_retry) reads as "preparing". Unknown
+ * future stage names also fall back to "preparing" rather than failing.
+ */
+export type FeedbackGenerationStage = "preparing" | "analysis" | "selection" | "validation";
+const GENERATION_STAGE_BY_LOG_STAGE: Record<string, FeedbackGenerationStage> = {
+  analysis: "analysis",
+  support: "analysis",
+  "support-plan-reused": "analysis",
+  "support-plan-validated": "analysis",
+  "source-id-validation": "analysis",
+  selection: "selection",
+  compose: "selection",
+  validation: "validation",
+};
+async function generationStage(feedbackId: string): Promise<FeedbackGenerationStage> {
+  try {
+    const latest = await prisma.feedbackV1Call.findFirst({
+      where: { feedbackId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { data: true },
+    });
+    const data = latest?.data;
+    const raw = data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Record<string, unknown>).stage : undefined;
+    return typeof raw === "string" ? GENERATION_STAGE_BY_LOG_STAGE[raw] ?? "preparing" : "preparing";
+  } catch {
+    // Stage is display-only progress information; never fail the response for it.
+    return "preparing";
+  }
+}
+
 // New-flow events are identified by the progress row plus its completion time,
 // so re-completing the same phase/unit later is a distinct feedback event.
 async function resolveEventKey(userId: string, kind: FeedbackV1Kind, eventId: string): Promise<string> {
@@ -146,7 +183,8 @@ export async function feedbackV1(firebaseUid: string, kind: FeedbackV1Kind, even
     })().catch(error => console.error("feedback_v1_persistence_failed", { id, error }));
   }
   if (!row) throw new AppError(404, "FEEDBACK_NOT_FOUND", "Feedback not found");
-  return response(row);
+  const stage = row.status === "GENERATING" ? await generationStage(row.id) : null;
+  return response(row, stage);
 }
 
 /** Manually retry a FAILED feedback using its original saved input. */
@@ -231,7 +269,7 @@ export async function processFeedbackV1Task(
   }
 }
 
-function response(row: { id: string; status: string; createdAt: Date; generatedAt: Date | null; result: Prisma.JsonValue | null; input?: Prisma.JsonValue }) {
+function response(row: { id: string; status: string; createdAt: Date; generatedAt: Date | null; result: Prisma.JsonValue | null; input?: Prisma.JsonValue }, stage: FeedbackGenerationStage | null = null) {
   const result = row.result as unknown as (Awaited<ReturnType<typeof generate>> & { feedbackText?: string }) | null;
   const learning = (row.input as unknown as { learning?: { conceptSnapshot?: unknown } } | undefined)?.learning;
   const goal = (row.input as unknown as Input | null)?.bigGoal;
@@ -251,7 +289,7 @@ function response(row: { id: string; status: string; createdAt: Date; generatedA
     currentState?: string | null;
   } | null } | null)?.composedFeedback ?? null;
   const structured = composed?.schemaVersion === "feedback-result-v2" ? composed : null;
-  return { conceptSnapshot: learning?.conceptSnapshot ?? null, goalSnapshot, id: row.id, status: row.status, source: "GENERATED", requestedAt: row.createdAt.toISOString(), completedAt: row.generatedAt?.toISOString() ?? null,
+  return { conceptSnapshot: learning?.conceptSnapshot ?? null, goalSnapshot, id: row.id, status: row.status, stage, source: "GENERATED", requestedAt: row.createdAt.toISOString(), completedAt: row.generatedAt?.toISOString() ?? null,
     feedback: result ? { praise: structured?.praise ?? null, praiseHeadline: structured?.praiseHeadline ?? null, strength: structured?.strength ?? null, strengthHeadline: structured?.strengthHeadline ?? null, improvement: structured?.improvement ?? null, improvementHeadline: structured?.improvementHeadline ?? null, currentState: structured ? structured.currentState ?? null : result.analysis.currentState, explanation: result.feedbackText ?? null, nextGoal: result.selection.nextGoal, nextStep: result.selection.nextStep, reason: result.selection.reason, actionType: "V1_ACTION", actionLabel: result.selection.actionLabel, actionHref: result.validation.actionHref, recommendations: (result.selection.candidates ?? [result.selection]).map((candidate, index) => ({
       candidateId: result.validation.candidates?.[index]?.candidateId ?? `candidate-${index+1}`,
       nextStep: candidate.nextStep, reason: candidate.reason, actionLabel: candidate.actionLabel,
