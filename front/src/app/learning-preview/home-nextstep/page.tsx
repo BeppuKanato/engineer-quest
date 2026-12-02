@@ -59,6 +59,7 @@ const withNextStep = (): HomeResponse => {
       text: "幅優先探索で身につけた「近い順に広げる」考え方を、ダンジョンの最短脱出で使ってみよう",
       actionLabel: "発展ミッションに挑戦する",
       actionHref: "/missions",
+      inviteText: "身につけた考え方を、実際の課題で試せます。",
     },
   };
 };

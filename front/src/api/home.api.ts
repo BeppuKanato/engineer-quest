@@ -12,7 +12,7 @@ export type HomeResponse = {
   today: { recommended: HomeUnit | null; nearAchievements: { id: string; title: string; progress: number; goal: number; href: string; conditionLabel: string | null }[]; nearCards: HomeUnit[] };
   resume: (HomeUnit & { nextStep: string | null }) | null;
   /** 直近の完了済みフィードバックの主役候補の再掲（「次にやること」）。無いときは null。 */
-  nextStep: { text: string; actionLabel: string | null; actionHref: string | null } | null;
+  nextStep: { text: string; actionLabel: string | null; actionHref: string | null; inviteText: string | null } | null;
   hasInProgressUnit: boolean;
   week: { streakDays: number; days: { date: string; label: string; learned: boolean; isToday: boolean }[] };
   latestCard: { title: string; label: string; rarity: string; courseTitle: string | null } | null;

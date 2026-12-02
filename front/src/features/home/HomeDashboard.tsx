@@ -172,6 +172,9 @@ export function HomeDashboard({ data, review, goalBand }: { data: HomeResponse; 
       {data.nextStep && !resume && (
         <Paper component="section" data-home-section="next-step" aria-label="次にやること" elevation={0} sx={{ ...S1, p: { xs: 2.5, md: 3.5 } }}>
           <Typography sx={{ fontSize: 14, fontWeight: 900, letterSpacing: "0.08em", color: PRIMARY }}>次にやること</Typography>
+          {data.nextStep.inviteText && (
+            <Typography sx={{ fontSize: 20, fontWeight: 900, lineHeight: 1.5, mt: 1 }}>{data.nextStep.inviteText}</Typography>
+          )}
           <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.7, mt: 1 }}>{data.nextStep.text}</Typography>
           {nextStepAction && (
             <Button component={Link} href={nextStepAction.href} variant="contained" endIcon={<ArrowForwardIcon />} sx={{ mt: 2, bgcolor: PRIMARY, fontSize: 16, fontWeight: 900, px: 3, py: 1.25, borderRadius: "12px", boxShadow: "none", "&:hover": { bgcolor: PRIMARY, boxShadow: "none" } }}>
