@@ -120,13 +120,15 @@ const CARD_COURSES = [
 // Issue #471: 単元21件・横断10件・作る19件と、狙える目標の条件を検証する。
 // ステージ4（実績の再構成）: 単元ごとに4種（単元完了／最終ミッションクリア／
 // ノーヒントクリア／ほぼ自力でノーヒントクリア）となり、総数は 60 → 69 件。
+// 2026-12-02: 作る系（CREATE_QUEST）の実績20件を全削除した。発展ミッションに
+// 対応する実績が存在しないため、一度消して作り直す判断（Kanato）。総数は 69 → 49 件。
 const normalAchievements = achievementSeed.filter(a => !a.isSecret);
-assert.equal(achievementSeed.length, 69);
-assert.equal(normalAchievements.length, 65);
-for (const [rarity, count] of [[Rarity.COMMON, 14], [Rarity.RARE, 20], [Rarity.EPIC, 29], [Rarity.LEGENDARY, 2]] as const) {
+assert.equal(achievementSeed.length, 49);
+assert.equal(normalAchievements.length, 46);
+for (const [rarity, count] of [[Rarity.COMMON, 11], [Rarity.RARE, 12], [Rarity.EPIC, 21], [Rarity.LEGENDARY, 2]] as const) {
   assert.equal(normalAchievements.filter((achievement) => achievement.rarity === rarity).length, count, rarity);
 }
-assert.equal(normalAchievements.filter((achievement) => achievement.category === "CREATE_QUEST").length, 19);
+assert.equal(normalAchievements.filter((achievement) => achievement.category === "CREATE_QUEST").length, 0);
 for (const course of CARD_COURSES) {
   const achievements = achievementSeed.filter((achievement) => achievement.courseId === course.courseId);
   assert.equal(achievements.length, 4, course.courseId);
@@ -142,10 +144,10 @@ for (const course of CARD_COURSES) {
 }
 assert.equal(achievementSeed.some((achievement) => achievement.conditionType === Condition.PHASE_FIRST_ATTEMPT_PERFECT), false);
 const secrets = achievementSeed.filter(a => a.isSecret);
-assert.equal(secrets.length, 4);
+assert.equal(secrets.length, 3);
 assert.deepEqual(secrets.map(a => [a.conditionType, a.conditionValue, a.rarity, a.sortOrder]), [
   [Condition.BOARD_SAVED_ME_COUNT, 1, Rarity.EPIC, 900], [Condition.DAILY_REVIEW_CORRECT_STREAK, 3, Rarity.RARE, 901],
-  [Condition.EPIC_KNOWLEDGE_CARD_COUNT, 1, Rarity.RARE, 902], [Condition.CREATE_QUEST_PERSONAL_BEST, 1, Rarity.RARE, 903],
+  [Condition.EPIC_KNOWLEDGE_CARD_COUNT, 1, Rarity.RARE, 902],
 ]);
 const allUnits = achievementSeed.find((achievement) => achievement.id === "ach-unit-count-lv3");
 assert.ok(allUnits);

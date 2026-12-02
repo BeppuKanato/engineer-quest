@@ -5,7 +5,6 @@ import {
   type Prisma,
 } from "@prisma/client";
 
-import { createQuestSeed } from "./createQuestSeed";
 import { BFS_COURSE_ID, BINARY_SEARCH_COURSE_ID, BUBBLE_SORT_COURSE_ID, DFS_COURSE_ID, GREEDY_COINS_COURSE_ID, MAZE_DIGGING_COURSE_ID, WALL_EXTENSION_COURSE_ID } from "./knowledgeCardSeed";
 
 const levelRarity = [
@@ -47,45 +46,10 @@ const countSeries = ({
     sortOrder: sortOrder + index,
   }));
 
-const createQuestAchievements: Prisma.AchievementUncheckedCreateInput[] =
-  createQuestSeed.flatMap((quest, index) => [
-    {
-      id: `ach-create-${quest.id}-advanced`,
-      category: AchievementCategory.CREATE_QUEST,
-      conditionType: AchievementConditionType.CREATE_QUEST_SCORE,
-      conditionValue: 75,
-      createQuestId: quest.id,
-      title: `${quest.title}・発展達成`,
-      description: `${quest.title}で75点以上を獲得し、追加要件にも対応した証です。`,
-      rarity: AchievementRarity.RARE,
-      iconKey: "build",
-      isSecret: false,
-      sortOrder: 300 + index * 2,
-    },
-    {
-      id: `ach-create-${quest.id}-perfect`,
-      category: AchievementCategory.CREATE_QUEST,
-      conditionType: AchievementConditionType.CREATE_QUEST_SCORE,
-      conditionValue: 100,
-      createQuestId: quest.id,
-      title: `${quest.title}・完全達成`,
-      description: `${quest.title}の全要件を満たし、100点を獲得した証です。`,
-      rarity: AchievementRarity.EPIC,
-      iconKey: "perfect",
-      isSecret: false,
-      sortOrder: 301 + index * 2,
-    },
-  ]);
-
 export const achievementSeed: Prisma.AchievementUncheckedCreateInput[] = [
   { id: "ach-secret-first-saved-me", title: "はじめての「助かった」", description: "自分の掲示板の投稿に「助かった」の反応をもらった証です。", category: AchievementCategory.LEARNING_ACTION, conditionType: AchievementConditionType.BOARD_SAVED_ME_COUNT, conditionValue: 1, rarity: AchievementRarity.EPIC, iconKey: "achievement", isSecret: true, sortOrder: 900 },
   { id: "ach-secret-review-three-correct", title: "復習3連続正解", description: "今日の復習で3日連続正解した証です。", category: AchievementCategory.LEARNING_ACTION, conditionType: AchievementConditionType.DAILY_REVIEW_CORRECT_STREAK, conditionValue: 3, rarity: AchievementRarity.RARE, iconKey: "challenge", isSecret: true, sortOrder: 901 },
   { id: "ach-secret-first-epic-card", title: "エピックとの出会い", description: "エピックの知識カードを初めて手に入れた証です。", category: AchievementCategory.COLLECTION, conditionType: AchievementConditionType.EPIC_KNOWLEDGE_CARD_COUNT, conditionValue: 1, rarity: AchievementRarity.RARE, iconKey: "knowledge", isSecret: true, sortOrder: 902 },
-  { id: "ach-secret-personal-best", title: "自己ベスト更新", description: "同じ作る課題への再提出で、過去の自己最高点を超えた証です。", category: AchievementCategory.CREATE_QUEST, conditionType: AchievementConditionType.CREATE_QUEST_PERSONAL_BEST, conditionValue: 1, rarity: AchievementRarity.RARE, iconKey: "build", isSecret: true, sortOrder: 903 },
-  ...countSeries({ id: "ach-create-complete", title: "機能ビルダー", description: "{count}種類の作る課題で基本要件を達成した証です。", category: AchievementCategory.CREATE_QUEST, conditionType: AchievementConditionType.CREATE_QUEST_COMPLETED_COUNT, values: [1, 3, createQuestSeed.length], sortOrder: 200, iconKey: "build" }),
-  ...countSeries({ id: "ach-create-optional", title: "追加要件ハンター", description: "異なる追加要件を{count}件達成した証です。", category: AchievementCategory.CREATE_QUEST, conditionType: AchievementConditionType.CREATE_QUEST_OPTIONAL_REQUIREMENT_COUNT, values: [5, 10, createQuestSeed.reduce((sum, quest) => sum + quest.requirements.filter((requirement) => requirement.kind === "OPTIONAL").length, 0)], sortOrder: 220, iconKey: "challenge" }),
-  ...countSeries({ id: "ach-create-perfect", title: "パーフェクトビルダー", description: "{count}種類の作る課題で100点を獲得した証です。", category: AchievementCategory.CREATE_QUEST, conditionType: AchievementConditionType.CREATE_QUEST_PERFECT_COUNT, values: [1, 3, createQuestSeed.length], sortOrder: 240, iconKey: "perfect" }),
-  ...createQuestAchievements,
   ...countSeries({ id: "ach-unit-count", title: "単元探求者", description: "{count}個の単元を完了した証です。解法例を見たクリアだけの単元は数えません。", category: AchievementCategory.COURSE_COMPLETE, conditionType: AchievementConditionType.UNIT_COMPLETED_COUNT, values: [1, 3, 7], sortOrder: 60, iconKey: "course" }).map((achievement, index) => index === 2 ? { ...achievement, title: "全単元制覇", description: "7個の単元をすべて完了した証です。解法例を見たクリアだけの単元は数えません。", rarity: AchievementRarity.LEGENDARY } : achievement),
   { id: "ach-unit-bfs-complete", category: AchievementCategory.COURSE_COMPLETE, conditionType: AchievementConditionType.UNIT_COMPLETE, courseId: BFS_COURSE_ID, title: "幅優先探索を修得した", description: "幅優先探索（BFS）の単元を最後まで完了した証です。解法例を見たクリアでは、この実績は付きません。", rarity: AchievementRarity.COMMON, iconKey: "course", isSecret: false, sortOrder: 110 },
   { id: "ach-phase-bfs-implementation-clear", category: AchievementCategory.LEARNING_ACTION, conditionType: AchievementConditionType.PHASE_COMPLETED, courseId: BFS_COURSE_ID, phaseKey: "bfs-implementation", title: "最終ミッションクリア", description: "幅優先探索の最終ミッションを完了し、すべてのテストを通過した証です。選んだ書き方のレベルは問いません。解法例を見たクリアでは、この実績は付きません。", rarity: AchievementRarity.RARE, iconKey: "build", isSecret: false, sortOrder: 320 },

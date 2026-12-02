@@ -49,7 +49,7 @@ const evaluate = () => evaluateAchievementsForUser(owner);
 const review = (date: string, correct: boolean | null, userId = owner) => ({ userId, reviewDate: new Date(date + "T00:00:00Z"), answeredAt: correct === null ? null : now, correct });
 const submit = (questId: string, score: number, second: number, userId = owner) => ({ userId, questId, score, submittedAt: new Date(now.getTime() + second * 1000) });
 async function main() {
-  assert.equal(definitions.length, 4);
+  assert.equal(definitions.length, 3);
   assert.deepEqual(await evaluate(), []);
   assert.deepEqual((await getAchievementsByUser(user)).groups, []);
   assert.equal((await getCollectionByUser(user)).achievements.totalCount, 0, "未解除は存在と件数も非開示");
@@ -64,13 +64,15 @@ async function main() {
   assert.deepEqual(await evaluate(), []);
   reviews.push(review("2026-11-19", true), review("2026-11-20", true)); assert.deepEqual(await evaluate(), []);
   reviews.push(review("2026-11-21", true)); assert.deepEqual((await evaluate()).map(a => a.id), ["ach-secret-review-three-correct"]);
+  // 作る系シークレット（自己ベスト更新）は 2026-12-02 に seed から削除済み。
+  // 作る課題の提出では、もはやどのシークレット実績も付与されない。
   submissions.push(submit("q1", 80, 1), submit("q1", 60, 2), submit("q1", 80, 3), submit("q2", 100, 4), submit("q1", 100, 5, "other")); assert.deepEqual(await evaluate(), []);
-  submissions.push(submit("q1", 90, 6)); assert.deepEqual((await evaluate()).map(a => a.id), ["ach-secret-personal-best"]);
+  submissions.push(submit("q1", 90, 6)); assert.deepEqual(await evaluate(), []);
   reactions.length = 0; cards.length = 0; reviews.push(review("2026-11-22", false)); submissions.push(submit("q1", 50, 7));
-  assert.deepEqual(await evaluate(), [], "解除後も保持し、重複付与しない"); assert.equal(held.size, 4);
+  assert.deepEqual(await evaluate(), [], "解除後も保持し、重複付与しない"); assert.equal(held.size, 3);
   const achievements = (await getAchievementsByUser(user)).groups.flatMap(group => group.achievements);
-  assert.equal(achievements.length, 4); assert.ok(achievements.every(a => a.status === "achieved" && a.conditionLabel && a.title !== "???"));
-  const collection = await getCollectionByUser(user); assert.equal(collection.achievements.totalCount, 4); assert.ok(collection.achievements.items.every(a => a.status === "achieved"));
+  assert.equal(achievements.length, 3); assert.ok(achievements.every(a => a.status === "achieved" && a.conditionLabel && a.title !== "???"));
+  const collection = await getCollectionByUser(user); assert.equal(collection.achievements.totalCount, 3); assert.ok(collection.achievements.items.every(a => a.status === "achieved"));
   assert.deepEqual(learning, beforeLearning, "復習実績の評価は学習進捗・評価証拠を書き換えない");
   assert.equal(reviewCorrectStreak([review("2027-12-31", true), review("2028-01-01", true), review("2028-01-02", true)]), 3);
   assert.equal(reviewCorrectStreak([review("2028-02-28", true), review("2028-02-29", true), review("2028-03-01", true)]), 3);
@@ -79,6 +81,6 @@ async function main() {
   assert.equal(proof([submit("q", 0, 1), submit("q", 10, 2)]), 1);
   assert.equal(proof([submit("q", 80, 1), submit("q", 90, 1)]), 0, "同時刻の初回群だけでは前後を推測しない");
   assert.equal(proof([submit("q", 90, 1), submit("q", 80, 2), submit("q", 85, 3)]), 0);
-  console.log("PASS: four secret achievements, owner-only received SAVED_ME (not self/other/LIKE/HELPFUL), answered review-date streak with gaps/wrong/year/leap boundaries, owned epic card, per-quest historical best, first/tie/lower/same-time exclusion, retained awards, hidden rows/counts, Japanese labels and no learning/evidence writes.");
+  console.log("PASS: three secret achievements, owner-only received SAVED_ME (not self/other/LIKE/HELPFUL), answered review-date streak with gaps/wrong/year/leap boundaries, owned epic card, personal-best helper first/tie/lower/same-time exclusion, retained awards, hidden rows/counts, Japanese labels and no learning/evidence writes.");
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
