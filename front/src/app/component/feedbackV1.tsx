@@ -37,14 +37,16 @@ export type FeedbackV1Kind = "mission" | "create" | "phase" | "unit";
  *            ケースとして praise / strength を書き、推薦は次の到達点へ進む行動にする。
  *            seg5 試作のギャップなし表示を確認するため）
  *   "generating" 生成中（status=GENERATING、feedback=null。待ち時間中の表示を
- *            確認するため）
+ *            確認するため。stage は analysis＝記録の確認の台詞）
+ *   "generating-selection" 生成中・stage=selection（文章の整えの台詞）
+ *   "generating-validation" 生成中・stage=validation（最後の確認の台詞）
  *   "explain" 主役候補が「自分の言葉で説明・整理する」種（capabilityId=
  *            explain-reasoning の self_action。actionHref は null）のケース。
  *            相談パネルへの接続（fix4）を確認するため、recommendation に
  *            capabilityId の並びも持たせる
  */
 const TRIAL_FIXTURE_MODE = typeof process !== "undefined" ? process.env.NEXT_PUBLIC_FEEDBACK_TRIAL_FIXTURE : undefined;
-const TRIAL_FIXTURE_ENABLED = TRIAL_FIXTURE_MODE === "1" || TRIAL_FIXTURE_MODE === "no-gap" || TRIAL_FIXTURE_MODE === "generating" || TRIAL_FIXTURE_MODE === "explain";
+const TRIAL_FIXTURE_ENABLED = TRIAL_FIXTURE_MODE === "1" || TRIAL_FIXTURE_MODE === "no-gap" || TRIAL_FIXTURE_MODE === "generating" || TRIAL_FIXTURE_MODE === "generating-selection" || TRIAL_FIXTURE_MODE === "generating-validation" || TRIAL_FIXTURE_MODE === "explain";
 const TRIAL_FIXTURE_RESULT: FeedbackV1Result = (() => {
   const learnBase = "/courses/roadmap/course-algorithm-breadth-first-search-v1/learn";
   const candidate1 = {
@@ -112,9 +114,10 @@ const TRIAL_FIXTURE_NO_GAP_RESULT: FeedbackV1Result = (() => {
   };
 })();
 
-/** 生成中の試作用フィクスチャ。feedback は null で、画面は生成待ち表示になる。 */
+/** 生成中の試作用フィクスチャ。feedback は null で、画面は生成待ち表示になる。
+ *  基準の段階は analysis（記録の確認）。selection / validation はモード側で差し替える。 */
 const TRIAL_FIXTURE_GENERATING_RESULT: FeedbackV1Result = {
-  id: "trial-feedback-generating", status: "GENERATING", goalSnapshot: null, conceptSnapshot: null, feedback: null,
+  id: "trial-feedback-generating", status: "GENERATING", stage: "analysis", goalSnapshot: null, conceptSnapshot: null, feedback: null,
 };
 
 /**
@@ -187,6 +190,8 @@ export function useFeedbackV1(kind: FeedbackV1Kind, eventId: string) {
     if (TRIAL_FIXTURE_ENABLED) {
       setResult(TRIAL_FIXTURE_MODE === "no-gap" ? TRIAL_FIXTURE_NO_GAP_RESULT
         : TRIAL_FIXTURE_MODE === "generating" ? TRIAL_FIXTURE_GENERATING_RESULT
+        : TRIAL_FIXTURE_MODE === "generating-selection" ? { ...TRIAL_FIXTURE_GENERATING_RESULT, stage: "selection" as const }
+        : TRIAL_FIXTURE_MODE === "generating-validation" ? { ...TRIAL_FIXTURE_GENERATING_RESULT, stage: "validation" as const }
         : TRIAL_FIXTURE_MODE === "explain" ? TRIAL_FIXTURE_EXPLAIN_RESULT
         : TRIAL_FIXTURE_RESULT);
       return;
