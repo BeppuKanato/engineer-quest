@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
-import { getHomeByUser, homeFeedbackStep } from "../service/home.service";
+import { getHomeByUser, homeFeedbackNextStep, homeFeedbackStep } from "../service/home.service";
 import definitions from "../learning/feedback/concepts.json";
 import { knowledgeCardSeed } from "../../prisma/seedData/knowledgeCardSeed";
 import { achievementSeed } from "../../prisma/seedData/achievementSeed";
@@ -39,7 +39,8 @@ db.achievement = readOnly({ findMany: async () => [...achievementSeed, { ...achi
 db.userAchievement = readOnly({ count: async () => 0 });
 db.feedbackV1 = readOnly({ findFirst: async ({ where, select }: Prisma.FeedbackV1FindFirstArgs) => {
   assert.deepEqual(where, { userId: owner, status: "COMPLETED" }); assert.deepEqual(select, { result: true });
-  return populated ? { result: { selection: { candidates: [{ nextStep: "次の問題を\n確かめよう" }] } } } : null;
+  return populated ? { result: { selection: { candidates: [{ nextStep: "次の問題を\n確かめよう", actionLabel: "問題を開く" }] },
+    validation: { actionHref: "/fallback", candidates: [{ candidateId: "candidate-1", actionHref: "/courses/roadmap/dfs/learn?phase=check" }] } } } : null;
 } });
 db.questPost = readOnly({ findMany: async ({ where, take }: Prisma.QuestPostFindManyArgs) => {
   // 掲示板欄は「修了した単元の未解決の質問」だけを引く（自分の投稿は除く）。
@@ -59,6 +60,7 @@ async function main() {
     assert.equal(home.resume?.id, dfs.courseId, "開始日ではなく最近更新した単元に戻る");
     assert.equal(home.resume?.nextPhase, dfs.phases[2].formalName); assert.ok(home.resume?.resumeHref.endsWith(`?phase=${dfs.phases[2].id}`));
     assert.equal(home.resume?.nextStep, "次の問題を 確かめよう"); assert.equal(home.today.recommended?.id, dfs.courseId);
+    assert.deepEqual(home.nextStep, { text: "次の問題を 確かめよう", actionLabel: "問題を開く", actionHref: "/courses/roadmap/dfs/learn?phase=check" }, "主役候補は候補別の検証済み href を優先する");
     assert.equal(home.today.nearCards[0]?.id, bfs.courseId); assert.equal(home.today.nearCards[0]?.collectedCards, 2);
     assert.ok(home.today.nearAchievements.length > 0 && home.today.nearAchievements.length <= 2);
     assert.ok(home.today.nearAchievements.every(a => a.progress > 0 && a.progress < a.goal));
@@ -72,7 +74,7 @@ async function main() {
     assert.equal(home.latestCard?.title, expectedLatest.title); assert.equal(home.latestCard?.courseTitle, bfs.title);
     populated = false;
     const empty = await getHomeByUser(user);
-    assert.equal(empty.resume, null); assert.equal(empty.hasInProgressUnit, false); assert.equal(empty.today.recommended?.id, definitions[0].courseId);
+    assert.equal(empty.resume, null); assert.equal(empty.nextStep, null, "フィードバックが無ければ再掲も無い"); assert.equal(empty.hasInProgressUnit, false); assert.equal(empty.today.recommended?.id, definitions[0].courseId);
     // 初回でも「次の実績」は消さない（空状態方針：場所と目標は常設）。進捗0の未達成実績から出す。
     assert.deepEqual(empty.today.nearAchievements.map(a => [a.id, a.progress]), [["ach-create-complete-lv1", 0], ["ach-create-complete-lv2", 0]]);
     assert.deepEqual(empty.today.nearCards, []); assert.deepEqual(empty.questions, []);
@@ -86,6 +88,12 @@ async function main() {
     assert.equal(done.questions[0]?.courseTitle, dfs.title); assert.equal(done.questions[1]?.commentCount, 2);
     assert.equal(homeFeedbackStep({ selection: { nextStep: "旧形式の一歩" } }), "旧形式の一歩");
     assert.equal(homeFeedbackStep({ selection: { candidates: [{ nextStep: " " }] } }), null); assert.equal(homeFeedbackStep(null), null);
+    assert.deepEqual(homeFeedbackNextStep({ selection: { nextStep: "旧形式の一歩", actionLabel: "開く" }, validation: { actionHref: "/legacy" } }),
+      { text: "旧形式の一歩", actionLabel: "開く", actionHref: "/legacy" }, "候補が無い旧形式は selection 側と validation.actionHref に落ちる");
+    assert.deepEqual(homeFeedbackNextStep({ selection: { candidates: [{ nextStep: "一歩", actionLabel: "進む" }] } }),
+      { text: "一歩", actionLabel: "進む", actionHref: null }, "検証済み href が無ければボタン先は null");
+    assert.equal(homeFeedbackNextStep({ selection: { candidates: [{ nextStep: " " }] } }), null); assert.equal(homeFeedbackNextStep(null), null);
+    assert.equal(homeFeedbackNextStep({ selection: { nextStep: "一歩" }, validation: { actionHref: "https://example.com" } })?.actionHref, null, "外部 URL はボタン先にしない");
     console.log("PASS: home integration read-only owner scopes, 9 units/27 cards, most recently updated phase resume, real evaluator progress, near cards, stored feedback, latest collected card, unresolved questions in completed units ordered by fewest answers, empty state, JST cross-month week and yesterday grace.");
   } finally { mock.timers.reset(); }
 }
