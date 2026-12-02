@@ -2,7 +2,6 @@
 
 import { FeedbackDestination } from "@/app/component/feedbackV1";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
-import BoltIcon from "@mui/icons-material/Bolt";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
@@ -67,12 +66,6 @@ const eventMeta: Record<
     bgcolor: "#f3e8ff",
     icon: <EmojiEventsIcon fontSize="small" />,
   },
-  exp_gained: {
-    label: "EXP",
-    color: "#d97706",
-    bgcolor: "#fffbeb",
-    icon: <BoltIcon fontSize="small" />,
-  },
   knowledge_tip_acquired: {
     label: "Card",
     color: "#7c3aed",
@@ -115,11 +108,6 @@ const formatDayKey = (date: Date) =>
 
 const formatTime = (value: string) =>
   new Date(value).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
-
-const sumExp = (events: HistoryEvent[]) =>
-  events
-    .filter((event) => event.type === "exp_gained")
-    .reduce((total, event) => total + (event.amount ?? Number(event.title.match(/\d+/)?.[0] ?? 0)), 0);
 
 const createRecentDays = (baseDate: Date) =>
   Array.from({ length: 7 }, (_, index) => {
@@ -182,29 +170,16 @@ export default function HistoryPage() {
       };
     });
 
-    let cumulativeExp = 0;
-    const dailyExp = recentDays.map((date) => {
-      const key = formatDayKey(date);
-      cumulativeExp += sumExp(events.filter((event) => formatDayKey(new Date(event.occurredAt)) === key));
-      return {
-        key,
-        label: weekdays[date.getDay()],
-        value: cumulativeExp,
-      };
-    });
-
     const monthlyCounts = {
       activity: getLearningCount(currentMonthEvents),
       missions: currentMonthEvents.filter((event) => event.type === "mission_completed" || event.type === "unit_completed").length,
       cards: currentMonthEvents.filter((event) => event.type === "knowledge_tip_acquired").length,
-      exp: sumExp(currentMonthEvents),
     };
 
     const previousCounts = {
       activity: getLearningCount(previousMonthEvents),
       missions: previousMonthEvents.filter((event) => event.type === "mission_completed" || event.type === "unit_completed").length,
       cards: previousMonthEvents.filter((event) => event.type === "knowledge_tip_acquired").length,
-      exp: sumExp(previousMonthEvents),
     };
 
     const dayMap = new Map<string, number>();
@@ -218,7 +193,6 @@ export default function HistoryPage() {
       currentMonthEvents,
       previousMonth,
       dailyActivity,
-      dailyExp,
       monthlyCounts,
       previousCounts,
       calendarDays: getCalendarDays(selectedMonth).map((date) => ({
@@ -266,7 +240,7 @@ export default function HistoryPage() {
             <Alert severity="info">まだ表示できる履歴がありません。</Alert>
           ) : (
             <>
-              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" }, gap: 2.5 }}>
+              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))", xl: "repeat(3, minmax(0, 1fr))" }, gap: 2.5 }}>
                 <SummaryCard
                   icon={<CheckCircleIcon />}
                   label="今月の学習完了"
@@ -288,19 +262,10 @@ export default function HistoryPage() {
                   delta={dashboard.monthlyCounts.cards - dashboard.previousCounts.cards}
                   tone="#7c3aed"
                 />
-                <SummaryCard
-                  icon={<BoltIcon />}
-                  label="今月の獲得EXP"
-                  value={`${dashboard.monthlyCounts.exp.toLocaleString()} EXP`}
-                  delta={dashboard.monthlyCounts.exp - dashboard.previousCounts.exp}
-                  tone="#f59e0b"
-                  suffix=" EXP"
-                />
               </Box>
 
-              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr 0.76fr" }, gap: 2.5 }}>
+              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "1fr 0.76fr" }, gap: 2.5 }}>
                 <BarChartCard title="直近7日間の学習完了数" unit="件" data={dashboard.dailyActivity} />
-                <LineChartCard title="直近7日間の獲得EXP推移" unit="EXP" data={dashboard.dailyExp} />
                 <CalendarCard month={selectedMonth} days={dashboard.calendarDays} />
               </Box>
 
@@ -335,7 +300,7 @@ const MonthSwitcher = ({ month, onPrev, onNext }: { month: Date; onPrev: () => v
   </Paper>
 );
 
-const SummaryCard = ({ icon, label, value, delta, tone, suffix = "" }: { icon: ReactNode; label: string; value: string; delta: number; tone: string; suffix?: string }) => (
+const SummaryCard = ({ icon, label, value, delta, tone }: { icon: ReactNode; label: string; value: string; delta: number; tone: string }) => (
   <Paper elevation={0} sx={{ p: 2.5, borderRadius: 3, border: "1px solid #dbe3ef", bgcolor: "#fff", boxShadow: "0 12px 34px rgba(15, 23, 42, 0.04)" }}>
     <Stack direction="row" spacing={2} alignItems="center">
       <Box sx={{ width: 58, height: 58, borderRadius: 3, display: "grid", placeItems: "center", color: tone, bgcolor: `${tone}16`, flexShrink: 0 }}>
@@ -345,7 +310,7 @@ const SummaryCard = ({ icon, label, value, delta, tone, suffix = "" }: { icon: R
         <Typography color="text.secondary" fontWeight={800}>{label}</Typography>
         <Typography variant="h4" fontWeight={900} sx={{ mt: 0.25 }}>{value}</Typography>
         <Typography color={delta >= 0 ? "#0b63e5" : "#64748b"} fontWeight={900} sx={{ mt: 0.75, fontSize: 14 }}>
-          先月より {delta >= 0 ? "+" : ""}{delta.toLocaleString()}{suffix}
+          先月より {delta >= 0 ? "+" : ""}{delta.toLocaleString()}
         </Typography>
       </Box>
     </Stack>
@@ -379,43 +344,6 @@ const BarChartCard = ({ title, unit, data }: { title: string; unit: string; data
       </Box>
       <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1.5 }}>
         ※ 直近7日間の学習完了データです
-      </Typography>
-    </ChartPaper>
-  );
-};
-
-const LineChartCard = ({ title, unit, data }: { title: string; unit: string; data: { label: string; value: number }[] }) => {
-  const max = Math.max(1, ...data.map((item) => item.value));
-  const points = data.map((item, index) => {
-    const x = 24 + index * 64;
-    const y = 190 - (item.value / max) * 150;
-    return { ...item, x, y };
-  });
-  const path = points.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
-
-  return (
-    <ChartPaper title={title} unit={unit}>
-      <Box sx={{ width: "100%", overflow: "hidden" }}>
-        <Box component="svg" viewBox="0 0 430 230" sx={{ width: "100%", height: 230, display: "block" }}>
-          {[40, 80, 120, 160, 200].map((y) => (
-            <line key={y} x1="18" y1={y} x2="414" y2={y} stroke="#e2e8f0" strokeDasharray="4 4" />
-          ))}
-          <path d={path} fill="none" stroke="#0b63e5" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-          {points.map((point) => (
-            <g key={point.label}>
-              <circle cx={point.x} cy={point.y} r="6" fill="#0b63e5" stroke="#fff" strokeWidth="3" />
-              <text x={point.x} y={Math.max(16, point.y - 14)} textAnchor="middle" fontSize="13" fontWeight="800" fill="#0f172a">
-                {point.value.toLocaleString()}
-              </text>
-              <text x={point.x} y="222" textAnchor="middle" fontSize="14" fontWeight="800" fill="#0f172a">
-                {point.label}
-              </text>
-            </g>
-          ))}
-        </Box>
-      </Box>
-      <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1.5 }}>
-        ※ 直近7日間の累計EXP推移です
       </Typography>
     </ChartPaper>
   );
@@ -500,13 +428,12 @@ const HistoryRow = ({ event }: { event: HistoryEvent }) => {
 
 const HistorySkeleton = () => (
   <Stack spacing={3}>
-    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, 1fr)", xl: "repeat(4, 1fr)" }, gap: 2.5 }}>
-      {[0, 1, 2, 3].map((index) => (
+    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, 1fr)", xl: "repeat(3, 1fr)" }, gap: 2.5 }}>
+      {[0, 1, 2].map((index) => (
         <Skeleton key={index} variant="rounded" height={112} sx={{ borderRadius: 3 }} />
       ))}
     </Box>
-    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr 0.76fr" }, gap: 2.5 }}>
-      <Skeleton variant="rounded" height={330} sx={{ borderRadius: 3 }} />
+    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "1fr 0.76fr" }, gap: 2.5 }}>
       <Skeleton variant="rounded" height={330} sx={{ borderRadius: 3 }} />
       <Skeleton variant="rounded" height={330} sx={{ borderRadius: 3 }} />
     </Box>
