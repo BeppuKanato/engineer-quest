@@ -56,6 +56,8 @@ export const getCollectionByUser = async (user: { id: string; selectedProfileAch
     const hidden = !achievedAt && a.isSecret;
     return {
       id: a.id, category: a.category, categoryLabel: achievementCategoryLabel[a.category], rarity: a.rarity,
+      // 表示側が単元単位で絞れるよう、紐づく単元を返す（表示対象単元の定義はフロントの unitCatalog が正本）。
+      courseId: a.courseId,
       iconKey: a.iconKey, status: achievedAt ? "achieved" : hidden ? "secret_locked" : "visible_locked",
       title: hidden ? "???" : a.title, description: hidden ? "条件を満たすと内容が表示されます。" : a.description,
       conditionLabel: hidden ? null : conditionLabel(a), achievedAt: achievedAt?.toISOString() ?? null,
