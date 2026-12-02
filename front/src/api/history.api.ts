@@ -7,7 +7,6 @@ export type HistoryEventType =
   | "activity_completed"
   | "mission_completed"
   | "course_completed"
-  | "exp_gained"
   | "knowledge_tip_acquired"
   | "achievement_unlocked"
   | "work_saved"
