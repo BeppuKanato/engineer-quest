@@ -60,7 +60,7 @@ async function main() {
     assert.equal(home.resume?.id, dfs.courseId, "開始日ではなく最近更新した単元に戻る");
     assert.equal(home.resume?.nextPhase, dfs.phases[2].formalName); assert.ok(home.resume?.resumeHref.endsWith(`?phase=${dfs.phases[2].id}`));
     assert.equal(home.resume?.nextStep, "次の問題を 確かめよう"); assert.equal(home.today.recommended?.id, dfs.courseId);
-    assert.deepEqual(home.nextStep, { text: "次の問題を 確かめよう", actionLabel: "問題を開く", actionHref: "/courses/roadmap/dfs/learn?phase=check" }, "主役候補は候補別の検証済み href を優先する");
+    assert.deepEqual(home.nextStep, { text: "次の問題を 確かめよう", actionLabel: "問題を開く", actionHref: "/courses/roadmap/dfs/learn?phase=check", inviteText: null }, "主役候補は候補別の検証済み href を優先する");
     assert.equal(home.today.nearCards[0]?.id, bfs.courseId); assert.equal(home.today.nearCards[0]?.collectedCards, 2);
     assert.ok(home.today.nearAchievements.length > 0 && home.today.nearAchievements.length <= 2);
     assert.ok(home.today.nearAchievements.every(a => a.progress > 0 && a.progress < a.goal));
@@ -89,9 +89,13 @@ async function main() {
     assert.equal(homeFeedbackStep({ selection: { nextStep: "旧形式の一歩" } }), "旧形式の一歩");
     assert.equal(homeFeedbackStep({ selection: { candidates: [{ nextStep: " " }] } }), null); assert.equal(homeFeedbackStep(null), null);
     assert.deepEqual(homeFeedbackNextStep({ selection: { nextStep: "旧形式の一歩", actionLabel: "開く" }, validation: { actionHref: "/legacy" } }),
-      { text: "旧形式の一歩", actionLabel: "開く", actionHref: "/legacy" }, "候補が無い旧形式は selection 側と validation.actionHref に落ちる");
+      { text: "旧形式の一歩", actionLabel: "開く", actionHref: "/legacy", inviteText: null }, "候補が無い旧形式は selection 側と validation.actionHref に落ちる");
     assert.deepEqual(homeFeedbackNextStep({ selection: { candidates: [{ nextStep: "一歩", actionLabel: "進む" }] } }),
-      { text: "一歩", actionLabel: "進む", actionHref: null }, "検証済み href が無ければボタン先は null");
+      { text: "一歩", actionLabel: "進む", actionHref: null, inviteText: null }, "検証済み href が無ければボタン先は null");
+    assert.equal(homeFeedbackNextStep({ selection: { nextStep: "一歩" }, composedFeedback: { schemaVersion: "feedback-result-v3", inviteText: "残る一点を\n使いこなそう" } })?.inviteText,
+      "残る一点を 使いこなそう", "v3 の誘いは空白を整えて読み取る");
+    assert.equal(homeFeedbackNextStep({ selection: { nextStep: "一歩" }, composedFeedback: { schemaVersion: "feedback-result-v2", inviteText: "混入した誘い" } })?.inviteText,
+      null, "v2 以前の保存結果では誘いを読まない");
     assert.equal(homeFeedbackNextStep({ selection: { candidates: [{ nextStep: " " }] } }), null); assert.equal(homeFeedbackNextStep(null), null);
     assert.equal(homeFeedbackNextStep({ selection: { nextStep: "一歩" }, validation: { actionHref: "https://example.com" } })?.actionHref, null, "外部 URL はボタン先にしない");
     console.log("PASS: home integration read-only owner scopes, 9 units/27 cards, most recently updated phase resume, real evaluator progress, near cards, stored feedback, latest collected card, unresolved questions in completed units ordered by fewest answers, empty state, JST cross-month week and yesterday grace.");
