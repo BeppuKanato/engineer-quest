@@ -2,15 +2,16 @@
  * フェーズ7の完了記録（clears）が全9単元で残ることの構造担保。
  *
  * 2026-11-28 の共通化で、完了記録の配線は2つの共通シェル
- * （ProgramImplementationShell / StandardImplementationShell）と
- * 重み付き単元（WeightedUnitPreview の Implementation）に集約した。
+ * （ProgramImplementationShell / StandardImplementationShell）に集約した。
+ * 重み付き単元（ダイクストラ法・A*探索）は当初 WeightedUnitPreview 内蔵の
+ * 独自配線だったが、2026-12-02 のフェーズ7プログラム形式統一で
+ * ProgramImplementationShell 側のバインディングへ移った。
  * このスクリプトは次を固定する:
  *  1. 記録の型（answerReveal.ts の ImplementationClearRecord）が
  *     5項目（completedAt / viewedSolution / usedAiConsultation / usedHint / inputLevel）を持つ。
- *  2. 3つの配線箇所すべてが、記録を組み立てて onComplete の clears に渡し、
+ *  2. 2つの配線箇所すべてが、記録を組み立てて onComplete の clears に渡し、
  *     AI相談の利用確認（checkUsedAiConsultation）と試行リセットを行う。
- *  3. 全9単元のフェーズ7入口が、その配線を通る（バインディングが共通シェルを
- *     使う／重み付きは WeightedUnitPreview 内蔵）。
+ *  3. 全9単元のフェーズ7入口が、その配線を通る（バインディングが共通シェルを使う）。
  *  4. LearningScreen が summary.clears を汎用的に取り込む（appendImplementationClear）。
  */
 const assert = require("node:assert/strict");
@@ -31,7 +32,6 @@ assert.match(answerReveal, /export function appendImplementationClear/, "appendI
 const shells = {
   "リッチ系シェル": "implementation/ProgramImplementationShell.tsx",
   "標準系シェル": "implementation/StandardImplementationShell.tsx",
-  "重み付き単元": "weighted-search/WeightedUnitPreview.tsx",
 };
 for (const [label, file] of Object.entries(shells)) {
   const source = read(file);
@@ -53,11 +53,11 @@ const bindings = {
   "貪欲法": ["greedy-coins/implementation/GreedyCoinsImplementationPreview.tsx", /StandardImplementationShell/],
   "穴掘り法": ["maze-digging/implementation/MazeDiggingImplementationPreview.tsx", /StandardImplementationShell/],
   "棒倒し法": ["wall-extension/implementation/WallExtensionImplementationPreview.tsx", /StandardImplementationShell/],
+  "ダイクストラ法／A*探索": ["weighted-search/program/WeightedImplementationPreview.tsx", /ProgramImplementationShell/],
 };
 for (const [unit, [file, shellPattern]] of Object.entries(bindings)) {
   assert.match(read(file), shellPattern, `${unit}: フェーズ7が共通シェルを通っていない`);
 }
-// ダイクストラ／A* は WeightedUnitPreview 内蔵（2. で担保済み）。
 
 // 4. LearningScreen の汎用取り込み
 const learningScreen = read("app/LearningScreen.tsx");
