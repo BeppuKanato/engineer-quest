@@ -320,7 +320,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
             <Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2.25 }}>
               {f.praiseHeadline && <Typography sx={{ fontSize: 22, fontWeight: 900, lineHeight: 1.5, mb: 1 }}>{f.praiseHeadline}</Typography>}
               <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{praise}</Typography>
-              {f.meaningText && <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 1.5 }}>{f.meaningText}</Typography>}
+              {f.meaningText && <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 1.5, fontWeight: 700 }}>{f.meaningText}</Typography>}
             </Box>
           </Rise>
         </>) : (
