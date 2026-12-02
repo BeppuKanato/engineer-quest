@@ -263,16 +263,24 @@ export const EXPLAIN_CAPABILITY_ID = "explain-reasoning";
  * イベント名。パネルはプレイヤーの殻に常駐し、フィードバック画面とは兄弟の
  * 関係にあるため、props ではなくこのイベントで橋渡しする。パネル側も同じ
  * 文字列で受ける（向こうの定義箇所にも同じ注記がある）。
- * detail には題材に加えて出所（capabilityId とフィードバック結果 id）も
- * 渡す。これは相談記録にだけ残す情報で、表示にも応答生成にも使わない
- * （推薦→相談のつながりを分析で辿るため）。
+ * detail には題材に加えて出所（source、capabilityId とフィードバック結果
+ * id）も渡す。これは相談記録にだけ残す情報で、表示にも応答生成にも使わない
+ * （推薦→相談・小ネタ→相談のつながりを分析で辿るため）。source を渡さない
+ * 場合は従来どおりフィードバックの推薦からの相談として扱う。
  */
 export const CONSULTATION_OPEN_EVENT = "eq:ai-consultation-open";
 
-function openConsultationWithTopic(topic: string, provenance?: { capabilityId?: string | null; feedbackResultId?: string | null }) {
+export type ConsultationProvenance = {
+  source?: "feedback-recommendation" | "waiting-tip";
+  capabilityId?: string | null;
+  feedbackResultId?: string | null;
+};
+
+export function openConsultationWithTopic(topic: string, provenance?: ConsultationProvenance) {
   window.dispatchEvent(new CustomEvent(CONSULTATION_OPEN_EVENT, {
     detail: {
       topic,
+      source: provenance?.source ?? undefined,
       capabilityId: provenance?.capabilityId ?? undefined,
       feedbackResultId: provenance?.feedbackResultId ?? undefined,
     },
