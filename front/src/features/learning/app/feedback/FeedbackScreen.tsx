@@ -312,11 +312,15 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
             </AldoGuide>
           </Rise>
           {/* 意味づけ（適応箇所①）は指導者の文書としてカードで出す。
-              アルドの吹き出しには入れない（fix3）。 */}
+              アルドの吹き出しには入れない（fix3）。feedback-result-v3 では
+              意味づけは生成フィールド meaningText として称賛とは別の段落で
+              カード内に出す。v2 以前の結果には無いため、その場合は段落自体を
+              出さず従来どおりの表示になる。 */}
           <Rise active={active} delay={1.2}>
             <Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2.25 }}>
               {f.praiseHeadline && <Typography sx={{ fontSize: 22, fontWeight: 900, lineHeight: 1.5, mb: 1 }}>{f.praiseHeadline}</Typography>}
               <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{praise}</Typography>
+              {f.meaningText && <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 1.5 }}>{f.meaningText}</Typography>}
             </Box>
           </Rise>
         </>) : (
@@ -445,9 +449,12 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
       key: "feedforward",
       maxWidth: 760,
       render: (active) => {
-        // 誘い（適応箇所②の提示位置）：主役候補の nextStep は指導者の文書として
+        // 誘い（適応箇所②の提示位置）：主役候補の見出しは指導者の文書として
         // FeedbackCandidates の見出し位置に出す（fix3。アルドの吹き出しには
-        // 入れない）。行動ボタンは候補の文書カードの中に同居させる
+        // 入れない）。feedback-result-v3 では見出しは生成フィールド
+        // inviteText が担い、nextStep（行動文）はカード内に出す。v2 以前の
+        // 結果では inviteText が無いため、従来どおり nextStep が見出しになる。
+        // 行動ボタンは候補の文書カードの中に同居させる
         // （hideFirstAction は固定バーが出る場合だけ true）。
         return (<>
         <SectionHeading icon={<DirectionsRunIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>次にやること</SectionHeading>
@@ -464,7 +471,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
           <ArrowForwardIcon sx={{ fontSize: 20, color: playerTokens.focus }} />
           <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>次の一歩</Typography>
         </Box>
-        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar} presentation="lead" destination={f.nextGoal} candidateCapabilities={candidateCapabilities} feedbackResultId={result?.id ?? null} />
+        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar} presentation="lead" destination={f.nextGoal} inviteText={f.inviteText ?? null} candidateCapabilities={candidateCapabilities} feedbackResultId={result?.id ?? null} />
         </Rise>
         </>);
       },
