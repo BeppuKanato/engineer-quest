@@ -30,7 +30,7 @@ for(const definition of conceptDefinitions) {
   const input:FeedbackV2Input={learning,state:{history:[{note:"REACTION_MUST_NOT_LEAK"}]},hexad:null,bigGoal:null,
    actions:[{id:4,label:"復習",purpose:"学習",condition:"利用可",targetIds:["review"]}],targets:{4:[{id:"review",href:"/review",name:"復習",learningContent:unit.intro}]},experimentV2:resolveHexadCondition("STANDARD",null)};
   const candidates=availableFeedbackCandidates(input);
-  const plan:SupportPlanResult={schemaVersion:"support-plan-v2",supportPlan:{educationalGoal:"確認",currentStateSummary:"記録",feedbackLevels:["FP"],feedUp:null,feedBack:null,feedForward:null,improvementTarget:null,uncertainty:[],evidenceIds:[]},approvedCandidates:[{candidateId:candidates[0].candidateId,educationalReason:"教材の規則を確認",expectedPractice:"手順を説明",evidenceIds:[]}]};
+  const plan:SupportPlanResult={schemaVersion:"support-plan-v3",supportPlan:{educationalGoal:"確認",currentStateSummary:"記録",feedbackLevels:["FP"],feedUp:null,feedBack:null,feedForward:null,improvementTarget:null,uncertainty:[],evidenceIds:[]},approvedCandidates:[{candidateId:candidates[0].candidateId,educationalReason:"教材の規則を確認",expectedPractice:"手順を説明",evidenceIds:[]}]};
   const first=stage1Prompt(input,candidates),second=stage2Prompt(stage2Input(input,validateStage1(input,plan,candidates),candidates));
   assert(first.includes('"recorded-with-answer"'));
   assert(second.includes('recorded-with-answer'));
