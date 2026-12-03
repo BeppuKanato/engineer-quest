@@ -21,11 +21,13 @@ type CodeCheckContent = CodeBlankAssessment & {
 
 /**
  * フェーズ5（コードの確認）の組み立ての器。3段組（#298）のレイアウト、問題文、
- * コード窓（高さ 320px 固定・空欄への寄せ #317）、下部の固定ゾーン
- * （指示・選択肢・注記・復習・進行・解き直し）を担う。
+ * コード表示、下部の固定ゾーン（指示・選択肢・注記・復習・進行・解き直し）を担う。
  * 単元側は教材・コード表示・復習ダイアログ・文言だけを差し込む。
  * フェーズ3とは中央の内容と選択肢の置き場が構造的に違うため、器は分ける
  * （判断の根拠は CheckPhaseShell のコメント参照）。
+ * コードは窓に閉じ込めず、自然な高さ・幅いっぱいで出す（2026-12-03 所有者
+ * レビュー C2：320px 固定窓＋内側スクロールは廃止。スクロールは外側の
+ * スクロール領域が担い、空欄はそちらへ寄せる）。
  */
 export function CodeCheckPhaseShell<C extends CodeCheckContent, S>({
   content, sectionLabel, resultSectionLabel, outerLabel, instruction, reviewLabel, renderCode, renderReviewDialog, options, ...binding
@@ -50,25 +52,19 @@ export function CodeCheckPhaseShell<C extends CodeCheckContent, S>({
   const phase = useAssessmentPhase(content, binding);
   const { embedded, session, question, complete, record, attempt, retry } = phase;
   const codeRef = useRef<HTMLDivElement>(null);
-  // 空欄が視界の外にあるときだけ、縦横それぞれ空欄が中央に来るよう寄せる（#317）。
+  // 空欄が外側スクロール領域の視界の外にあるときだけ、空欄が見える位置へ
+  // 寄せる（#317 の目的は維持し、寄せ先を内側の窓から外側の領域へ移した）。
   useEffect(() => {
     const host = codeRef.current;
     if (!host) return;
-    const showBlank = () => {
-      const blank = host.querySelector<HTMLElement>('[aria-label="空欄"]');
-      if (!blank) return;
-      const box = host.getBoundingClientRect(), hole = blank.getBoundingClientRect();
-      if (host.scrollWidth > host.clientWidth) {
-        host.scrollLeft += hole.left - box.left - (host.clientWidth - hole.width) / 2;
-      }
-      if (host.scrollHeight > host.clientHeight) {
-        host.scrollTop += hole.top - box.top - (host.clientHeight - hole.height) / 2;
-      }
-    };
-    showBlank();
-    const observer = new ResizeObserver(showBlank);
-    observer.observe(host);
-    return () => observer.disconnect();
+    const blank = host.querySelector<HTMLElement>('[aria-label="空欄"]');
+    if (!blank) return;
+    const scrollHost = host.parentElement;
+    if (!scrollHost) return;
+    const box = scrollHost.getBoundingClientRect(), hole = blank.getBoundingClientRect();
+    if (hole.top < box.top || hole.bottom > box.bottom) {
+      blank.scrollIntoView({ block: "center", inline: "nearest" });
+    }
   }, [question?.id]);
 
   const completionCaption = options?.completionCaption === "score"
@@ -83,21 +79,17 @@ export function CodeCheckPhaseShell<C extends CodeCheckContent, S>({
     sx={{ minHeight: embedded ? 0 : "100dvh", height: embedded ? "100%" : undefined, display: "grid", placeItems: "center", bgcolor: playerTokens.background, color: playerTokens.text }}>
     <Box component="section" aria-label={complete ? resultSectionLabel : sectionLabel}
       sx={{ width: embedded ? "100%" : "84vw", height: embedded ? "100%" : "84dvh", minHeight: 0, p: 1, display: "flex", flexDirection: "column" }}>
-      {/* 3段組（#298）: 中央はスクロール領域。問題文とコード窓はここに置き、
-          コード窓の高さは 320px の固定。窓の内側スクロールと空欄への寄せは維持する。 */}
+      {/* 3段組（#298）: 中央はスクロール領域。問題文とコードはここに置き、
+          コードは自然な高さで幅いっぱいに表示する（窓＋内側スクロールは廃止）。 */}
       <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column" }}>
         {options?.showProgress && !complete && <AssessmentProgress position={session.position ?? 0} total={content.questions.length} />}
         <Typography ref={phase.captionRef} component="p" tabIndex={-1} aria-live="polite" aria-atomic="true" sx={{
           color: playerTokens.text, fontWeight: 700, textAlign: "center", fontSize: "clamp(18px, 1.5vw, 30px)", mb: 2, outline: "none", flexShrink: 0,
         }}>{caption}</Typography>
         {!embedded && <AnswerFeedbackNotice assessmentId={content.id} />}
-        {question ? <Box ref={codeRef} sx={{ width: "100%", height: 320, flexShrink: 0, overflow: "auto", py: 1 }}>
-            <Box sx={{ width: "max-content", minWidth: "100%", minHeight: "100%", display: "flex" }}>
-              <Box sx={{ margin: "auto" }}>
-                {renderCode({ question: question as C["questions"][number] })}
-              </Box>
-            </Box>
-          </Box> : <Box sx={{ height: 320, flexShrink: 0 }} />}
+        {question ? <Box ref={codeRef} sx={{ width: "100%", flexShrink: 0, py: 1, display: "flex", justifyContent: "center" }}>
+            {renderCode({ question: question as C["questions"][number] })}
+          </Box> : null}
       </Box>
       {/* 下部の固定ゾーン（#298）: 指示・選択肢・注記・進行操作は常時表示する。 */}
       <Box sx={{ flexShrink: 0, display: "flex", flexDirection: "column", borderTop: `1px solid ${playerTokens.layers.layer1}`, mt: 1, pt: 1 }}>

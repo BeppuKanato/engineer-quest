@@ -111,7 +111,11 @@ const wrongAnswers = q => "choices" in q
 let state = createAssessmentState(content);
 assert.equal(advanceAssessment(content, state, q1.id), state, "No advancing before an answer");
 assert.equal(answerQuestion(content, state, q2.id, node("E")), state, "No answering the future question");
-assert.equal(answerQuestion(content, state, q1.id, NONE), state, "None is rejected where allowNone is false");
+// E1（2026-12-03）: 「どれも入らない」は全タップ問題で常時表示・回答可能に
+// なったため、q1 でも NONE は拒否されず「不正解の試行」として記録される。
+const noneProbe = answerQuestion(content, createAssessmentState(content), q1.id, NONE);
+assert.equal(noneProbe.records.find(r => r.questionId === q1.id).firstCorrect, false, "None is an answerable (wrong) attempt on every node question");
+assert(content.questions.filter(q => "allowNone" in q).every(q => q.allowNone), "allowNone is true on every node question");
 assert.equal(answerQuestion(content, state, q1.id, node("unknown")), state);
 for (const q of content.questions) {
   for (const wrong of wrongAnswers(q)) {

@@ -39,11 +39,12 @@ const config: ProgramImplementationConfig<ProgramTest, TestOutcome, FreeExecutio
   bandFigure: test => {
     const graph = graphFromInput(test.inputText);
     return <Box aria-hidden sx={{ width: 96, height: 96, flexShrink: 0, borderRadius: 1.5, overflow: "hidden" }}>
-      <GraphFigure nodes={graph.nodes} edges={graph.edges} start={graph.start} label="" />
+      {/* 入口の図はミッションの主役（配達ロボットと小包）を出す（C5）。 */}
+      <GraphFigure nodes={graph.nodes} edges={graph.edges} start={graph.start} startRobot startPackage label="" />
     </Box>;
   },
-  exampleInputFigure: test => <GraphFigure {...graphFromInput(test.inputText)} label={content.statement.exampleInputLabel} />,
-  exampleOutputFigure: test => <GraphFigure {...graphFromInput(test.inputText)} distances={distancesRecord(test.nodes, test.expected)} label={content.statement.exampleOutputLabel} />,
+  exampleInputFigure: test => <GraphFigure {...graphFromInput(test.inputText)} startRobot startPackage label={content.statement.exampleInputLabel} />,
+  exampleOutputFigure: test => <GraphFigure {...graphFromInput(test.inputText)} distances={distancesRecord(test.nodes, test.expected)} startRobot label={content.statement.exampleOutputLabel} />,
   celebrationFigure: () => <BfsWaveCelebration />,
   Results: ProgramResults,
   HintContent: ImplementationHintContent,

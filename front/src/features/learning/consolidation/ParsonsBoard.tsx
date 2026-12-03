@@ -3,7 +3,7 @@
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import LockIcon from "@mui/icons-material/Lock";
 import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Menu, MenuItem, Typography } from "@mui/material";
+import { Box, Button, IconButton, Menu, MenuItem, Typography } from "@mui/material";
 import { motion, Reorder, useDragControls, useReducedMotion } from "framer-motion";
 import { useId, useState } from "react";
 
@@ -135,7 +135,6 @@ export function ParsonsBoard({ question, code, onAnswer, disabled = false, scrol
   segments.reduce((sum, segment) => { segmentOffsets.push(sum); return sum + segment.length; }, 0);
   const initialMovable = parsonsMovableLineIds(question.lineIds, fixedLineIds);
   const [movable, setMovable] = useState<readonly string[]>(initialMovable);
-  const [hintOpen, setHintOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const menuId = useId();
   const reduced = useReducedMotion();
@@ -198,10 +197,12 @@ export function ParsonsBoard({ question, code, onAnswer, disabled = false, scrol
           : instruction && <Typography component="span" sx={{ fontWeight: 700 }}>{instruction}</Typography>}
         {showOrderFeedback && <Typography component="span" data-parsons-order-legend sx={{ fontSize: 14 }}>✓ は移動不要</Typography>}
       </Box>
-      {attemptActions && <Button onClick={() => setHintOpen(true)} aria-label={attemptActions.correct ? "解説を見る" : "ヒントを見る"}
-        sx={{ minHeight: 40, color: playerTokens.focus }}>
-        {attemptActions.correct ? "解説" : "ヒント"}
-      </Button>}
+    </Box>}
+    {/* 解説・ヒントはモーダルではなく、盤面の上にそのまま出す（2026-12-03
+        所有者レビュー C4：他のフェーズの「直前の回答」の出し方に揃える）。 */}
+    {attemptActions && <Box sx={{ mb: 1, px: 0.5, flexShrink: 0 }}>
+      <Typography component="p" sx={{ textAlign: "center", fontSize: 16, lineHeight: 1.8, color: playerTokens.text }}>{attemptActions.message}</Typography>
+      {!attemptActions.correct && <Typography component="p" sx={{ textAlign: "center", fontSize: 16, lineHeight: 1.8, color: playerTokens.text }}>結果には初回の回答を使います。</Typography>}
     </Box>}
     <Box component={motion.div} layoutScroll sx={{ overflowX: "auto", fontFamily: "monospace", fontSize: "clamp(16px, 1vw, 18px)", lineHeight: 1.5,
       display: "flex", flexDirection: "column", gap: 2,
@@ -254,13 +255,5 @@ export function ParsonsBoard({ question, code, onAnswer, disabled = false, scrol
         </Menu>
       </>}
     </Box>
-    {attemptActions && <Dialog open={hintOpen} onClose={() => setHintOpen(false)} fullWidth maxWidth="sm">
-      <DialogTitle>直前の回答</DialogTitle>
-      <DialogContent>
-        <Typography>{attemptActions.message}</Typography>
-        {!attemptActions.correct && <Typography sx={{ mt: 1 }}>結果には初回の回答を使います。</Typography>}
-      </DialogContent>
-      <DialogActions><Button onClick={() => setHintOpen(false)}>閉じる</Button></DialogActions>
-    </Dialog>}
   </Box>;
 }

@@ -265,8 +265,8 @@ assert(tree.some(element => element.props?.children === content.completion.capti
 assert.equal(canvasProps().questionId, undefined);
 
 const previewSource = fs.readFileSync(file("bubble-sort/check/BubbleSortCheckPreview.tsx"), "utf8") + fs.readFileSync(file("assessment/CheckPhaseShell.tsx"), "utf8") + fs.readFileSync(file("assessment/useAssessmentPhase.ts"), "utf8");
-// レイアウト契約（#298）: 3段組。図は固定高の枠の中で表示し、進行操作は下部の固定ゾーンに置く。
-assert.match(previewSource, /height: "min\(54dvh, 600px\)", flexShrink: 0/, "check canvas sits in a fixed-height frame (#298)");
+// レイアウト契約（#298＋C1）: 3段組。図は残りの高さいっぱいに広がり、進行操作は下部の固定ゾーンに置く。
+assert.match(previewSource, /display: "flex", flexDirection: "column", flex: 1, minHeight: 0/, "check canvas grows into the remaining height (C1)");
 assert.match(previewSource, /flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column"/, "check body flows in the middle scroll region (#298)");
 assert.match(previewSource, /borderTop: `1px solid/, "advance actions live in the fixed bottom zone (#298)");
 assert.match(previewSource, /data-choice-id/, "choice questions render choice buttons");

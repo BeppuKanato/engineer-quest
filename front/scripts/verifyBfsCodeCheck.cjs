@@ -141,8 +141,8 @@ assert(skipped.records.every(record => record.firstCorrect === false && !record.
 
 const codeCheckPreviewSource = fs.readFileSync(`${root}/bfs/code-check/BfsCodeCheckPreview.tsx`, "utf8") + fs.readFileSync(`${root}/assessment/CodeCheckPhaseShell.tsx`, "utf8") + fs.readFileSync(`${root}/assessment/useAssessmentPhase.ts`, "utf8");
 
-// レイアウト契約（#298）: 3段組。コード窓は固定高320px（窓の内側スクロールは維持）、選択肢は下部の固定ゾーン。
-assert.match(codeCheckPreviewSource, /height: 320, flexShrink: 0, overflow: "auto"/, "code window has a fixed height (#298)");
+// レイアウト契約（#298＋C2）: 3段組。コードは自然な高さ・幅いっぱい（窓＋内側スクロール廃止）、選択肢は下部の固定ゾーン。
+assert.match(codeCheckPreviewSource, /width: "100%", flexShrink: 0, py: 1, display: "flex", justifyContent: "center"/, "code is shown at natural height, full width (C2)");
 assert.doesNotMatch(codeCheckPreviewSource, /flex: 1, minHeight: 0, overflow: "auto"/, "code window no longer takes the leftover height (#298)");
 assert.match(codeCheckPreviewSource, /flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column"/, "prompt and code window flow in the middle scroll region (#298)");
 assert.match(codeCheckPreviewSource, /borderTop: `1px solid/, "choices live in the fixed bottom zone (#298)");
