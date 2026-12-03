@@ -18,33 +18,35 @@ const feedbackLevelSchema = z.enum(["FT", "FP", "FR"]);
 const hexadTypeSchema = z.enum(HEXAD_TYPES);
 // Stage1 has its own schema/prompt version: never relabel legacy v8 plans.
 export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-11-26-v9";
-// v18 (2026-12-02): buildRewardContext ported from feedback-tuning — the
-// Stage 2 rewardContext is now derived mechanically from the frozen
-// snapshot (the current unit's UNIT_COMPLETE / KNOWLEDGE_CARD_COUNT /
-// PHASE_COMPLETED achievements in the targets catalogue, linked to
-// progress-making navigation candidates), so the Player slot can name
-// verified action-linked rewards instead of always falling back to
-// collection language. Derivation rules are tuning's, unchanged; when
-// nothing links, the context stays not-provided and adaptationLimits
-// keeps flagging the Player limit.
-// v17 (2026-12-02): currentState made unconditional (always present) in the
-// Stage 2 instruction, the self-check (now 6 points) and the output schema —
-// tuning's v15 currentState-always delta (docs/current-state-always-
-// 2026-12-02.md in feedback-tuning) ported on top of the v16 two-slot port.
-// Tuning reached the same Stage 2 content at v16 because it stacked
-// currentState before two-slot; the app stacked two-slot first, so the
-// version advances to v17 here rather than reusing v16 for changed text.
-// The read path is unchanged: stored v2/v3 results with a null currentState
-// and legacy results still map as before (they never pass through the
-// generation schema).
-// v16 (2026-12-02): two-slot framing, ported from feedback-tuning
-// feat/two-slot-framing (see docs/two-slot-framing-2026-12-02.md there and
-// 2026-12-02_2スロット_アプリ移植報告.md). Stage 2 also composes meaningText
+// v15 (2026-12-02): currentState made unconditional (always present) in the
+// Stage 2 instruction, the self-check, and the output schema. See
+// docs/current-state-always-2026-12-02.md.
+// v16 (2026-12-02): two-slot framing. Stage 2 also composes meaningText
 // (slot 1) and inviteText (slot 2); the HEXAD value framing lives only in
 // those two fields and reasonText returns to a common educational reason.
-// Output schema becomes feedback-result-v3 and hexadAudit records the
-// applied types per slot.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-02-v18";
+// currentState stays unconditional. Output schema becomes feedback-result-v3
+// and hexadAudit records the applied types per slot. See
+// docs/two-slot-framing-2026-12-02.md.
+// v17 (2026-12-03): body-text framing. The thesis operation was redefined
+// (2026-12-03) from two-slot framing to 文面調整 of the whole text: the type
+// value framing now also applies to the body fields (praise / strength /
+// improvement headlines and bodies, nextStepText, reasonText) at the same
+// strength as the two slots. Facts from the learning record and the
+// recommendation selection stay fixed; the output schema stays
+// feedback-result-v3 and hexadAudit.slots still records the two slots. See
+// docs/body-text-framing-2026-12-03.md.
+// v18 (2026-12-03): next-step merge + two-sentence reason. The separate
+// nextGoalText (goal) and per-recommendation nextStepText (guidance)
+// overlapped in content; they merge into one nextActionText per
+// recommendation (approved action first, destination in the latter half,
+// no repeated scene paraphrases or procedure focus points), and the
+// top-level nextGoalText is abolished. reasonText becomes a two-sentence
+// form: sentence 1 = the record-based reason for the step, sentence 2
+// (personalized conditions only) = the type value framing, ~120 chars in
+// total; STANDARD writes sentence 1 only. Output schema becomes
+// feedback-result-v4; hexadAudit.slots still records the two slots. See
+// docs/body-text-framing-2026-12-03.md §5.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-03-v18";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v2"),
@@ -71,7 +73,7 @@ export const supportPlanSchema = z.object({
 });
 
 export const composedFeedbackSchema = z.object({
-  schemaVersion: z.literal("feedback-result-v3"),
+  schemaVersion: z.literal("feedback-result-v4"),
   praise: text,
   praiseHeadline: text,
   // Slot 1: value of the completed learning. Present in every condition;
@@ -81,19 +83,19 @@ export const composedFeedbackSchema = z.object({
   strengthHeadline: text,
   improvement: text.nullable(),
   improvementHeadline: text.nullable(),
-  // Required since v17 (tuning v15 currentState-always): new generations
-  // always carry a currentState. Stored v2/v3 results with a null
-  // currentState are read through the response mapping in
-  // feedbackV1.service, never through this schema.
   currentState: text,
-  nextGoalText: text,
   // Slot 2: value of the protagonist (first) recommendation's action, shown
   // as its headline. Present in every condition; STANDARD keeps it a plain
   // call to the action without value wording.
   inviteText: text,
   recommendations: z.array(z.object({
     candidateId: text,
-    nextStepText: text,
+    // Merged next step (v4): the approved action first and the destination
+    // (what the learner becomes able to do) in the latter half. Replaces
+    // the separate nextGoalText + nextStepText pair, which overlapped.
+    nextActionText: text,
+    // Two sentences in personalized conditions: record-based reason, then
+    // the type value framing. STANDARD carries the reason only.
     reasonText: text,
   })).min(1).max(3),
   hexadAudit: z.object({
@@ -414,31 +416,30 @@ export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
   return [
     ...stage2Persona(input.condition),
     stage2LearningRules,
-    "第2段階。approvedCandidatesの候補だけを使い、指定されたJSON出力形式で、praise、meaningText、strength、improvement、nextGoalText、inviteTextと1〜3件の具体的推薦を作成する。",
+    "第2段階。approvedCandidatesの候補だけを使い、指定されたJSON出力形式で、praise、meaningText、strength、improvement、inviteTextと、nextActionText・reasonTextを持つ1〜3件の具体的推薦を作成する。",
     "新たな候補ID、URL、教材の事実や、新しい機能・報酬・他者の存在を作らない。",
     "【全体の流れ】",
     "各欄は独立した短文の寄せ集めではなく、順に読む一つのフィードバックとして書く。構成の背骨は、現在地と向かう先を示すFeed Up、今回の取り組みを振り返るFeed Back、次に何をするかを示すFeed Forwardの順とする。",
-    "文章の連なりは次の通り：現在地（今回終えた段階と、いま立っている場所）→称賛（何をやり遂げたか）と意味づけ（その成果にどんな価値があるか）→強み（どの考え方が、どの回答に表れたか）→改善（その考え方がどこで崩れたか、どこがまだ確かめられていないか）→次の目標（それを越えると何ができるようになるか）→誘い（その行動に進む価値）と推薦（だから次に何をするか）。各欄は前の欄の内容を受けて書き、前へ進むにつれて話が具体的になるようにする。",
+    "文章の連なりは次の通り：現在地（今回終えた段階と、いま立っている場所）→称賛（何をやり遂げたか）と意味づけ（その成果にどんな価値があるか）→強み（どの考え方が、どの回答に表れたか）→改善（その考え方がどこで崩れたか、どこがまだ確かめられていないか）→誘い（その行動に進む価値）と推薦（次に何をするかと、その先に何ができるようになるか）→理由（なぜその一歩なのか）。各欄は前の欄の内容を受けて書き、前へ進むにつれて話が具体的になるようにする。",
     "前の欄で触れた具体的な場面・規則・回答を、後の欄で短く受けてよい（「その規則は〜」「ここで選んだ〜」のような言及）。これは接続のための言及であり、重複ではない。重複とは、同じ成果・事実・行動を、別の欄で別の成果や根拠として数え直すことを指す（例：称賛と強みで同じ正答を二つの成果として述べる）。",
-    "ただし、この連なりの指示はHEXADの価値づけ（フレーミング）の指示に優先しない。パーソナライズ条件でタイプ固有の価値づけが与えられている場合、その価値の表現はフレーミングが指定する箇所（意味づけ meaningText と誘い inviteText）に必ず残す。前の欄の内容の取り上げは価値づけに重ねて書き、価値づけを置き換えたり、取り上げだけでスロットを埋めたりしない。",
+    "ただし、この連なりの指示はHEXADの価値づけ（フレーミング）の指示に優先しない。パーソナライズ条件でタイプ固有の価値づけが与えられている場合、その価値の表現はフレーミングが指定する箇所（意味づけ meaningText と誘い inviteText、および称賛・強み・改善・次の一歩（nextActionText）と理由文）に必ず残す。前の欄の内容の取り上げは価値づけに重ねて書き、価値づけを置き換えたり、取り上げだけで各欄を埋めたりしない。",
     "【各欄の役割】",
-    "praiseHeadline：今回の具体的な成果を、単独で読んでも伝わる短い一文にする。praise：何をやり遂げたかを、見出しにない達成範囲や内訳（どの種類の問題を終えたか、実装テストを通過したかなど）で補い、称賛を伝える。称賛は「何をやり遂げたか」の欄であり、個別の設問・回答の例や、規則・考え方の説明は書かない（例と説明は強みに譲る）。見出しで伝えた合計・判定は本文で言い直さず、合計とその内訳を別の成果として数えない。",
+    "praiseHeadline：今回の具体的な成果を、単独で読んでも伝わる短い一文にする。praise：何をやり遂げたかを、見出しにない達成範囲や内訳（どの種類の問題を終えたか、実装テストを通過したかなど）で補い、称賛を伝える。称賛は「何をやり遂げたか」の欄であり、個別の設問・回答の例や、規則・考え方の説明は書かない（例と説明は強みに譲る）。見出しで伝えた合計・判定は本文で言い直さず、合計とその内訳を別の成果として数えない。パーソナライズ条件では、見出しと本文の言い回しと、達成のどの側面を前面に出すかを、フレーミングの指示に沿ってタイプに合わせて調整する。やり遂げたことの事実（達成範囲・内訳）は変えない。",
     "meaningText：称賛で述べた成果に価値づけを与える一文（80字以内）。画面では称賛とは別の行に置かれる。称賛が「何をやり遂げたか」の事実を伝えるのに対し、意味づけはその成果の価値を語る。具体的な事実の捏造、記録と矛盾する主張、学習者を「〜な人だ」と評価する自己レベルの言い方はしない。パーソナライズ条件では、フレーミングの指示に沿ってタイプ固有の価値づけをここに置く。STANDARD条件では価値づけの言葉を入れず、できたことと残っていることの事実だけを書く。",
-    "strengthHeadline：回答や実装に表れた具体的な強みを短く伝える。strength：どの回答や処理に、どの規則や考え方が表れたかを説明する。具体的な設問・回答・処理の例はこの欄に置く。達成範囲や正答数の再掲、称賛で述べた達成の言い直しはしない。理解の定着・誤答原因の断定はしない。",
-    "improvementとimprovementHeadlineの有無はlockedSupportPlan.improvementTargetに従う。nullなら両方null。対象がある場合、見出しには見直す箇所を、本文にはsummaryとevidenceIdsに基づく誤りと見直しの方向を書く。書き方は強みと地続きにする：強みで確認した考え方・規則が、どの回答でどう崩れたか、あるいは同じ規則のどこがまだ確かめられていないかを書く。強みと無関係な別の話題を持ち込まない。未着手・記録不足・次に学ぶ内容を改善点にしない。",
+    "strengthHeadline：回答や実装に表れた具体的な強みを短く伝える。strength：どの回答や処理に、どの規則や考え方が表れたかを説明する。具体的な設問・回答・処理の例はこの欄に置く。達成範囲や正答数の再掲、称賛で述べた達成の言い直しはしない。理解の定着・誤答原因の断定はしない。パーソナライズ条件では、どの考え方を前面に出し、どう意味づけるかを、フレーミングの指示に沿ってタイプに合わせて調整する。表れた考え方・回答の事実は変えない。",
+    "improvementとimprovementHeadlineの有無はlockedSupportPlan.improvementTargetに従う。nullなら両方null。対象がある場合、見出しには見直す箇所を、本文にはsummaryとevidenceIdsに基づく誤りと見直しの方向を書く。書き方は強みと地続きにする：強みで確認した考え方・規則が、どの回答でどう崩れたか、あるいは同じ規則のどこがまだ確かめられていないかを書く。強みと無関係な別の話題を持ち込まない。未着手・記録不足・次に学ぶ内容を改善点にしない。パーソナライズ条件では、見出しと本文の言い回しと前面に出す観点を、フレーミングの指示に沿ってタイプに合わせて調整する。誤りの事実と見直しの方向は変えない。",
     "currentState：全体の書き出しとして、今回終えた段階と現在地を一文で必ず示す。省略しない（nullにしない）。他の欄に出ていない観測済みの事実で、次の行動を理解するために必要なものを書く。他の欄と重なる内容しかない場合も、終えた段階や進み具合など、重ならない観測済みの事実の側から現在地を書く。次にすることの予告、称賛や強みの要約では埋めない。",
-    "nextGoalText：改善（なければ強み）の先にある到達点として、次にできるようになることを一文で示す。画面や教材への移動、手順、理由は書かない。",
-    "inviteText：主候補（recommendationsの先頭）の次の一歩の見出しとして、その行動に進む価値を伝える短い一文（40字以内）。行動そのものの中身はnextStepTextが担い、誘いは進む理由・価値を渡す。パーソナライズ条件では、フレーミングの指示に沿ってタイプ固有の価値づけをここに置く。STANDARD条件では価値づけを語らず、行動への呼びかけだけを書く。",
-    "recommendations：nextStepTextは具体的な行動から書き始める。最初の一文で、何を開き・何を解き・何を確かめるのかが分かる形にし、目標や現在地の言い換え、前置きから始めない。行動の後に、取り組みで注目する点（着眼点）を続ける。reasonTextには、その行動がなぜ役立つかを、改善（なければ強み）の内容を受けて書く（例：強みで確認した規則を広げるため、改善で崩れた箇所を確かめ直すため）。目標や手順をそのまま言い換えない。reasonTextは全条件で共通の教育的理由とし、パーソナライズ条件でもタイプ固有の価値づけは入れない（価値づけは意味づけと誘いにだけ置く）。",
+    "inviteText：主候補（recommendationsの先頭）の次の一歩の見出しとして、その行動に進む価値を伝える短い一文（40字以内）。行動そのものと到達点はnextActionTextが担い、誘いは進む理由・価値を渡す。パーソナライズ条件では、フレーミングの指示に沿ってタイプ固有の価値づけをここに置く。STANDARD条件では価値づけを語らず、行動への呼びかけだけを書く。",
+    "recommendations：nextActionTextは、承認済みexpectedPracticeの行動を文頭に置いて書き始める。最初に、何を開き・何を解き・何を確かめるのかが分かる形にし、文の後半に、その行動の先にできるようになること（改善（なければ強み）の先にある到達点）を続ける。具体的な場面の言い換えや、手順の注目点（着眼点）の列挙はこの欄に繰り返さない。目標や現在地の言い換え、前置きからも始めない。パーソナライズ条件では、行動と到達点の中身は変えず、言い回しと前面に出す側面をフレーミングの指示に沿ってタイプに合わせて調整する。reasonTextは2文で書く。1文目には、その行動がなぜ役立つかを、改善（なければ強み）の内容と学習記録を受けて書く（提案理由。例：強みで確認した規則を広げるため、改善で崩れた箇所を確かめ直すため）。2文目はパーソナライズ条件でのみ付け、フレーミングの指示に沿ってタイプ固有の価値づけを言い切る形で書く。STANDARD条件では2文目を付けず、記録に基づく提案理由だけとする。reasonText全体は120字以内を目安とする。目標や手順をそのまま言い換えただけの理由にしない。",
     "【教材の正確さ】",
     "別単元を勧めるreasonTextでは、次の教材だけを取り上げ、承認済みの行動で何が分かるかを説明してよい。接続の説明が必要な場合だけ前の教材に触れ、前後それぞれが何を扱うかと、次の教材の前提を明示する。",
     "例えば、バブルソートは値を並べ替える手法で、二分探索は整列済みのデータから目的の値を探す手法である。「バブルソートとは別の方法で値を探す」のように、両方が同じ目的の手法に見える比較は避ける。",
     "【出力前の見直し】",
-    "現在地→称賛→強み→改善→目標→推薦の順に読み返し、6点を確認する。(1) 各欄が前の欄を受けているか。受けていない欄は、前の欄の具体的な場面・規則への短い言及を足して書き直す。(2) 同じ成果・事実・行動を別の成果として数え直していないか。数え直しがあれば削る（例：学習の到達点を目標に書き、実装やテストの具体的な進め方を推薦に置いたら、現在地で同じ予告を繰り返さない）。(3) 推薦が具体的な行動から始まっているか。前置きから始まっていれば書き直す。(4) パーソナライズ条件では、タイプ固有の価値づけが意味づけ（meaningText）と誘い（inviteText）に言い切る形で残っているか。他の欄の取り上げに置き換わって消えていれば、スロットに書き直す。理由文（reasonText）にタイプ固有の価値づけが紛れていれば、共通の教育的理由に書き直す。(5) currentStateが現在地を一文で示しているか。欠けていれば、観測済みの事実で書き足す。(6) 意味づけが80字以内、誘いが40字以内か。超えていれば、価値づけを保ったまま削って書き直す。読み手が対象を見失わないための教材名や必須の処理名は必要な箇所に残す。",
+    "現在地→称賛→強み→改善→誘い→推薦→理由の順に読み返し、7点を確認する。(1) 各欄が前の欄を受けているか。受けていない欄は、前の欄の具体的な場面・規則への短い言及を足して書き直す。(2) 同じ成果・事実・行動を別の成果として数え直していないか。数え直しがあれば削る（例：次の一歩に書いた行動や到達点を、現在地で予告として繰り返さない）。(3) 次の一歩（nextActionText）が具体的な行動から始まり、文の後半に到達点（〜できるようになること）が含まれているか。行動だけ・到達点だけになっていたり、場面の言い換えや手順の注目点を繰り返していれば書き直す。(4) パーソナライズ条件では、タイプ固有の価値づけが意味づけ（meaningText）と誘い（inviteText）に言い切る形で残り、本文各欄（称賛・強み・改善・次の一歩（nextActionText）と理由文）にもフレーミングの指示に沿った調整が表れているか。どれかの欄で取り上げに置き換わって消えていれば、その欄に価値づけ・調整を書き直す。(5) currentStateが現在地を一文で示しているか。欠けていれば、観測済みの事実で書き足す。(6) 意味づけが80字以内、誘いが40字以内か。超えていれば、価値づけを保ったまま削って書き直す。(7) reasonTextが2文型になっているか。1文目が学習記録に基づく提案理由で、パーソナライズ条件では2文目にタイプ固有の価値づけが言い切る形で残っているか。2文目の価値づけが消えていれば書き足す。STANDARD条件で特性の価値づけが混入していれば提案理由だけに直す。全体が120字を大きく超えていれば、理由と価値づけを保ったまま削って書き直す。読み手が対象を見失わないための教材名や必須の処理名は必要な箇所に残す。",
     "recommendationPolicyがfixed-planならapprovedCandidates全件を同じID・順序で出力する。approved-subsetなら承認候補内で選択できる。どちらもexpectedPracticeの取り組み方を維持し、新たな手順・課題・協働・ヒント禁止を加えない。",
     ...(personalized ? [
       "HEXADはrecommendationPolicyで許された推薦選択と価値づけの表現調整にだけ使う。得点のない単一タイプ指定では与えられたタイプ以外を使わない。学習者がその価値観を持つと断定しない。",
-      "【全体の流れ】の連なりや前の欄の取り上げは、フレーミングが指定する価値づけを意味づけ・誘いから外す理由にならない。接続と価値づけは両立させ、どちらか一方に寄せて他方を落とさない。価値づけの置き場は意味づけと誘いだけであり、理由文には移さない。",
+      "【全体の流れ】の連なりや前の欄の取り上げは、フレーミングが指定する価値づけを各欄から外す理由にならない。接続と価値づけは両立させ、どちらか一方に寄せて他方を落とさない。価値づけは意味づけ・誘いに加えて本文各欄（称賛・強み・改善・次の一歩（nextActionText）と理由文）にも置く。ただし、学習記録に基づく事実と、推薦する行動そのもの（候補・手順）は変えない。",
       "MULTIは高得点タイプを考慮するが、必ず複数タイプを使用する必要はない。appliedTypesには自分が実際に反映したタイプを記録し、hexadAudit.slotsには意味づけ（meaning）に反映したタイプと、誘い（invite）に反映したタイプをスロットごとに記録する。appliedTypesは両スロットに記録したタイプの和集合と一致させる。単一タイプ条件は指定された1タイプを両スロットに記録する。",
     ] : ["hexadAuditはnullとする。"]),
     JSON.stringify(input),
@@ -492,7 +493,8 @@ export function validateStage2(input: ReturnType<typeof stage2Input>, output: Co
 }
 
 /** Code-owned audit; excluded from learner/classifier text. Slot length
- * overruns are recorded here for prompt revision (per the two-slot spec,
+ * overruns (and reasonText overruns past the ~120-char target) are recorded
+ * here for prompt revision (per the two-slot spec,
  * over-length slots are a prompt-tuning target, never a generation failure
  * or a silent truncation). */
 export function adaptationLimits(input: ReturnType<typeof stage2Input>, output: ComposedFeedbackResult): string[] {
@@ -502,6 +504,7 @@ export function adaptationLimits(input: ReturnType<typeof stage2Input>, output: 
   }
   if ([...output.meaningText].length > 80) limits.push("MEANING_TEXT_OVER_80_CHARS");
   if ([...output.inviteText].length > 40) limits.push("INVITE_TEXT_OVER_40_CHARS");
+  if (output.recommendations.some(r => [...r.reasonText].length > 120)) limits.push("REASON_TEXT_OVER_120_CHARS");
   return limits;
 }
 
@@ -516,7 +519,7 @@ export function toLegacyFeedbackShape(
     if (!c) throw new Error("V2_CANDIDATE_NOT_AVAILABLE");
     return {
       candidateId: r.candidateId,
-      nextStep: r.nextStepText,
+      nextStep: r.nextActionText,
       actionLabel: "この方法を試す",
       actionId: c.action.kind === "navigation" ? c.action.actionId : null,
       targetId: c.action.kind === "navigation" ? c.action.targetId : null,
@@ -526,7 +529,9 @@ export function toLegacyFeedbackShape(
       personalizationAdjustment: null,
     };
   });
-  const selection: Selection = { nextGoal: output.nextGoalText, ...candidates[0], candidates };
+  // Legacy shape only: the merged nextActionText of the protagonist carries
+  // both the step and the destination, so it also fills the legacy nextGoal.
+  const selection: Selection = { nextGoal: candidates[0].nextStep, ...candidates[0], candidates };
   const analysis: Analysis = {
     currentState: support.supportPlan.currentStateSummary,
     conceptClaims: [], understood: [], needsImprovement: [],
