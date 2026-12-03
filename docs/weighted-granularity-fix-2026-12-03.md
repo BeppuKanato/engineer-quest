@@ -57,6 +57,16 @@ A* 区画全体を文字列走査し、ダイクストラへの言及は2件だ�
 - **フェーズ2の図の下の候補チップ・選択順・前の場所の行**: BFS はキューを図の中に描くが、重み付きは候補集合に順序表示（g の小さい順）が必要で、HTML 行のまま残した。図本体のサイズ偏差は解消済み。
 - **フェーズ3の設問数**: BFS 7問に対し重み付きは各4問。1問の原子性は同じで、差は網羅数。新規設問の作成は教材内容の追加になるため今回の範囲外とした。
 
+## CI 失敗の修正（2026-12-03、PR 作成後）
+
+初回 CI が「Verify feedback contracts and rendering」で失敗したため、同一 PR 内で追随修正した。
+
+- **原因1（教材アーカイブ同期の assert）**: フェーズ4の細分化で旧ステップ ID が消えたのに、フェーズ5・6の設問（codeCheck / consolidation）の `stepId` と `reviewStepIds` が旧 ID を参照したままだった。`syncFeedbackMaterials.cjs` が `dijkstra/dijkstra-code-check/select-priority: missing review 6-keep-C-A` で停止した。実行時も復習ダイアログ（`LearningReviewDialog`）が `getLearningStep` で例外になる状態だった。
+  - 直し方: 参照を新しいフレーム ID へ追随させた。`stepId` は旧ステップの最終フレーム（最終フレームの状態が旧ステップと一致することは生成時に検証済み。アーカイブの scene も旧来どおり解決する）、`reviewStepIds` は旧ステップを構成する全フレームを順序どおりに展開した（復習が操作をコード行単位でたどる形になり、細分化の意図とも一致する）。対象はダイクストラ・A* の codeCheck / consolidation 全設問（フィールド単位で40件）。
+  - あわせて `npm run sync:feedback-materials` を実行し、`back/src/learning/feedback/weighted-materials.json` と `front/src/features/learning/assessment/materialVersions.ts` を再生成した。
+- **原因2（concepts 対応付けの未追随）**: A* の `zero-heuristic` 設問の文面変更に対し、`back/src/learning/feedback/concepts.json` の `questionLabel` が旧文面のままだった（AGENTS.md §10.3 の追随漏れ）。新しい設問文に合わせて1行を更新した。設問 ID・タグ・概念への対応付けは不変。
+- 修正後の確認: CI の当該ステップ4本（verify:feedback-materials / verify:feedback-concepts / verify:feedback-map / verify:feedback-candidates）は全て通過。front / back の lint・typecheck・build、front の verify:static も通過した。back の verify:static は本変更と無関係な2件の FAILED が残るが、変更前の develop（c1270e77）でも同一の2件が失敗することをベースライン比較で確認済み（この VM の環境依存）。
+
 ## 検証
 
 - `npm run typecheck`: 通過

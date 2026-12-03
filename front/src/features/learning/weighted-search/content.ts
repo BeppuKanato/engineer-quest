@@ -13965,7 +13965,7 @@ export const weightedMaterials = {
           "kind": "code-blank",
           "id": "select-priority",
           "prompt": "最小の優先値を持つ候補を選ぶコードを補ってください。",
-          "stepId": "5-select-C-none",
+          "stepId": "5-select-C-none-goal-check",
           "choices": [
             {
               "id": "c1",
@@ -13986,7 +13986,9 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "6-keep-C-A"
+            "6-keep-C-A-for",
+            "6-keep-C-A-candidate",
+            "6-keep-C-A-condition"
           ],
           "tags": [
             "priority"
@@ -14003,7 +14005,7 @@ export const weightedMaterials = {
           "kind": "code-blank",
           "id": "relax-condition",
           "prompt": "新しいコストが小さい場合だけ更新する条件を選んでください。",
-          "stepId": "10-relax-B-D",
+          "stepId": "10-relax-B-D-frontier",
           "choices": [
             {
               "id": "c1",
@@ -14024,7 +14026,12 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "11-relax-B-E"
+            "11-relax-B-E-for",
+            "11-relax-B-E-candidate",
+            "11-relax-B-E-condition",
+            "11-relax-B-E-distance",
+            "11-relax-B-E-parent",
+            "11-relax-B-E-frontier"
           ],
           "tags": [
             "relaxation"
@@ -14041,7 +14048,7 @@ export const weightedMaterials = {
           "kind": "code-blank",
           "id": "update-g",
           "prompt": "新しい移動コストを記録するコードを選んでください。",
-          "stepId": "10-relax-B-D",
+          "stepId": "10-relax-B-D-frontier",
           "choices": [
             {
               "id": "c1",
@@ -14062,7 +14069,12 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "11-relax-B-E"
+            "11-relax-B-E-for",
+            "11-relax-B-E-candidate",
+            "11-relax-B-E-condition",
+            "11-relax-B-E-distance",
+            "11-relax-B-E-parent",
+            "11-relax-B-E-frontier"
           ],
           "tags": [
             "relaxation"
@@ -14079,7 +14091,7 @@ export const weightedMaterials = {
           "kind": "code-blank",
           "id": "parent",
           "prompt": "直前に通った場所を記録するコードを選んでください。",
-          "stepId": "11-relax-B-E",
+          "stepId": "11-relax-B-E-frontier",
           "choices": [
             {
               "id": "c1",
@@ -14100,7 +14112,10 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "12-select-D-none"
+            "12-select-D-none-while",
+            "12-select-D-none-select",
+            "12-select-D-none-remove",
+            "12-select-D-none-goal-check"
           ],
           "tags": [
             "path"
@@ -14117,7 +14132,7 @@ export const weightedMaterials = {
           "kind": "code-blank",
           "id": "goal",
           "prompt": "ゴールを選んだときに探索を終える条件を選んでください。",
-          "stepId": "19-select-F-none",
+          "stepId": "19-select-F-none-remove",
           "choices": [
             {
               "id": "c1",
@@ -14138,7 +14153,16 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "20-finish-F-none"
+            "20-finish-F-none-goal-check",
+            "20-finish-F-none-path-start",
+            "20-finish-F-none-loop-D",
+            "20-finish-F-none-insert-D",
+            "20-finish-F-none-loop-B",
+            "20-finish-F-none-insert-B",
+            "20-finish-F-none-loop-A",
+            "20-finish-F-none-insert-A",
+            "20-finish-F-none-loop-end",
+            "20-finish-F-none-return"
           ],
           "tags": [
             "path"
@@ -14246,7 +14270,7 @@ export const weightedMaterials = {
           "kind": "choice",
           "id": "transfer-cost",
           "prompt": "この別のグラフでSからTまでの最小コストはいくつですか？",
-          "stepId": "5-select-C-none",
+          "stepId": "5-select-C-none-goal-check",
           "choices": [
             {
               "id": "c1",
@@ -14267,7 +14291,9 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "6-keep-C-A"
+            "6-keep-C-A-for",
+            "6-keep-C-A-candidate",
+            "6-keep-C-A-condition"
           ],
           "tags": [
             "relaxation"
@@ -14312,7 +14338,7 @@ export const weightedMaterials = {
           "kind": "choice",
           "id": "transfer-update",
           "prompt": "Yを経由するとXへのコスト8は何に更新されますか？",
-          "stepId": "5-select-C-none",
+          "stepId": "5-select-C-none-goal-check",
           "choices": [
             {
               "id": "c1",
@@ -14333,7 +14359,9 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "6-keep-C-A"
+            "6-keep-C-A-for",
+            "6-keep-C-A-candidate",
+            "6-keep-C-A-condition"
           ],
           "tags": [
             "relaxation"
@@ -14378,7 +14406,7 @@ export const weightedMaterials = {
           "kind": "choice",
           "id": "unreachable",
           "prompt": "ゴールを選べないまま候補が空になったら、どう判断しますか？",
-          "stepId": "20-finish-F-none",
+          "stepId": "20-finish-F-none-return",
           "choices": [
             {
               "id": "c1",
@@ -14399,7 +14427,16 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "20-finish-F-none"
+            "20-finish-F-none-goal-check",
+            "20-finish-F-none-path-start",
+            "20-finish-F-none-loop-D",
+            "20-finish-F-none-insert-D",
+            "20-finish-F-none-loop-B",
+            "20-finish-F-none-insert-B",
+            "20-finish-F-none-loop-A",
+            "20-finish-F-none-insert-A",
+            "20-finish-F-none-loop-end",
+            "20-finish-F-none-return"
           ],
           "tags": [
             "path"
@@ -14411,7 +14448,7 @@ export const weightedMaterials = {
           "kind": "choice",
           "id": "nonnegative",
           "prompt": "ダイクストラ法で最短を保証するために必要な辺コストの条件は？",
-          "stepId": "5-select-C-none",
+          "stepId": "5-select-C-none-goal-check",
           "choices": [
             {
               "id": "c1",
@@ -14432,7 +14469,9 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "6-keep-C-A"
+            "6-keep-C-A-for",
+            "6-keep-C-A-candidate",
+            "6-keep-C-A-condition"
           ],
           "tags": [
             "priority"
@@ -14444,7 +14483,7 @@ export const weightedMaterials = {
           "kind": "parsons",
           "id": "code-order",
           "prompt": "候補の選択から隣の更新まで、コードを正しい順番に並べてください。",
-          "stepId": "5-select-C-none",
+          "stepId": "5-select-C-none-goal-check",
           "lineIds": [
             "remove",
             "goal-check",
@@ -14486,8 +14525,16 @@ export const weightedMaterials = {
           ],
           "requires": null,
           "reviewStepIds": [
-            "5-select-C-none",
-            "10-relax-B-D"
+            "5-select-C-none-while",
+            "5-select-C-none-select",
+            "5-select-C-none-remove",
+            "5-select-C-none-goal-check",
+            "10-relax-B-D-for",
+            "10-relax-B-D-candidate",
+            "10-relax-B-D-condition",
+            "10-relax-B-D-distance",
+            "10-relax-B-D-parent",
+            "10-relax-B-D-frontier"
           ],
           "tags": [
             "flow"
@@ -25195,7 +25242,7 @@ export const weightedMaterials = {
           "kind": "code-blank",
           "id": "select-priority",
           "prompt": "最小の優先値を持つ候補を選ぶコードを補ってください。",
-          "stepId": "5-select-B-none",
+          "stepId": "5-select-B-none-goal-check",
           "choices": [
             {
               "id": "c1",
@@ -25216,7 +25263,9 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "6-keep-B-A"
+            "6-keep-B-A-for",
+            "6-keep-B-A-candidate",
+            "6-keep-B-A-condition"
           ],
           "tags": [
             "priority"
@@ -25233,7 +25282,7 @@ export const weightedMaterials = {
           "kind": "code-blank",
           "id": "relax-condition",
           "prompt": "新しいコストが小さい場合だけ更新する条件を選んでください。",
-          "stepId": "7-relax-B-D",
+          "stepId": "7-relax-B-D-frontier",
           "choices": [
             {
               "id": "c1",
@@ -25254,7 +25303,12 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "8-relax-B-E"
+            "8-relax-B-E-for",
+            "8-relax-B-E-candidate",
+            "8-relax-B-E-condition",
+            "8-relax-B-E-distance",
+            "8-relax-B-E-parent",
+            "8-relax-B-E-frontier"
           ],
           "tags": [
             "relaxation"
@@ -25271,7 +25325,7 @@ export const weightedMaterials = {
           "kind": "code-blank",
           "id": "update-g",
           "prompt": "新しい移動コストを記録するコードを選んでください。",
-          "stepId": "7-relax-B-D",
+          "stepId": "7-relax-B-D-frontier",
           "choices": [
             {
               "id": "c1",
@@ -25292,7 +25346,12 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "8-relax-B-E"
+            "8-relax-B-E-for",
+            "8-relax-B-E-candidate",
+            "8-relax-B-E-condition",
+            "8-relax-B-E-distance",
+            "8-relax-B-E-parent",
+            "8-relax-B-E-frontier"
           ],
           "tags": [
             "relaxation"
@@ -25309,7 +25368,7 @@ export const weightedMaterials = {
           "kind": "code-blank",
           "id": "parent",
           "prompt": "直前に通った場所を記録するコードを選んでください。",
-          "stepId": "7-relax-B-D",
+          "stepId": "7-relax-B-D-frontier",
           "choices": [
             {
               "id": "c1",
@@ -25330,7 +25389,12 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "8-relax-B-E"
+            "8-relax-B-E-for",
+            "8-relax-B-E-candidate",
+            "8-relax-B-E-condition",
+            "8-relax-B-E-distance",
+            "8-relax-B-E-parent",
+            "8-relax-B-E-frontier"
           ],
           "tags": [
             "path"
@@ -25347,7 +25411,7 @@ export const weightedMaterials = {
           "kind": "code-blank",
           "id": "goal",
           "prompt": "ゴールを選んだときに探索を終える条件を選んでください。",
-          "stepId": "12-select-F-none",
+          "stepId": "12-select-F-none-remove",
           "choices": [
             {
               "id": "c1",
@@ -25368,7 +25432,16 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "13-finish-F-none"
+            "13-finish-F-none-goal-check",
+            "13-finish-F-none-path-start",
+            "13-finish-F-none-loop-D",
+            "13-finish-F-none-insert-D",
+            "13-finish-F-none-loop-B",
+            "13-finish-F-none-insert-B",
+            "13-finish-F-none-loop-A",
+            "13-finish-F-none-insert-A",
+            "13-finish-F-none-loop-end",
+            "13-finish-F-none-return"
           ],
           "tags": [
             "path"
@@ -25476,7 +25549,7 @@ export const weightedMaterials = {
           "kind": "choice",
           "id": "transfer-cost",
           "prompt": "この別のグラフでSからTまでの最小コストはいくつですか？",
-          "stepId": "5-select-B-none",
+          "stepId": "5-select-B-none-goal-check",
           "choices": [
             {
               "id": "c1",
@@ -25497,7 +25570,9 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "6-keep-B-A"
+            "6-keep-B-A-for",
+            "6-keep-B-A-candidate",
+            "6-keep-B-A-condition"
           ],
           "tags": [
             "relaxation"
@@ -25547,7 +25622,7 @@ export const weightedMaterials = {
           "kind": "choice",
           "id": "transfer-update",
           "prompt": "Yを経由するとXへのコスト8は何に更新されますか？",
-          "stepId": "5-select-B-none",
+          "stepId": "5-select-B-none-goal-check",
           "choices": [
             {
               "id": "c1",
@@ -25568,7 +25643,9 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "6-keep-B-A"
+            "6-keep-B-A-for",
+            "6-keep-B-A-candidate",
+            "6-keep-B-A-condition"
           ],
           "tags": [
             "relaxation"
@@ -25618,7 +25695,7 @@ export const weightedMaterials = {
           "kind": "choice",
           "id": "unreachable",
           "prompt": "ゴールを選べないまま候補が空になったら、どう判断しますか？",
-          "stepId": "13-finish-F-none",
+          "stepId": "13-finish-F-none-return",
           "choices": [
             {
               "id": "c1",
@@ -25639,7 +25716,16 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "13-finish-F-none"
+            "13-finish-F-none-goal-check",
+            "13-finish-F-none-path-start",
+            "13-finish-F-none-loop-D",
+            "13-finish-F-none-insert-D",
+            "13-finish-F-none-loop-B",
+            "13-finish-F-none-insert-B",
+            "13-finish-F-none-loop-A",
+            "13-finish-F-none-insert-A",
+            "13-finish-F-none-loop-end",
+            "13-finish-F-none-return"
           ],
           "tags": [
             "path"
@@ -25651,7 +25737,7 @@ export const weightedMaterials = {
           "kind": "choice",
           "id": "zero-heuristic",
           "prompt": "すべての地点でhが0なら、候補はどのような順番で選ばれますか？",
-          "stepId": "5-select-B-none",
+          "stepId": "5-select-B-none-goal-check",
           "choices": [
             {
               "id": "c1",
@@ -25672,7 +25758,9 @@ export const weightedMaterials = {
           },
           "requires": null,
           "reviewStepIds": [
-            "6-keep-B-A"
+            "6-keep-B-A-for",
+            "6-keep-B-A-candidate",
+            "6-keep-B-A-condition"
           ],
           "tags": [
             "priority"
@@ -25684,7 +25772,7 @@ export const weightedMaterials = {
           "kind": "parsons",
           "id": "code-order",
           "prompt": "候補の選択から隣の更新まで、コードを正しい順番に並べてください。",
-          "stepId": "5-select-B-none",
+          "stepId": "5-select-B-none-goal-check",
           "lineIds": [
             "remove",
             "goal-check",
@@ -25726,8 +25814,16 @@ export const weightedMaterials = {
           ],
           "requires": null,
           "reviewStepIds": [
-            "5-select-B-none",
-            "7-relax-B-D"
+            "5-select-B-none-while",
+            "5-select-B-none-select",
+            "5-select-B-none-remove",
+            "5-select-B-none-goal-check",
+            "7-relax-B-D-for",
+            "7-relax-B-D-candidate",
+            "7-relax-B-D-condition",
+            "7-relax-B-D-distance",
+            "7-relax-B-D-parent",
+            "7-relax-B-D-frontier"
           ],
           "tags": [
             "flow"
