@@ -61,6 +61,8 @@ import { GreedyCoinsUnitPreview } from "@/features/learning/greedy-coins/unit/Gr
 
 import { WeightedUnitPreview } from "@/features/learning/weighted-search/WeightedUnitPreview";
 import { WeightedExecutionPreview } from "@/features/learning/weighted-search/WeightedExecutionPreview";
+import { WeightedCheckPreview } from "@/features/learning/weighted-search/WeightedCheckPreview";
+import { WeightedCodeCheckPreview } from "@/features/learning/weighted-search/WeightedCodeCheckPreview";
 
 export const metadata: Metadata = {
   title: "学習プレイヤー プレビュー",
@@ -77,6 +79,10 @@ export default async function LearningPreviewPage({ params }: { params: Promise<
   if (contentId === "astar-code-mapping") return <WeightedExecutionPreview mode="astar" stage="mapping" />;
   if (contentId === "dijkstra-execution") return <WeightedExecutionPreview mode="dijkstra" />;
   if (contentId === "astar-execution") return <WeightedExecutionPreview mode="astar" />;
+  if (contentId === "dijkstra-check") return <WeightedCheckPreview mode="dijkstra" />;
+  if (contentId === "astar-check") return <WeightedCheckPreview mode="astar" />;
+  if (contentId === "dijkstra-code-check") return <WeightedCodeCheckPreview mode="dijkstra" />;
+  if (contentId === "astar-code-check") return <WeightedCodeCheckPreview mode="astar" />;
   if (contentId === "bubble-sort-unit") return <BubbleSortUnitPreview />;
   if (contentId === "bubble-sort-motivation") return <BubbleSortMotivationPreview />;
   if (contentId === "bubble-sort-execution") return <BubbleSortExecutionPreview />;
