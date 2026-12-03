@@ -56,14 +56,15 @@ async function main() {
       : details.hexadContext?.kind === "multi" ? [HEXAD_TYPES[0], HEXAD_TYPES[2]] : [];
     return { model:"test-fixture",responseId:"compose-"+composeCalls,usage:{output_tokens:15},
       output:{
-        schemaVersion:"feedback-result-v4",
+        schemaVersion:"feedback-result-v5",
         praise:"探索範囲の更新を最後までやり切った",praiseHeadline:"範囲の更新をやり切った",
         meaningText:"更新をやり切ったことが、次の判断の土台になる",
         strength:"比較結果と残す範囲を対応づけて判断できた",strengthHeadline:"比較と範囲の対応づけ",
         improvement:null,improvementHeadline:null,currentState:"探索範囲の更新を終えた現在地",
+        nextGoalText:"同じ判断を説明できるようになる",
         inviteText:"残す範囲を、図でもう一度確かめよう",
         recommendations:[{candidateId:details.approvedCandidates[0].candidateId,
-          nextActionText:"図で残す範囲を追い、同じ判断を説明できるようになる",reasonText:"同じ判断をもう一度確認できる"}],
+          nextStepText:"図で残す範囲を追う",reasonText:"同じ判断をもう一度確認できる"}],
         hexadAudit:details.hexadContext
           ? {appliedTypes,rationale:"テスト用の選択",
              slots:{meaning:appliedTypes,invite:appliedTypes}} : null,
@@ -97,13 +98,13 @@ async function main() {
       .map(line=>JSON.parse(line) as ResultRecord);
     assert.equal(results.length, 34);
     assert(results.every(result => result.status === "success"));
-    // Structured sections (feedback-result-v4) are recorded, and the flat
+    // Structured sections (feedback-result-v5) are recorded, and the flat
     // feedbackText is the text derived from them.
     assert(results.every(result => result.sections?.praiseHeadline === "範囲の更新をやり切った"));
-    // v4 records carry the merged nextActionText per recommendation and no
-    // top-level nextGoalText.
-    assert(results.every(result => result.nextGoalText === undefined));
-    assert(results.every(result => result.recommendations?.[0]?.nextActionText?.includes("図で残す範囲を追い")))
+    // v5 records carry the split nextStepText per recommendation and a
+    // top-level nextGoalText again.
+    assert(results.every(result => result.nextGoalText === "同じ判断を説明できるようになる"));
+    assert(results.every(result => result.recommendations?.[0]?.nextStepText?.includes("図で残す範囲を追う")))
     assert(results.every(result => result.feedbackText?.includes("探索範囲の更新を最後までやり切った")));
     // Two-slot fields are recorded in the sections, and the per-slot audit
     // is copied to hexadSlots (null on STANDARD, present otherwise).

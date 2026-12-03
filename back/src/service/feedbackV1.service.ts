@@ -303,7 +303,7 @@ function response(row: { id: string; status: string; createdAt: Date; generatedA
     progress: goal.progress.fraction,
     requirements: goal.progress.requirements ?? [],
   } : null;
-  // Structured sections (feedback-result-v2/v3/v4) are the learner-facing source
+  // Structured sections (feedback-result-v2/v3/v4/v5) are the learner-facing source
   // of truth when present. Legacy saved results (v1 composed shape or the V1
   // engine) have no sections: keep the previous flat mapping for them.
   // v3 adds the two framing slots (meaningText / inviteText); v2 records do
@@ -313,6 +313,9 @@ function response(row: { id: string; status: string; createdAt: Date; generatedA
   // response nulls nextGoal for v4 results and the front renders the merged
   // step plus its reason without the separate goal box. Stored v2/v3 results
   // keep their distinct nextGoal / nextStep mapping unchanged.
+  // v5 separates the goal and the step again (nextGoalText / nextStepText):
+  // the stored selection carries a distinct nextGoal, so the response
+  // returns it and the front renders the goal band as with v3.
   const composed = (result as unknown as { composedFeedback?: {
     schemaVersion?: string; praise?: string; praiseHeadline?: string;
     meaningText?: string;
@@ -321,7 +324,7 @@ function response(row: { id: string; status: string; createdAt: Date; generatedA
     currentState?: string | null;
     inviteText?: string;
   } | null } | null)?.composedFeedback ?? null;
-  const structured = composed?.schemaVersion === "feedback-result-v2" || composed?.schemaVersion === "feedback-result-v3" || composed?.schemaVersion === "feedback-result-v4" ? composed : null;
+  const structured = composed?.schemaVersion === "feedback-result-v2" || composed?.schemaVersion === "feedback-result-v3" || composed?.schemaVersion === "feedback-result-v4" || composed?.schemaVersion === "feedback-result-v5" ? composed : null;
   const isV4 = composed?.schemaVersion === "feedback-result-v4";
   return { conceptSnapshot: learning?.conceptSnapshot ?? null, goalSnapshot, id: row.id, status: row.status, stage, source: "GENERATED", requestedAt: row.createdAt.toISOString(), completedAt: row.generatedAt?.toISOString() ?? null,
     feedback: result ? { praise: structured?.praise ?? null, praiseHeadline: structured?.praiseHeadline ?? null, meaningText: structured?.meaningText ?? null, strength: structured?.strength ?? null, strengthHeadline: structured?.strengthHeadline ?? null, improvement: structured?.improvement ?? null, improvementHeadline: structured?.improvementHeadline ?? null, currentState: structured ? structured.currentState ?? null : result.analysis.currentState, inviteText: structured?.inviteText ?? null, explanation: result.feedbackText ?? null, nextGoal: isV4 ? null : result.selection.nextGoal, nextStep: result.selection.nextStep, reason: result.selection.reason, actionType: "V1_ACTION", actionLabel: result.selection.actionLabel, actionHref: result.validation.actionHref, recommendations: (result.selection.candidates ?? [result.selection]).map((candidate, index) => ({

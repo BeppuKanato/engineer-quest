@@ -354,8 +354,11 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
           nextActionText に統合されたため、API は v4 の結果では nextGoal を
           null で返す（destination 無し）。この分岐では見出し（誘い）の下に
           統合欄（nextStep＝行動＋到達点）と理由がそのまま並び、ゴールの帯は
-          出ない。理由文は単一の地の文として出し、後半の特性文だけを太字等で
-          強調しない（条件間の差を文面だけに保つための表示方針）。 */}
+          出ない。feedback-result-v5（同日、適応の置き場の修正）ではゴールと
+          指針が再び分離され、nextGoal が返るため帯も表示に戻る（v4 の保存
+          結果だけが帯なしのまま）。理由文は単一の地の文として出し、後半の
+          特性文だけを太字等で強調しない（条件間の差を文面だけに保つための
+          表示方針）。 */}
       {/* fix3（2026-12-01）：nextStep（誘い）は指導者の文書として、常に見出し
           として出す。アルドの吹き出しへ差し込む仕組み（旧 leadHeading）は廃止。 */}
       {destination && <Typography component="h3" sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{headline}</Typography>}
