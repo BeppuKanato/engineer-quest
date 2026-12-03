@@ -42,7 +42,7 @@ export type FeedbackGenerationStage = "preparing" | "analysis" | "selection" | "
 export type FeedbackV1Result = { id: string; status: string; stage?: FeedbackGenerationStage | null; conceptSnapshot?: ConceptSnapshot | null;
   recommendation?: FeedbackRecommendationSelection | null;
   goalSnapshot?: FeedbackGoalSnapshot | null;
-  feedback: null | { praise?: string | null; praiseHeadline?: string | null; meaningText?: string | null; strength?: string | null; strengthHeadline?: string | null; improvement?: string | null; improvementHeadline?: string | null; currentState?: string | null; inviteText?: string | null; explanation?: string | null; nextGoal: string; nextStep: string; reason: string; actionLabel: string; actionHref: string | null; recommendations?: FeedbackCandidate[] } };
+  feedback: null | { praise?: string | null; praiseHeadline?: string | null; meaningText?: string | null; strength?: string | null; strengthHeadline?: string | null; improvement?: string | null; improvementHeadline?: string | null; currentState?: string | null; inviteText?: string | null; explanation?: string | null; nextGoal: string | null; nextStep: string; reason: string; actionLabel: string; actionHref: string | null; recommendations?: FeedbackCandidate[] } };
 export const getFeedbackV1 = (token: string, kind: string, eventId: string, method: string) =>
   fetcher<FeedbackV1Result>(`/feedback-v1/${kind}/${encodeURIComponent(eventId)}`, { token, method });
 /** Rebuild the same failed feedback; normal POST never restarts a FAILED result. */

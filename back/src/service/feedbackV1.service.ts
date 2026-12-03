@@ -303,11 +303,16 @@ function response(row: { id: string; status: string; createdAt: Date; generatedA
     progress: goal.progress.fraction,
     requirements: goal.progress.requirements ?? [],
   } : null;
-  // Structured sections (feedback-result-v2/v3) are the learner-facing source
+  // Structured sections (feedback-result-v2/v3/v4) are the learner-facing source
   // of truth when present. Legacy saved results (v1 composed shape or the V1
   // engine) have no sections: keep the previous flat mapping for them.
   // v3 adds the two framing slots (meaningText / inviteText); v2 records do
   // not carry them, so they read as null and the front omits the slot lines.
+  // v4 merges the goal and the step into one nextActionText: the stored
+  // selection carries that merged text as both nextGoal and nextStep, so the
+  // response nulls nextGoal for v4 results and the front renders the merged
+  // step plus its reason without the separate goal box. Stored v2/v3 results
+  // keep their distinct nextGoal / nextStep mapping unchanged.
   const composed = (result as unknown as { composedFeedback?: {
     schemaVersion?: string; praise?: string; praiseHeadline?: string;
     meaningText?: string;
@@ -316,9 +321,10 @@ function response(row: { id: string; status: string; createdAt: Date; generatedA
     currentState?: string | null;
     inviteText?: string;
   } | null } | null)?.composedFeedback ?? null;
-  const structured = composed?.schemaVersion === "feedback-result-v2" || composed?.schemaVersion === "feedback-result-v3" ? composed : null;
+  const structured = composed?.schemaVersion === "feedback-result-v2" || composed?.schemaVersion === "feedback-result-v3" || composed?.schemaVersion === "feedback-result-v4" ? composed : null;
+  const isV4 = composed?.schemaVersion === "feedback-result-v4";
   return { conceptSnapshot: learning?.conceptSnapshot ?? null, goalSnapshot, id: row.id, status: row.status, stage, source: "GENERATED", requestedAt: row.createdAt.toISOString(), completedAt: row.generatedAt?.toISOString() ?? null,
-    feedback: result ? { praise: structured?.praise ?? null, praiseHeadline: structured?.praiseHeadline ?? null, meaningText: structured?.meaningText ?? null, strength: structured?.strength ?? null, strengthHeadline: structured?.strengthHeadline ?? null, improvement: structured?.improvement ?? null, improvementHeadline: structured?.improvementHeadline ?? null, currentState: structured ? structured.currentState ?? null : result.analysis.currentState, inviteText: structured?.inviteText ?? null, explanation: result.feedbackText ?? null, nextGoal: result.selection.nextGoal, nextStep: result.selection.nextStep, reason: result.selection.reason, actionType: "V1_ACTION", actionLabel: result.selection.actionLabel, actionHref: result.validation.actionHref, recommendations: (result.selection.candidates ?? [result.selection]).map((candidate, index) => ({
+    feedback: result ? { praise: structured?.praise ?? null, praiseHeadline: structured?.praiseHeadline ?? null, meaningText: structured?.meaningText ?? null, strength: structured?.strength ?? null, strengthHeadline: structured?.strengthHeadline ?? null, improvement: structured?.improvement ?? null, improvementHeadline: structured?.improvementHeadline ?? null, currentState: structured ? structured.currentState ?? null : result.analysis.currentState, inviteText: structured?.inviteText ?? null, explanation: result.feedbackText ?? null, nextGoal: isV4 ? null : result.selection.nextGoal, nextStep: result.selection.nextStep, reason: result.selection.reason, actionType: "V1_ACTION", actionLabel: result.selection.actionLabel, actionHref: result.validation.actionHref, recommendations: (result.selection.candidates ?? [result.selection]).map((candidate, index) => ({
       candidateId: result.validation.candidates?.[index]?.candidateId ?? `candidate-${index+1}`,
       nextStep: candidate.nextStep, reason: candidate.reason, actionLabel: candidate.actionLabel,
       actionHref: result.validation.candidates?.[index]?.actionHref ?? (index === 0 ? result.validation.actionHref : null),

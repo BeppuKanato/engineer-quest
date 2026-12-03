@@ -156,7 +156,7 @@ async function jsonl<T>(path:string):Promise<T[]>{
 }
 function textFromGeneration(row:GenerationRecord):string {
   return [row.nextGoalText,row.feedbackText,
-    ...(row.recommendations??[]).map(r=>[r.nextStepText,r.reasonText].join("。"))]
+    ...(row.recommendations??[]).map(r=>[r.nextActionText ?? r.nextStepText,r.reasonText].join("。"))]
     .filter(Boolean).join("\n");
 }
 export async function analyzeFromDirectories(generationDir:string,classificationDir:string,

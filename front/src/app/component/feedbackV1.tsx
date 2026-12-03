@@ -268,7 +268,7 @@ export function FeedbackV1({ kind, eventId, onAction }: {
           <Button onClick={retry} disabled={retrying} variant="outlined">再生成</Button>
         </Stack> : !f ? <Alert severity="info">フィードバックを準備しています。</Alert> : <Stack spacing={2}>
       <FeedbackObservation id={result.id} href={f.actionHref} candidates={feedbackCandidates(f)} />
-      {([["現在の状態", f.currentState], ...(f.explanation ? [["フィードバック", f.explanation] as const] : []), ["次の目標", f.nextGoal]] as const).map(([label, body]) => <div key={label}><Typography fontWeight={900}>{label}</Typography><Typography>{body}</Typography></div>)}
+      {([["現在の状態", f.currentState], ...(f.explanation ? [["フィードバック", f.explanation] as const] : []), ...(f.nextGoal ? [["次の目標", f.nextGoal] as const] : [])] as const).map(([label, body]) => <div key={label}><Typography fontWeight={900}>{label}</Typography><Typography>{body}</Typography></div>)}
       <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} feedbackResultId={result.id} />
     </Stack>}
   </Paper>;
@@ -350,6 +350,12 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
           先頭に「ここまでできるようになる」の帯を置いて、行動と到達点を対で提示する。
           destination が無い場合は従来の lead 表示と完全に同じ。帯のラベルは学習者の
           言葉にする（2026-12-01 夜の所有者レビュー。「到達点」は設計側の用語）。 */}
+      {/* feedback-result-v4（2026-12-03 統合）：生成側でゴールと指針が
+          nextActionText に統合されたため、API は v4 の結果では nextGoal を
+          null で返す（destination 無し）。この分岐では見出し（誘い）の下に
+          統合欄（nextStep＝行動＋到達点）と理由がそのまま並び、ゴールの帯は
+          出ない。理由文は単一の地の文として出し、後半の特性文だけを太字等で
+          強調しない（条件間の差を文面だけに保つための表示方針）。 */}
       {/* fix3（2026-12-01）：nextStep（誘い）は指導者の文書として、常に見出し
           として出す。アルドの吹き出しへ差し込む仕組み（旧 leadHeading）は廃止。 */}
       {destination && <Typography component="h3" sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{headline}</Typography>}
