@@ -21,10 +21,10 @@ export default {
   "greedy-coins-check": "sha256:2d9ff9039d0cac01b497638a75be806a21c218c909a788aefa6f22b91a140ad0",
   "greedy-coins-code-check": "sha256:2d9ff9039d0cac01b497638a75be806a21c218c909a788aefa6f22b91a140ad0",
   "greedy-coins-consolidation": "sha256:2d9ff9039d0cac01b497638a75be806a21c218c909a788aefa6f22b91a140ad0",
-  "dijkstra-check": "sha256:63d33d1858c86be2cda83dd35bfcd714f9832c602bb2d3b9dc328f181d346151",
-  "dijkstra-code-check": "sha256:63d33d1858c86be2cda83dd35bfcd714f9832c602bb2d3b9dc328f181d346151",
-  "dijkstra-consolidation": "sha256:63d33d1858c86be2cda83dd35bfcd714f9832c602bb2d3b9dc328f181d346151",
-  "astar-check": "sha256:b91615390949a54869eda0d1ae7bc400c2b491bbe3257466ea9b6fe84d63ed42",
-  "astar-code-check": "sha256:b91615390949a54869eda0d1ae7bc400c2b491bbe3257466ea9b6fe84d63ed42",
-  "astar-consolidation": "sha256:b91615390949a54869eda0d1ae7bc400c2b491bbe3257466ea9b6fe84d63ed42"
+  "dijkstra-check": "sha256:753a39d41c1200a1caab15d998a40b57c3d9fd0c4327f4cc3cdcb1ddd4ffef2c",
+  "dijkstra-code-check": "sha256:753a39d41c1200a1caab15d998a40b57c3d9fd0c4327f4cc3cdcb1ddd4ffef2c",
+  "dijkstra-consolidation": "sha256:753a39d41c1200a1caab15d998a40b57c3d9fd0c4327f4cc3cdcb1ddd4ffef2c",
+  "astar-check": "sha256:672ba018701c8cb50d2f36441228791b34a59d623f051510fe6b99ed6520179b",
+  "astar-code-check": "sha256:672ba018701c8cb50d2f36441228791b34a59d623f051510fe6b99ed6520179b",
+  "astar-consolidation": "sha256:672ba018701c8cb50d2f36441228791b34a59d623f051510fe6b99ed6520179b"
 } as const;
