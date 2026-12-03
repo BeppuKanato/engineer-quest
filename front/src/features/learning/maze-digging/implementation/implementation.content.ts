@@ -37,6 +37,11 @@ const placeholderLine = (id: MazeDiggingCodeLineId, description: string): string
 };
 const placeholderGuide = "    # 「ここを書く」の行が、まだ書けていない場所です。その行を消して、自分のコードを書いてください。";
 
+/** 制御構造の目印（骨格用）。式そのものは渡さず、「ここに○○が入る」までで
+ * 止める（2026-12-03 所有者レビュー E3 の横断適用：条件式まで書くと答えを渡しすぎ）。 */
+const constructMarker = (indent: string, construct: string, description: string): string =>
+  `${indent}# ここに ${construct} が入る：${description}`;
+
 const fullTemplate = "def dig_maze(size, choices):\n    directions = [(0, -1), (1, 0), (0, 1), (-1, 0)]\n    # ここに、迷路を作って返すコードを書く\n    pass";
 
 /** 骨格：制御構造と初期化の枠だけを残し、本体の行をすべてプレースホルダにする。 */
@@ -48,20 +53,20 @@ const skeletonTemplate = [
   placeholderLine("dig-start", "開始マス（1, 1）を掘る"),
   placeholderLine("initialize-stack", "掘った部屋を積むスタックを用意して、開始マスを入れる"),
   placeholderLine("initialize-step", "方向の番号の位置を表す step を用意する"),
-  codeLineText("while-stack"),
+  constructMarker("    ", "while", "スタックに部屋が残っている間くり返す"),
   placeholderLine("current-room", "スタックの一番上にある今の部屋を x, y に取り出す"),
   placeholderLine("initialize-candidates", "掘れる部屋を集める candidates を空で用意する"),
-  codeLineText("for-direction"),
+  constructMarker("        ", "for", "4つの方向を1つずつ取り出す"),
   placeholderLine("compute-next", "方向の2マス先の部屋 nx, ny を計算する"),
-  codeLineText("if-diggable"),
+  constructMarker("            ", "if", "2マス先が盤の内側で、まだ掘られていないときだけ、中の処理をする"),
   placeholderLine("append-candidate", "掘れる部屋を候補に加える"),
-  codeLineText("if-candidates"),
+  constructMarker("        ", "if", "掘れる部屋の候補があるときだけ、中の処理をする"),
   placeholderLine("choose-candidate", "choices と step で候補を1つ選び、nx, ny に取り出す"),
   placeholderLine("advance-step", "step を1つ進める"),
   placeholderLine("dig-between", "今の部屋と選んだ部屋の間の壁を掘る"),
   placeholderLine("dig-room", "選んだ部屋を掘る"),
   placeholderLine("push-stack", "選んだ部屋をスタックに積む"),
-  codeLineText("else-branch"),
+  constructMarker("        ", "else", "それ以外のとき（候補がないとき）は、中の処理をする"),
   placeholderLine("pop-stack", "スタックから1つ戻る"),
   codeLineText("return-grid"),
 ].join("\n");

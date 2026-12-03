@@ -40,6 +40,11 @@ const placeholderLine = (id: WallExtensionCodeLineId, description: string): stri
 };
 const placeholderGuide = "    # 「ここを書く」の行が、まだ書けていない場所です。その行を消して、自分のコードを書いてください。";
 
+/** 制御構造の目印（骨格用）。式そのものは渡さず、「ここに○○が入る」までで
+ * 止める（2026-12-03 所有者レビュー E3 の横断適用：条件式まで書くと答えを渡しすぎ）。 */
+const constructMarker = (indent: string, construct: string, description: string): string =>
+  `${indent}# ここに ${construct} が入る：${description}`;
+
 const fullTemplate = "def generate_maze(size, choices):\n    directions = {\"up\": (0, -1), \"down\": (0, 1), \"left\": (-1, 0), \"right\": (1, 0)}\n    # ここに、迷路を作って返すコードを書く\n    pass";
 
 /** 骨格：制御構造（外周・柱・伸長のループと最上段の分岐）と最後の return だけを残し、本体の行をすべてプレースホルダにする。 */
@@ -47,21 +52,21 @@ const skeletonTemplate = [
   codeLineText("define-function"),
   placeholderGuide,
   placeholderLine("initialize-grid", "盤をすべて通路（0）で用意する"),
-  codeLineText("for-border"),
+  constructMarker("    ", "for", "盤の大きさの分だけくり返す"),
   placeholderLine("border-top", "一番上の行を壁にする"),
   placeholderLine("border-bottom", "一番下の行を壁にする"),
   placeholderLine("border-left", "一番左の列を壁にする"),
   placeholderLine("border-right", "一番右の列を壁にする"),
   placeholderLine("initialize-pillars", "柱のリストを用意する"),
-  codeLineText("for-pillar-row"),
-  codeLineText("for-pillar-column"),
+  constructMarker("    ", "for", "柱を置く行を1つずつ取り出す"),
+  constructMarker("        ", "for", "柱を置く列を1つずつ取り出す"),
   placeholderLine("place-pillar", "柱のマスを壁にする"),
   placeholderLine("append-pillar", "柱の位置をリストに加える"),
   placeholderLine("define-directions", "4方向の移動量を用意する"),
-  codeLineText("for-extension"),
-  codeLineText("if-first-row"),
+  constructMarker("    ", "for", "柱と、選んだ方向の組み合わせを1つずつ取り出す"),
+  constructMarker("        ", "if", "柱が最上段のときだけ、中の処理をする"),
   placeholderLine("allowed-four", "最上段の柱で使える4方向を用意する"),
-  codeLineText("else-branch"),
+  constructMarker("        ", "else", "それ以外のときは、中の処理をする"),
   placeholderLine("allowed-three", "最上段以外で使える3方向を用意する。上は除く"),
   placeholderLine("lookup-delta", "選んだ方向の移動量 dx, dy を取り出す"),
   placeholderLine("write-wall", "柱の隣のマスを壁にする"),

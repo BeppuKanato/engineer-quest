@@ -73,10 +73,24 @@ const hitLines = ["        answer = mid", "        break"];
 /** 出力（用意する行）。 */
 const outputLine = "print(answer)";
 
-/** 自由実装の初期コード。決まりは入出力の形式だけ。 */
-const fullTemplate = "# ここを書く：入力を受け取り、探す値の位置を出力するプログラムを書く\n# 入力の1行目は探す値、2行目は小さい順に並んだ数値です。\n";
+/** 自由実装の初期コード。入力の受け取りと答えの変数の用意までは渡し、
+ * 探索本体は自分で書く（2026-12-03 所有者レビュー E4 の横断適用：
+ * DFS と同じく、コメントだけではヒントが無さ過ぎるため土台は渡す）。 */
+const fullTemplate = [
+  ...inputLines,
+  "",
+  answerInitLine,
+  "# ここを書く：二分探索で探す値の位置を求め、最後に answer を出力する",
+  "# 出力は1行：探す値の位置（0から数える）。並びに無ければ -1 のまま出力する",
+].join("\n") + "\n";
 
-/** 橋渡し（骨格）：入力の受け取り・出力と制御構造は用意し、本体の行をプレースホルダにする。 */
+/** 制御構造の目印（骨格用）。式そのものは渡さず、「ここに○○が入る」までで
+ * 止める（2026-12-03 所有者レビュー E3 の横断適用：条件式まで書くと答えを渡しすぎ）。 */
+const constructMarker = (indent: string, construct: string, description: string): string =>
+  `${indent}# ここに ${construct} が入る：${description}`;
+
+/** 橋渡し（骨格）：入力の受け取り・出力は用意し、制御構造は目印だけ、
+ * 本体の行をプレースホルダにする。 */
 const skeletonTemplate = [
   ...inputLines,
   "",
@@ -84,13 +98,13 @@ const skeletonTemplate = [
   answerInitLine,
   placeholderLine("init-lo", "探す範囲の左端（0）を用意する"),
   placeholderLine("init-hi", "探す範囲の右端（最後の位置）を用意する"),
-  bodyLine("while-range"),
+  constructMarker("", "while", "探す範囲が残っている間くり返す"),
   placeholderLine("compute-mid", "真ん中の位置を計算する"),
-  bodyLine("if-hit"),
+  constructMarker("    ", "if", "真ん中の値が探す値と一致したときだけ、中の処理をする"),
   ...hitLines,
-  bodyLine("elif-smaller"),
+  constructMarker("    ", "elif", "真ん中の値が探す値より小さいときだけ、中の処理をする"),
   placeholderLine("drop-left", "左端を、真ん中の1つ右へ移す"),
-  bodyLine("else-larger"),
+  constructMarker("    ", "else", "それ以外のとき（真ん中の値が探す値より大きいとき）は、中の処理をする"),
   placeholderLine("drop-right", "右端を、真ん中の1つ左へ移す"),
   outputLine,
 ].join("\n");
