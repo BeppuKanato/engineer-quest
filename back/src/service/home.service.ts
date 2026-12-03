@@ -47,10 +47,10 @@ export function homeFeedbackNextStep(result: Prisma.JsonValue | null) {
   const validatedFirst = Array.isArray(validation.candidates) ? object(validation.candidates[0]) : {};
   const hrefValue = typeof validatedFirst.actionHref === "string" ? validatedFirst.actionHref : validation.actionHref;
   const actionHref = typeof hrefValue === "string" && hrefValue.startsWith("/") && !hrefValue.startsWith("//") && !hrefValue.includes("\\") ? hrefValue : null;
-  // 2スロットの誘い（feedback-result-v3 の composedFeedback.inviteText）を読み取り専用で添える。
+  // 2スロットの誘い（feedback-result-v3 以降の composedFeedback.inviteText）を読み取り専用で添える。
   // v2 以前の保存結果にはスロットが無いので null（表示側は従来表示に落ちる）。
   const composed = object(object(result).composedFeedback);
-  const inviteValue = composed.schemaVersion === "feedback-result-v3" ? composed.inviteText : undefined;
+  const inviteValue = composed.schemaVersion === "feedback-result-v3" || composed.schemaVersion === "feedback-result-v4" ? composed.inviteText : undefined;
   const inviteText = typeof inviteValue === "string" && inviteValue.trim() ? inviteValue.replace(/\s+/g, " ").trim() : null;
   return { text, actionLabel, actionHref, inviteText };
 }

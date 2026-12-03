@@ -140,6 +140,7 @@
 | [big-goal-ui-367.md](big-goal-ui-367.md) | 記録 | Issue #367の大目標の設定UIとホーム表示（単元開始時の目標設定ゲート、本命＋2件の候補表示と合意操作、ホームのバナーと履歴表示、進捗はAPIの計算結果をそのまま表示） |
 | [feedback-big-goal-input-368.md](feedback-big-goal-input-368.md) | 記録 | Issue #368のフィードバック生成入力への大目標統合（分析段へ表示文・達成条件・進捗の内訳を渡し、currentStateを大目標に対する位置として書かせる。PROMPT_VERSION更新とverify追随） |
 | [feedback-v19-integration-2026-12-01.md](feedback-v19-integration-2026-12-01.md) | 記録 | 2026-12-01のフィードバック生成v19一式の本体統合（Stage1 v9/support-plan-v2・Stage2 v13/feedback-result-v2・フレーミングv11、#515の例外経路、応答への構造化セクション露出、MULTI定義など寄せなかった差異と検証結果） |
+| [feedback-v4-integration-2026-12-03.md](feedback-v4-integration-2026-12-03.md) | 記録 | 2026-12-03のフィードバック生成の本体統合（Stage2 v18/feedback-result-v4・フレーミングv17・ペルソナ改訂、本文全体への文面調整の拡張、nextActionTextへの統合と理由文2文型、応答・ホーム・フロント表示の追随、検証結果） |
 | [feedback-stage2-v14-integration-2026-12-01.md](feedback-stage2-v14-integration-2026-12-01.md) | 記録 | 2026-12-01のStage 2プロンプトv14の本体統合（文章の連なりと原典順＋フレーミング保護の調整、tuning側f06ac60/b5089f9が正本、フレーミングv11・Stage1 v9・出力v2は無変更、v14実生成の実証は未実施） |
 | [feedback-dedicated-screen-369.md](feedback-dedicated-screen-369.md) | 記録 | Issue #369のフィードバック専用画面（結果画面の付属ボックスから独立した画面への移行、現在位置の図と大目標の進捗表示、保存レスポンスへの達成した大目標の追加と達成時の次の目標の提案（タイミングB）、#299の切り分け）。単独画面形は統合2ステージ形に拡張・置換（Issue #500） |
 | [big-goal-celebration-370.md](big-goal-celebration-370.md) | 記録 | Issue #370の大目標の称賛演出の統合（結果画面の紙吹雪・歓声を最大級へ引き上げる一元化、単元完了と重なる達成は最終リザルトへ統合、結果画面の無いフェーズからの持ち越し、達成バンド／ゾーンの提示） |

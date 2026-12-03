@@ -159,13 +159,16 @@ export type ResultRecord = {
   selectedType: HexadType | null; scores: HexadScores | null;
   promptVersion: string; definitionVersion: string; model: string;
   status: "success" | "error"; createdAt: string;
+  // Top-level goal text of pre-v4 records. feedback-result-v4 abolished the
+  // separate nextGoalText (the destination now lives in the second half of
+  // each recommendation's nextActionText), so new records no longer set it.
   nextGoalText?: string; feedbackText?: string;
-  // Structured sections (feedback-result-v3; v2 records lack the two slot
-  // fields), recorded alongside the derived flat feedbackText so offline
+  // Structured sections (feedback-result-v3 and later; v2 records lack the two
+  // slot fields), recorded alongside the derived flat feedbackText so offline
   // runs keep the learner-facing source of truth.
   sections?: {
     praise: string; praiseHeadline: string;
-    // Two-slot framing fields (feedback-result-v3). Absent on v2 records.
+    // Two-slot framing fields (feedback-result-v3 and later). Absent on v2 records.
     meaningText?: string;
     strength: string; strengthHeadline: string;
     improvement: string | null; improvementHeadline: string | null;
@@ -175,9 +178,11 @@ export type ResultRecord = {
     currentState: string;
     inviteText?: string;
   };
-  recommendations?: { candidateId: string; nextStepText: string; reasonText: string }[];
+  // v4 records carry the merged nextActionText; v3 and earlier records carry
+  // nextStepText instead.
+  recommendations?: { candidateId: string; nextActionText?: string; nextStepText?: string; reasonText: string }[];
   appliedTypes?: HexadType[]; hexadRationale?: string | null;
-  // Per-slot applied types from hexadAudit (feedback-result-v3). Null on
+  // Per-slot applied types from hexadAudit (feedback-result-v3 and later). Null on
   // STANDARD records and absent on v2 records.
   hexadSlots?: { meaning: HexadType[]; invite: HexadType[] } | null;
   calls: Array<{ stage: string; model?: string; responseId?: string; usage?: unknown; durationMs?: number }>;
@@ -185,7 +190,7 @@ export type ResultRecord = {
 };
 function classifierText(result: ResultRecord): string {
   return [result.nextGoalText, result.feedbackText,
-    ...(result.recommendations ?? []).map(r => [r.nextStepText, r.reasonText].join("。"))]
+    ...(result.recommendations ?? []).map(r => [r.nextActionText ?? r.nextStepText, r.reasonText].join("。"))]
     .filter(Boolean).join("\n");
 }
 export type BatchRunResult = {
@@ -279,9 +284,9 @@ export async function runBatch(settings: BatchSettings, outDirInput: string, opt
           }
         }, stage1ByCase.get(job.caseId));
         meta.status = "success";
-        meta.nextGoalText = output.composedFeedback.nextGoalText;
-        // feedback-result-v3 has no flat feedbackText on the composed result;
-        // the legacy shape derives it from the structured sections.
+        // feedback-result-v4 has no top-level nextGoalText (the destination
+        // lives in nextActionText) and no flat feedbackText on the composed
+        // result; the legacy shape derives the flat text from the sections.
         meta.feedbackText = output.feedbackText;
         meta.sections = {
           praise: output.composedFeedback.praise,
