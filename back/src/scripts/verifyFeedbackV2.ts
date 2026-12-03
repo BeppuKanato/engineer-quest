@@ -26,7 +26,7 @@ assert(candidates.some(x => x.action.kind === "self_action"));
 assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not reach Stage1");
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-11-26-v9");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-02-v18");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-03-v18");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -104,20 +104,26 @@ assert(stage2Prompt(input).includes("現在地を一文で必ず示す"),
   "currentState instruction must be unconditional (v17 currentState-always)");
 assert(!stage2Prompt(input).includes("同じ内容しかなければnullにする"),
   "the currentState null gate must be gone (v17)");
-assert(stage2Prompt(input).includes("6点を確認する") && stage2Prompt(input).includes("currentStateが現在地を一文で示しているか"),
-  "self-check must carry the currentState point as (5) of 6 (v17)");
+assert(!stage2Prompt(input).includes("6点を確認する"));
+assert(stage2Prompt(input).includes("7点を確認する") && stage2Prompt(input).includes("currentStateが現在地を一文で示しているか"),
+  "self-check must carry the currentState point as (5) of 7 (v18)");
+assert(stage2Prompt(input).includes("nextActionText") && !stage2Prompt(input).includes("nextGoalText"),
+  "the merged nextActionText replaces the separate goal/step fields (v4)");
+assert(stage2Prompt(input).includes("reasonTextは2文で書く") && stage2Prompt(input).includes("120字以内を目安"),
+  "reasonText must follow the two-sentence form with the ~120 char target (v18)");
+assert(stage2Prompt(input).includes("本文の調整"),
+  "body-text framing lines must reach Stage2 (v17 framing)");
 assert(stage2Prompt(input).includes("新しい機能・報酬・他者の存在を作らない"));
 assert(!stage2Prompt(input).includes("Socialiser\",\"definition"));
 const composed: ComposedFeedbackResult = {
-  schemaVersion:"feedback-result-v3",
+  schemaVersion:"feedback-result-v4",
   praise:"比較の判断を最後までやり切った", praiseHeadline:"範囲の更新をやり切った",
   meaningText:"重いところを越え、残る距離が見えている",
   strength:"比較結果と残す範囲を対応づけて判断できた", strengthHeadline:"比較と範囲を対応づけた判断",
   improvement:"残す側の判断が一度ずれた", improvementHeadline:"残す側の判断を見直す",
   currentState:"残す範囲の判断を終えた現在地",
-  nextGoalText:"残す側を説明する",
   inviteText:"残る一点を、最後まで使いこなそう",
-  recommendations:[{candidateId:"C1",nextStepText:"図の更新を追う",reasonText:"同じ判断を確認する"}],
+  recommendations:[{candidateId:"C1",nextActionText:"図の更新を追い、残す側を説明できるようになる",reasonText:"同じ判断を確認する。残る一点を確かめ切ることが力になる。"}],
   hexadAudit:{appliedTypes:["Achiever"],rationale:"達成感のある目標を強調",
     slots:{meaning:["Achiever"],invite:["Achiever"]}},
 };
@@ -129,6 +135,12 @@ assert.throws(() => composedFeedbackSchema.parse({ ...composed, currentState: nu
   "currentState is required (always present)");
 assert.throws(() => composedFeedbackSchema.parse({ ...composed, currentState: "" }),
   "currentState must be non-empty");
+// The v3 shape (separate nextGoalText + nextStepText) is rejected under v4.
+assert.throws(() => composedFeedbackSchema.parse({ ...composed, schemaVersion: "feedback-result-v3" }),
+  "the schema version literal is feedback-result-v4");
+assert.throws(() => composedFeedbackSchema.parse({ ...composed,
+  recommendations: [{ candidateId: "C1", nextStepText: "図の更新を追う", reasonText: "理由" }] }),
+  "nextStepText-only recommendations are rejected (nextActionText is required)");
 // The improvement section must follow the locked plan's improvementTarget.
 assert.throws(() => validateStage2(input, { ...composed, improvement: null, improvementHeadline: null }),
   /V2_IMPROVEMENT_PLAN_MISMATCH/);
@@ -137,13 +149,15 @@ assert.throws(() => validateStage2(input, { ...composed, improvementHeadline: nu
 assert.throws(()=>validateStage2(input,{...composed,recommendations:[{...composed.recommendations[0],candidateId:"C999"}]}),/V2_CANDIDATE_NOT_APPROVED/);
 assert.throws(()=>validateStage1(base,{...plan,approvedCandidates:[{...plan.approvedCandidates[0],candidateId:"C999"}]},candidates),/V2_CANDIDATE_NOT_AVAILABLE/);
 assert.throws(()=>validateStage2(input,{...composed,hexadAudit:{appliedTypes:["Player"],rationale:"誤り",slots:{meaning:["Player"],invite:["Player"]}}}),/V2_SINGLE_TYPE_MISMATCH/);
-// Per-slot audit (feedback-result-v3): duplicates inside a slot and a slot
+// Per-slot audit (feedback-result-v4): duplicates inside a slot and a slot
 // union that differs from appliedTypes both fail the generation.
 assert.throws(()=>validateStage2(input,{...composed,hexadAudit:{appliedTypes:["Achiever"],rationale:"重複",slots:{meaning:["Achiever","Achiever"],invite:["Achiever"]}}}),/V2_DUPLICATE_HEXAD_SLOT_TYPE/);
 assert.throws(()=>validateStage2(input,{...composed,hexadAudit:{appliedTypes:["Achiever"],rationale:"不一致",slots:{meaning:["Achiever","Player"],invite:["Achiever"]}}}),/V2_HEXAD_SLOT_AUDIT_MISMATCH/);
 // Slot length overruns are audit flags, never generation failures.
 assert(adaptationLimits(input,{...composed,meaningText:"あ".repeat(81)}).includes("MEANING_TEXT_OVER_80_CHARS"));
 assert(adaptationLimits(input,{...composed,inviteText:"あ".repeat(41)}).includes("INVITE_TEXT_OVER_40_CHARS"));
+assert(adaptationLimits(input,{...composed,recommendations:[{...composed.recommendations[0],reasonText:"あ".repeat(121)}]}).includes("REASON_TEXT_OVER_120_CHARS"),
+  "reasonText overruns past ~120 chars are recorded, not failures (v18)");
 assert.deepEqual(adaptationLimits(input,composed),[]);
 
 const calls: string[] = [];
@@ -154,8 +168,9 @@ const result = await generateFeedbackV2(base, async (stage,prompt)=>{
   return { output: stage==="support" ? plan : composed, responseId:stage, model:"fixture", usage:null };
 }, async x=>{ logs.push(x); });
 assert.deepEqual(calls,["support","compose"]);
-assert.equal(result.selection.nextGoal,composed.nextGoalText);
-// The legacy flat text is derived from the structured sections (v3).
+assert.equal(result.selection.nextGoal,composed.recommendations[0].nextActionText);
+assert.equal(result.selection.nextStep,composed.recommendations[0].nextActionText);
+// The legacy flat text is derived from the structured sections (v4).
 assert.equal(result.feedbackText,[composed.praise, composed.strength, composed.improvement].join("\n"));
 assert.equal(result.composedFeedback.praise, composed.praise);
 assert.deepEqual(result.adaptationLimits,[]);
@@ -172,7 +187,7 @@ const retried = await generateFeedbackV2(base, async (stage) => {
   return { output: composed, responseId: "reused", model: "fixture", usage: null };
 }, async () => {}, frozen);
 assert.deepEqual(retryStages, ["compose"]);
-assert.equal(retried.selection.nextGoal, composed.nextGoalText);
+assert.equal(retried.selection.nextGoal, composed.recommendations[0].nextActionText);
 assert.equal(retried.supportPlan.supportPlan.educationalGoal, frozen.supportPlan.educationalGoal);
 // Invalid historical data cannot override the current support/candidate schemas.
 await assert.rejects(
@@ -194,7 +209,7 @@ const multi: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("MULTI"
 const multiFacts=stage2Input(multi,validateStage1(multi,plan,candidates),candidates);
 assert.equal(multiFacts.hexadContext?.kind,"multi");
 assert.equal(validateStage2(multiFacts,{...composed,hexadAudit:{appliedTypes:["Achiever","Socialiser"],rationale:"双方を考慮",slots:{meaning:["Achiever","Socialiser"],invite:["Achiever"]}}}).hexadAudit?.appliedTypes.length,2);
-console.log("PASS: v20 contract (Stage1 v9/support-plan-v2, Stage2 v17/feedback-result-v3), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: v21 contract (Stage1 v9/support-plan-v2, Stage2 v18/feedback-result-v4), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });

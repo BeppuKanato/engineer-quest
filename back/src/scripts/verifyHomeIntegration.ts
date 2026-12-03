@@ -94,6 +94,8 @@ async function main() {
       { text: "一歩", actionLabel: "進む", actionHref: null, inviteText: null }, "検証済み href が無ければボタン先は null");
     assert.equal(homeFeedbackNextStep({ selection: { nextStep: "一歩" }, composedFeedback: { schemaVersion: "feedback-result-v3", inviteText: "残る一点を\n使いこなそう" } })?.inviteText,
       "残る一点を 使いこなそう", "v3 の誘いは空白を整えて読み取る");
+    assert.equal(homeFeedbackNextStep({ selection: { nextStep: "一歩" }, composedFeedback: { schemaVersion: "feedback-result-v4", inviteText: "残る一点を\n使いこなそう" } })?.inviteText,
+      "残る一点を 使いこなそう", "v4 の誘いも空白を整えて読み取る");
     assert.equal(homeFeedbackNextStep({ selection: { nextStep: "一歩" }, composedFeedback: { schemaVersion: "feedback-result-v2", inviteText: "混入した誘い" } })?.inviteText,
       null, "v2 以前の保存結果では誘いを読まない");
     assert.equal(homeFeedbackNextStep({ selection: { candidates: [{ nextStep: " " }] } }), null); assert.equal(homeFeedbackNextStep(null), null);
