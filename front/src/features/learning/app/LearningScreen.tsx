@@ -56,7 +56,7 @@ export function LearningScreen({ courseId, reviewPhaseKey }: { courseId: string;
       {!unit ? <Box sx={{ p: 3 }}><Typography>この単元は準備中です。</Typography><Button component={Link} href="/courses">コース一覧へ</Button></Box> : !authenticated && !loading ? <Button component={Link} href="/auth/login">ログインして学習する</Button> : error ?
         <Alert severity="error" action={<Button onClick={reload}>再読み込み</Button>}>{error}</Alert> : loading || !progress || !firebaseUser ? <ProgressLoadingSkeleton variant="screen" /> :
           showGate && mission ? <MissionPresentation unit={unit} mission={mission} onStart={() => setGatePassed(true)} /> :
-          <LearningRun key={`${firebaseUser.uid}:${courseId}`} unit={unit} progress={progress} reviewPhaseKey={reviewPhaseKey} />}
+          <LearningRun key={`${firebaseUser.uid}:${courseId}:${reviewPhaseKey ?? ""}`} unit={unit} progress={progress} reviewPhaseKey={reviewPhaseKey} />}
     </Box>
   </Box>;
 }
@@ -176,13 +176,13 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
   const renderPhaseFeedbackScreen = useCallback((phaseKey: string, nextPhaseKey: string | null, nav: { goToPhase: (phaseKey: string) => void; goNext: () => void; goBack: () => void; figure: ReactNode; header?: ReactNode; summary?: ReactNode; scene?: ReactNode }) => {
     const phase = unit.phases.find(item => item.id === phaseKey);
     const achieved = phaseAchievedGoals[phaseKey] ?? [];
-    // 副次的な出口（proceed）の文言は、行き先のフェーズ名を入れて「次」が何か
-    // 分かる形にする（2026-12-01 夜の所有者レビュー）。最終フェーズの表示名は
-    // 単元画面の並びとそろえて「最終チャレンジ」。次のフェーズが引けない場合は
-    // 行き先を名指さない文言にする。
+    // 副次的な出口（proceed）の文言は「{次のフェーズ名}に進む」に統一する
+    // （2026-12-03 所有者レビュー B4。「この一歩はやらずに〜」は廃止）。
+    // 最終フェーズの表示名は単元画面の並びとそろえて「最終チャレンジ」。
+    // 次のフェーズが引けない場合は行き先を名指さない文言にする。
     const nextPhase = nextPhaseKey ? unit.phases.find(item => item.id === nextPhaseKey) : undefined;
     const nextPhaseName = nextPhase ? (nextPhase.transitionOut === "final" ? "最終チャレンジ" : nextPhase.shortName) : null;
-    const phaseProceedLabel = nextPhaseName ? `この一歩はやらずに『${nextPhaseName}』へ進む` : "おすすめの一歩をやらずに進む";
+    const phaseProceedLabel = nextPhaseName ? `${nextPhaseName}に進む` : "次に進む";
     return <FeedbackScreen kind="phase" eventId={phaseFeedbackEventId(phaseKey, nextPhaseKey)}
       courseId={courseId}
       phaseNames={unit.phases.map(p => p.shortName)}
@@ -205,17 +205,33 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
       {achieved.length ? <BigGoalNextProposal achievedGoal={achieved[0]} getToken={getToken} /> : null}
     </FeedbackScreen>;
   }, [phaseFeedbackEventId, phaseAchievedGoals, getToken, unit, courseId]);
-  const renderUnitFeedbackScreen = useCallback((nav: { goBack: () => void; figure: ReactNode; summary?: ReactNode }) => (
+  const renderUnitFeedbackScreen = useCallback((nav: { goBack: () => void; goToPhase: (phaseKey: string) => void; figure: ReactNode; summary?: ReactNode }) => (
     <FeedbackScreen kind="unit" eventId={courseId} heading="単元のフィードバック"
       courseId={courseId}
       phaseNames={unit.phases.map(p => p.shortName)}
       closingContentAvailable={unitAchievedGoals.length > 0 || missionsUnlockedByUnit(courseId).length > 0}
       summary={nav.summary}
+      onAction={href => {
+        // 推薦リンクは画面内遷移で対象フェーズへ移動する。onAction が無いと
+        // 同じ /learn へのリンク遷移になり、画面が再マウントされず無反応に
+        // 見える（2026-12-03 所有者レビュー E6）。
+        if (!href) return false;
+        const target = new URL(href, window.location.origin).searchParams.get("phase");
+        if (!target) return false;
+        nav.goToPhase(target);
+        return true;
+      }}
       onProceed={nav.goBack} proceedLabel="結果に戻る"
       onUnavailable={() => { setFeedbackAvailability("unavailable"); nav.goBack(); }}>
       {unitAchievedGoals.length ? <BigGoalNextProposal achievedGoal={unitAchievedGoals[0]} getToken={getToken} /> : null}
       {/* 発展ミッションへの導線：単元完了で解放されるミッションを、フィードバックの流れの中で出す（主導線）。 */}
       <MissionUnlockNotice courseId={courseId} />
+      {/* 締めの出口：コース一覧へ戻る導線もここに置く（2026-12-03 所有者レビュー D2）。 */}
+      <Box sx={{ display: "flex", justifyContent: "center", mt: 2 }}>
+        <Button component={Link} href="/courses" variant="outlined" sx={{ minHeight: 48, px: 3, fontSize: 16, fontWeight: 700 }}>
+          コース一覧に戻る
+        </Button>
+      </Box>
     </FeedbackScreen>
   ), [courseId, unitAchievedGoals, getToken, unit]);
   // 最終リザルトの「次の実績」：単元保存が済んで解除分が確定してから、実績一覧で

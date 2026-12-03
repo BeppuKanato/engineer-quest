@@ -15,9 +15,11 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
+  EXPLAIN_CAPABILITY_ID,
   FeedbackObservation,
   FeedbackCandidates,
   logFeedbackV1Interaction,
+  openConsultationWithTopic,
   useFeedbackV1,
   type FeedbackV1Kind,
 } from "@/app/component/feedbackV1";
@@ -145,16 +147,15 @@ const primaryButtonSx = {
  * 本文が言及するコードが図に無く文章と一致しないため撤去し、演出は文章の
  * 段階提示（文単位の出現＋コード断片のハイライト）に振った。呼び出し側の
  * scene（記録場面）がある場合だけ、従来どおり静止図として出す。
- * 次の一歩の行動ボタンは、その一歩を提示する文書カードに同居させる
- * （推薦先が次のフェーズそのものの場合は、固定バーがその場所になる）。
- * 推薦が画面の主ボタンで、行き先を名指す副次的な出口
- * （proceedLabel は呼び出し側が行き先名入りの文言を渡す）は常時置く。
- * ただし有効・無効は生成の状態で切り替える（2026-12-02 所有者決定で、
- * 従来の「生成中も常に有効」から変更）：生成中は非アクティブにし、
- * 生成が完了するか失敗が確定したら有効に戻す。失敗しても出口と再生成の
- * 両方が使えるため、生成が終わらない場合に学習者が閉じ込められることは
- * ない。推薦先が次のフェーズそのものの場合は出口を二重に出さず、推薦を
- * 次の学習として出す。
+ * 画面下部の固定バーに、常に2つのルートを並べる（2026-12-03 所有者
+ * レビューで確定。従来の「推薦先が次のフェーズなら出口を出さない」
+ * 「推薦以外ではバーを出さない」はこの決定で上書き）：
+ * (1) 提案された方法を試す（主役候補の行動ボタン。推薦先が次のフェーズ
+ * そのものの場合もこれが主ボタン）、(2) 提案を無視して次へ進む
+ * （proceedLabel は呼び出し側が「{次のフェーズ名}に進む」を渡す）。
+ * 候補カード内には行動ボタンを重ねて出さない。生成中・失敗時はバーが
+ * 無いため、従来どおり下部に進むボタンだけを置く（生成中は非アクティブ、
+ * 2026-12-02 所有者決定）。
  * フィードバックが適用されない学習者（割り当てなし等）では、
  * 称賛の段が終わるのを待ってから onUnavailable で本来の導線へ進める。
  * 2026-12-01 の fix4（docs/feedback-screen-fix4-trial-2026-12-01.md）：
@@ -281,19 +282,22 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   const selection = result?.recommendation ?? null;
   const candidateCapabilities: (string | null)[] = (f ? feedbackCandidates(f) : []).map((_, index) =>
     f?.recommendations ? selection?.candidates?.[index]?.capabilityId ?? null : selection?.capabilityId ?? null);
-  // 次の一歩の固定バー（2026-11-24）：本文が縦に伸びて行動ボタンが画面下に
-  // 埋もれる問題への対処。推薦先が次のフェーズそのもののときだけ、主役候補の
-  // ボタンを画面下に常時ある1つだけにする（二重の出口を作らない）。
-  // それ以外の場合は、主役候補の行動ボタンを候補の文書カードの中に同居
-  // させる（fix3。一歩の文章とボタンが離れていると押せる場所が分からない、
-  // という 2026-12-01 夜の所有者レビューへの対処はカード側で維持する）。
-  const showActionBar = stage === "feedback" && !unavailable && actionIsNext && !!topCandidate?.actionHref;
+  // 下部の固定バー（2026-12-03 所有者レビューで再確定）：フィードバックが
+  // ある間は常時出し、主役候補の行動（試す）と進む（無視して進む）の2ルートを
+  // 並べる。候補カード内の行動ボタンはバーと重ねない（hideFirstAction）。
+  // 「自分の言葉で説明する」種の候補は遷移先が無いため、バーの主ボタンは
+  // 相談パネルへの接続にする。
+  const showBottomBar = stage === "feedback" && !!f && !unavailable;
+  const leadIsExplain = candidateCapabilities[0] === EXPLAIN_CAPABILITY_ID;
 
   // 区切りの組み立て（seg5）。出る区切りはデータの形で決まる。
   const mission = courseId ? findUnitMission(courseId) : undefined;
   const missionScene = courseId ? missionThumbnailFor(courseId) : null;
   const hasJourney = !!phaseNames && phaseNames.length >= 2;
   const showFeedUp = !!f && (!!mission || !!f.currentState);
+  // children（区切り5：解放通知など）はフィードバック到着後の締めの区切り
+  // だけで出す。生成待ちの間に出すと、結果画面とフィードバックの間に
+  // 解放画面が一瞬見えてしまう（2026-12-03 所有者レビュー）。
   const showClosing = !!children && closingContentAvailable !== false;
   // 区切り3の証拠図は、呼び出し側の scene（学習者の記録場面）だけを使う。
   // 場面が無ければ図なしで、文章の段階提示だけで成立させる。
@@ -305,13 +309,13 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
         <SectionHeading icon={<EmojiEventsIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>今回の結果</SectionHeading>
         {header && !unavailable && <Box sx={{ textAlign: "center", mb: 2 }}>
           <Typography ref={headingRef} component="h2" tabIndex={-1} sx={{ fontSize: 18, fontWeight: 900, outline: "none" }}>あなたへの学習フィードバック</Typography>
-          <Typography sx={{ fontSize: 14, mt: 0.5 }}>今回の取り組みをもとに作成されました。</Typography>
+          <Typography sx={{ fontSize: 14, mt: 0.5, color: playerTokens.text }}>今回の取り組みをもとに作成されました。</Typography>
         </Box>}
         {summary && !unavailable && <Box sx={{ display: "flex", justifyContent: "center", mb: 2 }}>{summary}</Box>}
         {praise ? (<>
           <Rise active={active} delay={0.1}>
             <AldoGuide state="point">
-              <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{pickGuideLine(GUIDE_LINES_RESULT, `${result?.id ?? eventId}:result`)}</Typography>
+              <Typography sx={{ fontSize: 18, lineHeight: 1.8, color: playerTokens.text }}>{pickGuideLine(GUIDE_LINES_RESULT, `${result?.id ?? eventId}:result`)}</Typography>
             </AldoGuide>
           </Rise>
           {/* 意味づけ（適応箇所①）は指導者の文書としてカードで出す。
@@ -321,9 +325,9 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
               出さず従来どおりの表示になる。 */}
           <Rise active={active} delay={1.2}>
             <Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2.25 }}>
-              {f.praiseHeadline && <Typography sx={{ fontSize: 22, fontWeight: 900, lineHeight: 1.5, mb: 1 }}>{f.praiseHeadline}</Typography>}
-              <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{praise}</Typography>
-              {f.meaningText && <Typography sx={{ fontSize: 18, lineHeight: 1.8, mt: 1.5, fontWeight: 700 }}>{f.meaningText}</Typography>}
+              {f.praiseHeadline && <Typography sx={{ fontSize: 22, fontWeight: 900, lineHeight: 1.5, mb: 1, color: playerTokens.text }}>{f.praiseHeadline}</Typography>}
+              <Typography sx={{ fontSize: 18, lineHeight: 1.8, color: playerTokens.text }}>{praise}</Typography>
+              {f.meaningText && <Typography sx={{ fontSize: 18, lineHeight: 1.8, mt: 1.5, fontWeight: 700, color: playerTokens.text }}>{f.meaningText}</Typography>}
             </Box>
           </Rise>
         </>) : (
@@ -340,7 +344,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
         <SectionHeading icon={<FlagIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>ゴールと現在地</SectionHeading>
         <Rise active={active} delay={0.1}>
           <AldoGuide state="point">
-            <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{pickGuideLine(GUIDE_LINES_FEEDUP, `${result?.id ?? eventId}:feedup`)}</Typography>
+            <Typography sx={{ fontSize: 18, lineHeight: 1.8, color: playerTokens.text }}>{pickGuideLine(GUIDE_LINES_FEEDUP, `${result?.id ?? eventId}:feedup`)}</Typography>
           </AldoGuide>
         </Rise>
         {mission && <Rise active={active} delay={1.1}><Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", overflow: "hidden", mb: 2 }}>
@@ -354,8 +358,8 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
               <FlagIcon sx={{ fontSize: 20, color: playerTokens.focus }} />
               <Typography sx={{ fontSize: 14, fontWeight: 800 }}>目標｜この単元のミッション</Typography>
             </Box>
-            <Typography component="h3" sx={{ fontSize: 20, fontWeight: 900, mt: 0.75 }}>{mission.title}</Typography>
-            <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 0.5 }}>{mission.description}</Typography>
+            <Typography component="h3" sx={{ fontSize: 20, fontWeight: 900, mt: 0.75, color: playerTokens.text }}>{mission.title}</Typography>
+            <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 0.5, color: playerTokens.text }}>{mission.description}</Typography>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mt: 1.5, flexWrap: "wrap" }}>
               <Typography sx={{ fontSize: 16, fontWeight: 700 }}>達成の条件：{mission.successCondition}</Typography>
               {kind === "unit" && <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, bgcolor: GREEN, color: "#fff", borderRadius: 999, px: 1.5, py: 0.5 }}>
@@ -395,8 +399,10 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
         return (<>
         <SectionHeading icon={<FactCheckIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>できていること・直すところ</SectionHeading>
         <Rise active={active} delay={0.1}>
-          <AldoGuide state="thinking">
-            <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{pickGuideLine(feedbackGuideLines, `${result?.id ?? eventId}:feedback`)}</Typography>
+          {/* この区切りの入り口も笑顔系（cheer）にする。真顔（thinking）は
+              使わない（2026-12-03 所有者レビュー）。 */}
+          <AldoGuide state="cheer">
+            <Typography sx={{ fontSize: 18, lineHeight: 1.8, color: playerTokens.text }}>{pickGuideLine(feedbackGuideLines, `${result?.id ?? eventId}:feedback`)}</Typography>
           </AldoGuide>
         </Rise>
         {f.strength ? (
@@ -406,7 +412,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
                 <CheckCircleIcon sx={{ fontSize: 20, color: GREEN }} />
                 <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>できていること</Typography>
               </Box>
-              {f.strengthHeadline && <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, mt: 0.75 }}>{f.strengthHeadline}</Typography>}
+              {f.strengthHeadline && <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, mt: 0.75, color: playerTokens.text }}>{f.strengthHeadline}</Typography>}
             </Rise>
             {scene && <Rise active={active} delay={strengthHeadAt + 1.1} sx={{ mt: 1.5 }}>{scene}</Rise>}
             <StagedText active={active} baseDelay={strengthBodyAt} text={f.strength} sx={{ fontSize: 16, lineHeight: 1.8, mt: scene ? 1.5 : 1 }} />
@@ -424,7 +430,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
                 <BuildIcon sx={{ fontSize: 20, color: "#64748b" }} />
                 <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>直すところ</Typography>
               </Box>
-              {f.improvementHeadline && <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, mt: 0.75 }}>{f.improvementHeadline}</Typography>}
+              {f.improvementHeadline && <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, mt: 0.75, color: playerTokens.text }}>{f.improvementHeadline}</Typography>}
             </Rise>
             <StagedText active={active} baseDelay={impBodyAt} text={f.improvement} sx={{ fontSize: 16, lineHeight: 1.8, mt: 1 }} />
           </Box>
@@ -436,13 +442,13 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
           <Rise active={active} delay={bandAt} sx={{ mt: 2 }}><Box sx={{ display: "flex", alignItems: "center", gap: 1.5, bgcolor: "#fff", border: `2px solid ${playerTokens.focus}`, borderRadius: "16px", px: 2.75, py: 2 }}>
             <BuildIcon sx={{ fontSize: 24, color: playerTokens.focus, flexShrink: 0 }} />
             <Box>
-              <Typography sx={{ fontSize: 14, fontWeight: 800 }}>ここが、次に直すところ</Typography>
-              <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6 }}>{f.improvementHeadline}</Typography>
+              <Typography sx={{ fontSize: 14, fontWeight: 800, color: playerTokens.text }}>ここが、次に直すところ</Typography>
+              <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, color: playerTokens.text }}>{f.improvementHeadline}</Typography>
             </Box>
           </Box></Rise>
         ) : !f.improvement && (praise || f.strength) ? (
           <Rise active={active} delay={bandAt} sx={{ mt: 2 }}><Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2 }}>
-            <Typography sx={{ fontSize: 16, fontWeight: 700 }}>今回は、直すところは見つかりませんでした</Typography>
+            <Typography sx={{ fontSize: 16, fontWeight: 700, color: playerTokens.text }}>今回は、直すところは見つかりませんでした</Typography>
           </Box></Rise>
         ) : null}
         </>);
@@ -451,14 +457,14 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
     {
       key: "feedforward",
       maxWidth: 760,
-      render: (active) => {
+      render: (active, instant) => {
         // 誘い（適応箇所②の提示位置）：主役候補の見出しは指導者の文書として
         // FeedbackCandidates の見出し位置に出す（fix3。アルドの吹き出しには
         // 入れない）。feedback-result-v3 では見出しは生成フィールド
         // inviteText が担い、nextStep（行動文）はカード内に出す。v2 以前の
         // 結果では inviteText が無いため、従来どおり nextStep が見出しになる。
-        // 行動ボタンは候補の文書カードの中に同居させる
-        // （hideFirstAction は固定バーが出る場合だけ true）。
+        // 行動ボタンは下部の固定バーが担うため、カード内には出さない
+        // （hideFirstAction はバーが出る間つねに true。2026-12-03 B4）。
         return (<>
         <SectionHeading icon={<DirectionsRunIcon sx={{ fontSize: 30, color: playerTokens.focus }} />}>次にやること</SectionHeading>
         {/* 入り口の台詞（bridge の置き換え）：区切り3から次の一歩へ渡す接続は、
@@ -466,16 +472,20 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
             （表示側テンプレート。評価・要約は入れない）。 */}
         {(praise || f.strength) && <Rise active={active} delay={0.1}>
           <AldoGuide state="point">
-            <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{pickGuideLine(GUIDE_LINES_FEEDFORWARD, `${result?.id ?? eventId}:feedforward`)}</Typography>
+            <Typography sx={{ fontSize: 18, lineHeight: 1.8, color: playerTokens.text }}>{pickGuideLine(GUIDE_LINES_FEEDFORWARD, `${result?.id ?? eventId}:feedforward`)}</Typography>
           </AldoGuide>
         </Rise>}
-        <Rise active={active} delay={1.3}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75 }}>
-          <ArrowForwardIcon sx={{ fontSize: 20, color: playerTokens.focus }} />
-          <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>次の一歩</Typography>
-        </Box>
-        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showActionBar} presentation="lead" destination={f.nextGoal} inviteText={f.inviteText ?? null} candidateCapabilities={candidateCapabilities} feedbackResultId={result?.id ?? null} />
+        {/* 区切り4も区切り3と同じ段階表示にする（2026-12-03 所有者レビュー
+            B5）：見出しラベルを先に出し、候補の中身（案内→見出し→到達点の
+            帯→行動文→理由文を文単位）は FeedbackCandidates 側の段階表示で
+            読み順に出す。 */}
+        <Rise active={active} delay={0.6}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75 }}>
+            <ArrowForwardIcon sx={{ fontSize: 20, color: playerTokens.focus }} />
+            <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>次の一歩</Typography>
+          </Box>
         </Rise>
+        <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} framing={actionIsNext ? "next" : "choice"} hideFirstAction={showBottomBar} presentation="lead" destination={f.nextGoal} inviteText={f.inviteText ?? null} candidateCapabilities={candidateCapabilities} feedbackResultId={result?.id ?? null} staged stagedActive={active} stagedInstant={instant} />
         </>);
       },
     },
@@ -701,7 +711,6 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
                   </Box>
                 ))}
               </>}
-          {!f && children}
           </Box>
           {f && sectionCount > 1 && (
             <Box sx={{ position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)", display: "flex", flexDirection: "column", gap: 1.25 }}>
@@ -713,26 +722,33 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
             </Box>
           )}
         </Box>
-        {showActionBar && <Box sx={{ height: 92, flexShrink: 0 }} />}
+        {showBottomBar && <Box sx={{ height: 92, flexShrink: 0 }} />}
       </motion.div>
     )}
     </AnimatePresence>
-    {showActionBar && topCandidate && <motion.div
+    {showBottomBar && <motion.div
       initial={reduce ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
       transition={{ delay: reduce ? 0 : 0.35, duration: 0.35 }}
       style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 30, backgroundColor: "#fff", borderTop: "1px solid #dbe3ef", boxShadow: "0 -4px 16px rgba(15, 23, 42, 0.06)" }}>
       <Box sx={{ maxWidth: 1060, mx: "auto", px: 2, py: 1.5, display: "flex", alignItems: "center", gap: 2 }}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
-          <ArrowForwardIcon sx={{ fontSize: 20, color: playerTokens.focus }} />
-          <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>次の一歩</Typography>
-        </Box>
-        <Button variant="contained" sx={{ ...primaryButtonSx, flex: 1, minHeight: 52, maxWidth: 760 }}
-          onClick={() => { dwellRef.current?.flushAll(); if (!onAction?.(topCandidate.actionHref) && topCandidate.actionHref) window.location.href = topCandidate.actionHref; }}>
-          {topCandidate.actionLabel}
+        {topCandidate?.actionHref ? (
+          <Button variant="contained" sx={{ ...primaryButtonSx, flex: 1, minHeight: 52, maxWidth: 760 }}
+            onClick={() => { dwellRef.current?.flushAll(); if (!onAction?.(topCandidate.actionHref) && topCandidate.actionHref) window.location.href = topCandidate.actionHref; }}>
+            {topCandidate.actionLabel}
+          </Button>
+        ) : leadIsExplain && topCandidate ? (
+          <Button variant="contained" sx={{ ...primaryButtonSx, flex: 1, minHeight: 52, maxWidth: 760 }}
+            onClick={() => { dwellRef.current?.flushAll(); openConsultationWithTopic(topCandidate.nextStep, { capabilityId: candidateCapabilities[0], feedbackResultId: result?.id ?? null }); }}>
+            アルドに説明してみる
+          </Button>
+        ) : null}
+        <Button data-feedback-skip variant="outlined" onClick={() => { dwellRef.current?.flushAll(); onProceed(); }}
+          sx={{ minHeight: 52, px: 2.5, fontSize: 16, fontWeight: 700, flexShrink: 0, color: playerTokens.text, borderColor: playerTokens.control }}>
+          {proceedLabel}
         </Button>
       </Box>
     </motion.div>}
-    {!actionIsNext && <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap sx={{ justifyContent: "center", mt: 1, flexShrink: 0 }}>
+    {!showBottomBar && stage === "feedback" && <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap sx={{ justifyContent: "center", mt: 1, flexShrink: 0 }}>
       <Button data-feedback-skip variant={f?.actionHref ? "text" : "contained"} onClick={() => { dwellRef.current?.flushAll(); onProceed(); }} disabled={generating}
         sx={f?.actionHref ? { minHeight: 48, px: 2, fontSize: 16, fontWeight: 700, color: playerTokens.control } : primaryButtonSx}>
         {proceedLabel}
@@ -818,7 +834,7 @@ function StagedText({ active, baseDelay, text, sx }: { active: boolean; baseDela
     return at;
   });
   return (
-    <Typography sx={{ overflowWrap: "anywhere", ...sx }}>
+    <Typography sx={{ overflowWrap: "anywhere", color: playerTokens.text, ...sx }}>
       {sentences.map((sentence, i) => (
         <motion.span key={i}
           initial={still ? false : { opacity: 0 }}
@@ -973,7 +989,7 @@ function FeedbackDelivery({ state = "point" }: { state?: "point" | "celebrate" |
   return <motion.div initial={reduce ? false : { opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }}
     transition={{ duration: 0.35 }} style={{ width: "100%" }}>
     <AldoGuide state={state}>
-      <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>フィードバック、持ってきたよ。</Typography>
+      <Typography sx={{ fontSize: 18, lineHeight: 1.8, color: playerTokens.text }}>フィードバック、持ってきたよ。</Typography>
     </AldoGuide>
   </motion.div>;
 }
@@ -1009,9 +1025,11 @@ function FeedbackGenerating({ stage }: { stage: FeedbackGenerationStage | null }
   }, [effectiveStage]);
   const line = longWait ? GENERATING_LONG_WAIT_LINE : GENERATING_LINE_BY_STAGE[effectiveStage];
   return <Box role="status" sx={{ width: "100%", maxWidth: 640, py: 2 }}>
-    <AldoGuide state="thinking">
+    {/* 待ち時間のアルドは真顔（thinking）ではなく、わくわくした表情
+        （celebrate）で一緒に待つ（2026-12-03 所有者レビュー）。 */}
+    <AldoGuide state="celebrate">
       <motion.div key={line} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4 }}>
-        <Typography sx={{ fontSize: 18, lineHeight: 1.8 }}>{line}</Typography>
+        <Typography sx={{ fontSize: 18, lineHeight: 1.8, color: playerTokens.text }}>{line}</Typography>
       </motion.div>
     </AldoGuide>
     {/* 待ち時間の読み物（2026-12-02）：出典つきの IT の小ネタ。待ち台詞の
@@ -1047,7 +1065,7 @@ function FeedbackCard({ label, body, headline }: { label: string; body: string; 
       {icon}
       <Typography sx={{ fontSize: 16, fontWeight: 800, color: playerTokens.control }}>{label}</Typography>
     </Box>
-    {headline && <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, mb: 0.5 }}>{headline}</Typography>}
-    <Typography sx={{ fontSize: 16, lineHeight: 1.8, overflowWrap: "anywhere" }}>{body}</Typography>
+    {headline && <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, mb: 0.5, color: playerTokens.text }}>{headline}</Typography>}
+    <Typography sx={{ fontSize: 16, lineHeight: 1.8, overflowWrap: "anywhere", color: playerTokens.text }}>{body}</Typography>
   </Box>;
 }

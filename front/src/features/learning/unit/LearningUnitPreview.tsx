@@ -63,7 +63,7 @@ export type LearningUnitPreviewProps = {
   /** フィードバックがこの学習者に適用される見込みがあるか。false の間は結果画面の前進が従来のブリッジへ向かう。 */
   feedbackEnabled?: boolean;
   renderPhaseFeedbackScreen?: (phaseKey: string, nextPhaseKey: string | null, nav: { goToPhase: (phaseKey: string) => void; goNext: () => void; goBack: () => void; figure: ReactNode; header?: ReactNode; summary?: ReactNode; scene?: ReactNode }) => ReactNode;
-  renderUnitFeedbackScreen?: (nav: { goBack: () => void; figure: ReactNode; summary?: ReactNode }) => ReactNode;
+  renderUnitFeedbackScreen?: (nav: { goBack: () => void; goToPhase: (phaseKey: string) => void; figure: ReactNode; summary?: ReactNode }) => ReactNode;
 };
 type UnitPhaseViewProps = LearningInstrumentation & {
   embedded: true;
@@ -297,10 +297,14 @@ export function LearningUnitPreview({ unit, finalUnlockCount, embedded = false, 
     const View = unit.views[phase.id];
     const visible = screen.kind === "phase" && screen.index === index;
     const next = phases[index + 1];
+    // 応用問題（result-in-phase）の前進はフィードバック画面を経由するため、
+    // ボタンの文言も行き先に合わせる（「自分で実装へ進む」と書いて
+    // フィードバックが始まるのは不整合。2026-12-03 所有者レビュー E2）。
+    const nextGoesToFeedback = phase.transitionOut === "result-in-phase" && isCheckPhase(phase) && feedbackEnabled && !!renderPhaseFeedbackScreen;
     return <View embedded active={visible || (!onLearningEvent && !!unit.keepHiddenPlayersRunning)}
       onLearningEvent={onLearningEvent ? phaseObservers[index] : undefined}
       onComplete={completeHandlers[index]}
-      nextLabel={next ? `${next.formalName}へ進む` : "次へ進む"}
+      nextLabel={nextGoesToFeedback ? "フィードバックを見る" : next ? `${next.formalName}へ進む` : "次へ進む"}
       onNext={() => {
         if (busy.current || !completed.has(phase.id)) return;
         // 応用問題（result-in-phase）の結果からの前進も、確認フェーズの結果画面と
@@ -433,7 +437,15 @@ export function LearningUnitPreview({ unit, finalUnlockCount, embedded = false, 
                 onNext={resultOnNext} achievements={resultAchievements} goalAchievement={resultGoalAchievement} />;
         })()}
         {screen.kind === "feedback" && renderPhaseFeedbackScreen?.(phases[screen.index].id, phases[screen.index + 1]?.id ?? null, {
-          goToPhase: key => { const target = phases.findIndex(p => p.id === key); if (target >= 0) goToPhase(target); },
+          // 推薦先が任意フェーズ（6.5 等）の場合は、対象フェーズを開く要求として
+          // 扱う。通常フェーズの findIndex だけだと黙って無反応になる
+          // （2026-12-03 所有者レビュー E6）。
+          goToPhase: key => {
+            const optional = findOptionalPhase(key);
+            if (optional) { openOptionalPhase(optional); return; }
+            const target = phases.findIndex(p => p.id === key);
+            if (target >= 0) goToPhase(target);
+          },
           goNext: () => setScreen({ kind: "bridge", index: screen.index + 1 }),
           goBack: () => setScreen({ kind: "result", index: screen.index }),
           figure: buildFeedbackFigure(screen.index, false),
@@ -458,6 +470,14 @@ export function LearningUnitPreview({ unit, finalUnlockCount, embedded = false, 
         )}
         {screen.kind === "unitFeedback" && renderUnitFeedbackScreen?.({
           goBack: () => setScreen({ kind: "final" }),
+          // 単元フィードバックの推薦リンクも、フェーズフィードバックと同じく
+          // 画面内遷移で対象フェーズへ移動できるようにする（E6）。
+          goToPhase: key => {
+            const optional = findOptionalPhase(key);
+            if (optional) { openOptionalPhase(optional); return; }
+            const target = phases.findIndex(p => p.id === key);
+            if (target >= 0) goToPhase(target);
+          },
           figure: buildFeedbackFigure(phases.length - 1, true),
           summary: unit.unitFeedbackSummary?.(summaries),
         })}

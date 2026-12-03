@@ -268,7 +268,7 @@ export function FeedbackV1({ kind, eventId, onAction }: {
           <Button onClick={retry} disabled={retrying} variant="outlined">再生成</Button>
         </Stack> : !f ? <Alert severity="info">フィードバックを準備しています。</Alert> : <Stack spacing={2}>
       <FeedbackObservation id={result.id} href={f.actionHref} candidates={feedbackCandidates(f)} />
-      {([["現在の状態", f.currentState], ...(f.explanation ? [["フィードバック", f.explanation] as const] : []), ...(f.nextGoal ? [["次の目標", f.nextGoal] as const] : [])] as const).map(([label, body]) => <div key={label}><Typography fontWeight={900}>{label}</Typography><Typography>{body}</Typography></div>)}
+      {([["現在の状態", f.currentState], ...(f.explanation ? [["フィードバック", f.explanation] as const] : []), ...(f.nextGoal ? [["次の目標", f.nextGoal] as const] : [])] as const).map(([label, body]) => <div key={label}><Typography fontWeight={900} sx={{ color: "#111827" }}>{label}</Typography><Typography sx={{ color: "#111827" }}>{body}</Typography></div>)}
       <FeedbackCandidates candidates={feedbackCandidates(f)} onAction={onAction} feedbackResultId={result.id} />
     </Stack>}
   </Paper>;
@@ -315,7 +315,57 @@ export function openConsultationWithTopic(topic: string, provenance?: Consultati
 /** 相談接続の案内文（行き先のある行動として読めるようにする表示側の担保）。 */
 const CONSULTATION_GUIDE_TEXT = "ボタンを押すと、アルドへの相談パネルが開きます。説明する題材は、下書きに入ります。";
 
-export function FeedbackCandidates({ candidates, onAction, framing = "choice", hideFirstAction = false, presentation = "cards", destination, inviteText, candidateCapabilities, feedbackResultId }: { candidates: FeedbackCandidate[]; onAction?: (href: string | null) => boolean; framing?: "choice" | "next"; hideFirstAction?: boolean; presentation?: "cards" | "lead"; destination?: string | null; inviteText?: string | null; candidateCapabilities?: (string | null)[]; feedbackResultId?: string | null }) {
+/**
+ * 区切り4（次にやること）の段階表示（2026-12-03 所有者レビュー B5）。
+ * 区切り3（できていること・直すところ）と同じ方式に揃える：要素を読み順に
+ * 1つずつ出し（0.7秒かけて浮き上がる）、本文は文単位で順に出す（間隔は
+ * 文の長さに応じて 0.8〜1.4 秒）。遅延・文分割・間隔の規則は FeedbackScreen
+ * の Rise / StagedText と同一にする。instant（再表示・タップで即時表示）や
+ * 動きを減らす設定では最初から全表示する。
+ * このファイルは verify:feedback-candidates の VM 実行対象で新規 import を
+ * 足せないため、framer-motion ではなく CSS 遷移で同じ動きを再現する。
+ */
+const sentenceBeatSec = (sentence: string): number => Math.min(1.4, Math.max(0.8, 0.5 + sentence.length / 75));
+const splitSentences = (text: string): string[] => text.split(/(?<=。)/).map((s) => s.trim()).filter((s) => s.length > 0);
+
+function StageReveal({ enabled, active, instant, delay, inline = false, children }: {
+  enabled: boolean; active: boolean; instant: boolean; delay: number; inline?: boolean; children: React.ReactNode;
+}) {
+  const [shown, setShown] = useState(instant || !enabled);
+  useEffect(() => {
+    if (!enabled || instant) { setShown(true); return; }
+    if (!active) return;
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setShown(true); return; }
+    const timer = setTimeout(() => setShown(true), delay * 1000);
+    return () => clearTimeout(timer);
+  }, [enabled, active, instant, delay]);
+  if (!enabled) return <>{children}</>;
+  // 文単位の表示（inline）は StagedText と同じく透明度だけで切り替える
+  // （地の文の流れを崩さないため、ブロック化も移動もしない）。
+  if (inline) return <Box component="span" sx={{ display: "inline", opacity: shown ? 1 : 0,
+    transition: "opacity 0.6s ease-out" }}>{children}</Box>;
+  return <Box sx={{ opacity: shown ? 1 : 0, transform: shown ? "none" : "translateY(14px)",
+    transition: "opacity 0.7s ease-out, transform 0.7s ease-out" }}>{children}</Box>;
+}
+
+/** 理由文の文単位表示（StagedText と同じ規則）。enabled でない場合は地の文で出す。 */
+function StagedReasonText({ text, enabled, active, instant, baseDelay }: {
+  text: string; enabled: boolean; active: boolean; instant: boolean; baseDelay: number;
+}) {
+  const sentences = splitSentences(text);
+  let cursor = baseDelay;
+  const starts = sentences.map((sentence) => { const at = cursor; cursor += sentenceBeatSec(sentence); return at; });
+  return <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 0.75, overflowWrap: "anywhere", color: "#111827" }}>
+    {enabled ? sentences.map((sentence, i) => (
+      <StageReveal key={i} enabled={enabled} active={active} instant={instant} delay={starts[i]} inline>
+        {sentence}
+      </StageReveal>
+    )) : text}
+  </Typography>;
+}
+
+export function FeedbackCandidates({ candidates, onAction, framing = "choice", hideFirstAction = false, presentation = "cards", destination, inviteText, candidateCapabilities, feedbackResultId, staged = false, stagedActive = false, stagedInstant = false }: { candidates: FeedbackCandidate[]; onAction?: (href: string | null) => boolean; framing?: "choice" | "next"; hideFirstAction?: boolean; presentation?: "cards" | "lead"; destination?: string | null; inviteText?: string | null; candidateCapabilities?: (string | null)[]; feedbackResultId?: string | null; staged?: boolean; stagedActive?: boolean; stagedInstant?: boolean }) {
   // 試行形（2026-12-01、フィードバック画面の原典順試作）：主役1つに絞る。
   // 候補1だけが見出し・理由・行動ボタンを持つ主役で、同格のカード並列をやめ、
   // 「次にすること」の答えが画面上で1つに定まるようにする。推薦に専用の
@@ -341,10 +391,16 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
     const headline = invite ?? lead.nextStep;
     const leadIsExplain = candidateCapabilities?.[0] === EXPLAIN_CAPABILITY_ID;
     const leadOptionalPhase = findOptionalPhase(lead.actionHref ? new URL(lead.actionHref, "http://localhost").searchParams.get("phase") : null);
+    // 段階表示の拍（B5）：案内 → 見出し → カード（到達点の帯）→ 行動文 →
+    // 理由文（文単位）→ 任意フェーズの注記・相談接続、の読み順で出す。
+    const reasonBaseDelay = destination ? 3.2 : 2.5;
+    const reasonEndDelay = reasonBaseDelay + splitSentences(lead.reason).reduce((sum, s) => sum + sentenceBeatSec(s), 0);
     return <Stack spacing={1.5} aria-label={framing === "next" ? "次の学習" : "次の学習候補（実行は任意）"}>
-      <Typography sx={{ fontSize: 14 }}>{framing === "next"
-        ? "次の学習では、この内容に進みます。"
-        : "取り組むかどうかは自分で選べます。やらずに進むこともできます。"}</Typography>
+      <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={0.5}>
+        <Typography sx={{ fontSize: 14, color: "#111827" }}>{framing === "next"
+          ? "次の学習では、この内容に進みます。"
+          : "取り組むかどうかは自分で選べます。やらずに進むこともできます。"}</Typography>
+      </StageReveal>
       {/* seg5 試作（2026-12-01）：destination（旧 nextGoal）がある場合、主役候補の
           nextStep をカードの外（上）に見出しとして出し（適応箇所②の提示位置）、カードの
           先頭に「ここまでできるようになる」の帯を置いて、行動と到達点を対で提示する。
@@ -361,51 +417,60 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
           表示方針）。 */}
       {/* fix3（2026-12-01）：nextStep（誘い）は指導者の文書として、常に見出し
           として出す。アルドの吹き出しへ差し込む仕組み（旧 leadHeading）は廃止。 */}
-      {destination && <Typography component="h3" sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{headline}</Typography>}
+      {destination && <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={1.3}>
+        <Typography component="h3" sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere", color: "#111827" }}>{headline}</Typography>
+      </StageReveal>}
+      <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={destination ? 2.0 : 1.3}>
       <Paper component="article" variant="outlined" data-feedback-candidate-id={lead.candidateId} sx={{ p: 2, borderRadius: 2 }}>
         {destination && <Box sx={{ bgcolor: "#f3f4f6", borderRadius: "12px", px: 2, py: 1.75, mb: 1.5 }}>
           {/* 下地は playerTokens.layers.layer0（#f3f4f6）、旗は focus（#2563eb）。
               このファイルは verify:feedback-candidates の VM 実行対象で新規 import を
-              足せないため、トークン値を直接書く（従来節の注記と同じ制約）。 */}
+              足せないため、トークン値を直接書く（従来節の注記と同じ制約）。
+              本文色 #111827（playerTokens.text）も同じ理由で直接書く。 */}
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
             <FlagIcon sx={{ fontSize: 18, color: "#2563eb" }} />
-            <Typography sx={{ fontSize: 14, fontWeight: 800 }}>ここまでできるようになる</Typography>
+            <Typography sx={{ fontSize: 14, fontWeight: 800, color: "#111827" }}>ここまでできるようになる</Typography>
           </Box>
-          <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.6, mt: 0.5, overflowWrap: "anywhere" }}>{destination}</Typography>
+          <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.6, mt: 0.5, overflowWrap: "anywhere", color: "#111827" }}>{destination}</Typography>
         </Box>}
-        {!destination && <Typography component="h3" sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }}>{headline}</Typography>}
+        {!destination && <Typography component="h3" sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere", color: "#111827" }}>{headline}</Typography>}
         {/* 誘いが見出しを担う場合だけ、行動文をカード内に行動の見出しとして
             続ける（到達点の帯がある場合はその下、無い場合は誘いの直下）。
             誘いが無い場合はこの行自体が出ない。 */}
-        {invite && <Typography sx={destination
-          ? { fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere" }
-          : { fontSize: 16, fontWeight: 700, lineHeight: 1.6, mt: 0.5, overflowWrap: "anywhere" }}>{lead.nextStep}</Typography>}
-        <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 0.75, overflowWrap: "anywhere" }}>{lead.reason}</Typography>
-        {leadOptionalPhase && <Box sx={{ mt: 1 }}><OptionalPhaseNote phase={leadOptionalPhase} /></Box>}
-        {leadIsExplain ? (!hideFirstAction && <>
-          <Typography sx={{ fontSize: 14, mt: 1.5 }}>{CONSULTATION_GUIDE_TEXT}</Typography>
+        {invite && <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={destination ? 2.6 : 1.9}>
+          <Typography sx={destination
+            ? { fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere", color: "#111827" }
+            : { fontSize: 16, fontWeight: 700, lineHeight: 1.6, mt: 0.5, overflowWrap: "anywhere", color: "#111827" }}>{lead.nextStep}</Typography>
+        </StageReveal>}
+        <StagedReasonText text={lead.reason} enabled={staged} active={stagedActive} instant={stagedInstant} baseDelay={reasonBaseDelay} />
+        {leadOptionalPhase && <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={reasonEndDelay + 0.3}>
+          <Box sx={{ mt: 1 }}><OptionalPhaseNote phase={leadOptionalPhase} /></Box>
+        </StageReveal>}
+        {leadIsExplain ? (!hideFirstAction && <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={reasonEndDelay + 0.3}>
+          <Typography sx={{ fontSize: 14, mt: 1.5, color: "#111827" }}>{CONSULTATION_GUIDE_TEXT}</Typography>
           <Button variant="contained"
             sx={{ mt: 1, minHeight: 52, width: "100%", maxWidth: "100%", overflowWrap: "anywhere" }}
             onClick={() => openConsultationWithTopic(lead.nextStep, { capabilityId: candidateCapabilities?.[0], feedbackResultId })}>アルドに説明してみる</Button>
-        </>) : (lead.actionHref && !hideFirstAction && <Button component={Link} href={lead.actionHref} variant="contained"
+        </StageReveal>) : (lead.actionHref && !hideFirstAction && <Button component={Link} href={lead.actionHref} variant="contained"
           sx={{ mt: 1.5, minHeight: 52, width: "100%", maxWidth: "100%", overflowWrap: "anywhere" }} onClick={event=>{if(onAction?.(lead.actionHref)) event.preventDefault();}}>{lead.actionLabel}</Button>)}
       </Paper>
+      </StageReveal>
     </Stack>;
   }
   return <Stack spacing={1.5} aria-label={framing === "next" ? "次の学習" : "次の学習候補（実行は任意）"}>
-    <Typography sx={{ fontSize: 14 }}>{framing === "next"
+    <Typography sx={{ fontSize: 14, color: "#111827" }}>{framing === "next"
       ? "次の学習では、この内容に進みます。"
       : "取り組むかどうかは自分で選べます。やらずに進むこともできます。"}</Typography>
     {candidates.map((candidate,index)=>{const optionalPhase = findOptionalPhase(candidate.actionHref ? new URL(candidate.actionHref, "http://localhost").searchParams.get("phase") : null); return <Paper component="article" variant="outlined" key={candidate.candidateId} data-feedback-candidate-id={candidate.candidateId} sx={{ p: 1.5, borderRadius: 2 }}>
-      <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>{index+1}. {candidate.nextStep}</Typography>
+      <Typography fontWeight={700} sx={{ overflowWrap: "anywhere", color: "#111827" }}>{index+1}. {candidate.nextStep}</Typography>
       {/* 理由文は「次に何をするかの判断の根拠」で節の本文と同格（2026-11-27 配置変更・案A）。
           画面で最も小さい body2（14px）から、節の本文と同じ 16px に上げる。 */}
-      <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 0.5, overflowWrap: "anywhere" }}>{candidate.reason}</Typography>
+      <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 0.5, overflowWrap: "anywhere", color: "#111827" }}>{candidate.reason}</Typography>
       {/* 推薦先が任意フェーズなら、定義カタログを引いてその旨をその場で出す
           （任意であること・位置・進捗に数えないこと。2026-11-28）。 */}
       {optionalPhase && <Box sx={{ mt: 1 }}><OptionalPhaseNote phase={optionalPhase} /></Box>}
       {candidateCapabilities?.[index] === EXPLAIN_CAPABILITY_ID ? (!(hideFirstAction && index === 0) && <>
-        <Typography sx={{ fontSize: 14, mt: 1 }}>{CONSULTATION_GUIDE_TEXT}</Typography>
+        <Typography sx={{ fontSize: 14, mt: 1, color: "#111827" }}>{CONSULTATION_GUIDE_TEXT}</Typography>
         <Button variant={index === 0 ? "contained" : "outlined"}
           sx={{ mt: 1, minHeight: 44, maxWidth: "100%", overflowWrap: "anywhere" }}
           onClick={() => openConsultationWithTopic(candidate.nextStep, { capabilityId: candidateCapabilities?.[index], feedbackResultId })}>アルドに説明してみる</Button>
