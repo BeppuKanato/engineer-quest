@@ -159,9 +159,10 @@ export type ResultRecord = {
   selectedType: HexadType | null; scores: HexadScores | null;
   promptVersion: string; definitionVersion: string; model: string;
   status: "success" | "error"; createdAt: string;
-  // Top-level goal text of pre-v4 records. feedback-result-v4 abolished the
-  // separate nextGoalText (the destination now lives in the second half of
-  // each recommendation's nextActionText), so new records no longer set it.
+  // Top-level goal text. feedback-result-v4 abolished the separate
+  // nextGoalText (the destination lived in the second half of each
+  // recommendation's nextActionText), so v4 records do not set it;
+  // feedback-result-v5 restores the separate field and sets it again.
   nextGoalText?: string; feedbackText?: string;
   // Structured sections (feedback-result-v3 and later; v2 records lack the two
   // slot fields), recorded alongside the derived flat feedbackText so offline
@@ -178,7 +179,7 @@ export type ResultRecord = {
     currentState: string;
     inviteText?: string;
   };
-  // v4 records carry the merged nextActionText; v3 and earlier records carry
+  // v4 records carry the merged nextActionText; v3 and v5 records carry
   // nextStepText instead.
   recommendations?: { candidateId: string; nextActionText?: string; nextStepText?: string; reasonText: string }[];
   appliedTypes?: HexadType[]; hexadRationale?: string | null;
@@ -284,9 +285,10 @@ export async function runBatch(settings: BatchSettings, outDirInput: string, opt
           }
         }, stage1ByCase.get(job.caseId));
         meta.status = "success";
-        // feedback-result-v4 has no top-level nextGoalText (the destination
-        // lives in nextActionText) and no flat feedbackText on the composed
-        // result; the legacy shape derives the flat text from the sections.
+        // feedback-result-v5 restores the top-level nextGoalText (v4 had
+        // none) and has no flat feedbackText on the composed result; the
+        // legacy shape derives the flat text from the sections.
+        meta.nextGoalText = output.composedFeedback.nextGoalText;
         meta.feedbackText = output.feedbackText;
         meta.sections = {
           praise: output.composedFeedback.praise,
