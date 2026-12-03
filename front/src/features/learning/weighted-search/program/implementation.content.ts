@@ -234,11 +234,35 @@ const bodyIds = [
   "update-distance", "update-parent", "add-frontier",
 ] as const;
 
-const bodyLines = (mode: WeightedSearchMode, placeholders: ReadonlyMap<string, string>): string[] => {
+/** 制御構造の目印（骨格用）。式そのものは渡さず、「ここに○○が入る」までで
+ * 止める（2026-12-03 所有者レビュー E3 の横断適用：BFS・DFS・二分探索と
+ * 同じ基準。条件式まで書くと答えを渡しすぎる）。対象は骨格だけで、
+ * 穴埋めとお手本では制御構造も実コードのまま渡す。 */
+const constructMarker = (indent: string, construct: string, description: string): string =>
+  `${indent}# ここに ${construct} が入る：${description}`;
+
+/** 骨格で目印に置き換える制御構造の行（行 ID → 構造と説明）。
+ * while candidates のようなコンテナ名だけの条件や、for のような条件式を
+ * 持たない行も、BFS・DFS の骨格と同じく目印にする。 */
+const skeletonConstructs: ReadonlyMap<string, readonly [construct: string, description: string]> = new Map([
+  ["while-frontier", ["while", "候補に場所が残っている間くり返す"]],
+  ["goal-check", ["if", "選んだ場所がゴールだったときだけ、中の処理をする"]],
+  ["path-loop", ["while", "経路の先頭が出発点になるまでくり返す"]],
+  ["for-neighbor", ["for", "隣の場所とそのコストを1つずつ取り出す"]],
+  ["relax-condition", ["if", "候補の距離が、記録されている距離より小さいときだけ、中の処理をする"]],
+]);
+const constructMarkerLine = (mode: WeightedSearchMode, id: string): string => {
+  const indent = /^ */u.exec(bodyLine(mode, id))?.[0] ?? "";
+  const [construct, description] = skeletonConstructs.get(id)!;
+  return constructMarker(indent, construct, description);
+};
+
+const bodyLines = (mode: WeightedSearchMode, placeholders: ReadonlyMap<string, string>, useConstructMarkers = false): string[] => {
   const lines: string[] = [];
   for (const id of bodyIds) {
     if (id === "return-path") { lines.push(...goalCloseLines); continue; }
     if (placeholders.has(id)) { lines.push(placeholderLine(mode, id, placeholders.get(id)!)); continue; }
+    if (useConstructMarkers && skeletonConstructs.has(id)) { lines.push(constructMarkerLine(mode, id)); continue; }
     lines.push(bodyLine(mode, id));
     if (id === "init-frontier") lines.push(...answerInitLines);
   }
@@ -259,11 +283,22 @@ const fillInPlaceholders = (mode: WeightedSearchMode): ReadonlyMap<string, strin
   ["update-parent", "前の場所 parent を今の場所で更新する"],
 ]);
 
+/** 自由実装の初期コード。入力の受け取り（graph を組み立てるところまで）は
+ * 用意し、探索本体と出力は自分で書く（2026-12-03 所有者レビュー E4 の
+ * 横断適用：BFS・DFS・二分探索と同じく、コメントだけではヒントが
+ * 無さ過ぎるため土台は渡す）。 */
+const fullTemplate = (mode: WeightedSearchMode): string => [
+  ...inputLines(mode),
+  "",
+  mode === "astar"
+    ? "# ここを書く：A*探索で出発点から目的地までの最小コストと経路を求める"
+    : "# ここを書く：ダイクストラ法で出発点から目的地までの最小コストと経路を求める",
+  "# 出力は2行：1行目に最小コスト、2行目に経路（出発点からゴールまで、場所をたどる順に半角スペース区切り）。到達できない場合は、1行目に -1 だけを出力する",
+].join("\n") + "\n";
+
 const templates = (mode: WeightedSearchMode): Readonly<Record<ImplementationInputLevel, string>> => ({
-  full: mode === "astar"
-    ? "# ここを書く：入力を受け取り、目的地までの最小コストと経路を出力するプログラムを書く\n# 入力の1行目は出発点とゴール、2行目以降は通路（3つ並び）と推定コスト（2つ並び）です。\n"
-    : "# ここを書く：入力を受け取り、目的地までの最小コストと経路を出力するプログラムを書く\n# 入力の1行目は出発点とゴール、2行目以降は「場所 場所 コスト」の通路です。\n",
-  skeleton: [...inputLines(mode), "", placeholderGuide, ...bodyLines(mode, skeletonPlaceholders(mode)), ...outputLines].join("\n"),
+  full: fullTemplate(mode),
+  skeleton: [...inputLines(mode), "", placeholderGuide, ...bodyLines(mode, skeletonPlaceholders(mode), true), ...outputLines].join("\n"),
   "fill-in": [...inputLines(mode), "", placeholderGuide, ...bodyLines(mode, fillInPlaceholders(mode)), ...outputLines].join("\n"),
 });
 
