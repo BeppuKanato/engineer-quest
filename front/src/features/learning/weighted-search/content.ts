@@ -14485,23 +14485,34 @@ export const weightedMaterials = {
           "prompt": "候補の選択から隣の更新まで、コードを正しい順番に並べてください。",
           "stepId": "5-select-C-none-goal-check",
           "lineIds": [
-            "remove",
-            "goal-check",
             "select-min",
-            "candidate",
-            "add-frontier",
+            "init-distance",
             "for-neighbor",
-            "update-parent",
-            "relax-condition",
+            "define-function",
             "update-distance",
+            "while-frontier",
             "path-start",
-            "path-loop",
+            "candidate",
+            "init-frontier",
+            "goal-check",
+            "add-frontier",
+            "remove",
             "reconstruct",
-            "return-path"
+            "init-parent",
+            "relax-condition",
+            "return-path",
+            "update-parent",
+            "path-loop",
+            "unreachable"
           ],
           "correctAnswer": {
             "kind": "order",
             "lineIds": [
+              "define-function",
+              "init-distance",
+              "init-parent",
+              "init-frontier",
+              "while-frontier",
               "select-min",
               "remove",
               "goal-check",
@@ -14514,13 +14525,13 @@ export const weightedMaterials = {
               "relax-condition",
               "update-distance",
               "update-parent",
-              "add-frontier"
+              "add-frontier",
+              "unreachable"
             ]
           },
           "fixedLineIds": [
-            "path-start",
-            "path-loop",
-            "reconstruct",
+            "define-function",
+            "while-frontier",
             "return-path"
           ],
           "requires": null,
@@ -14540,7 +14551,15 @@ export const weightedMaterials = {
             "flow"
           ],
           "correctFeedback": "探索の順番を正しく組み立てられました。",
-          "incorrectFeedback": "候補選択、終了判定、隣の更新の順で考えましょう。"
+          "incorrectFeedback": "候補選択、終了判定、隣の更新の順で考えましょう。",
+          "interchangeableLineGroups": [
+            [
+              "init-distance",
+              "init-parent",
+              "init-frontier"
+            ]
+          ],
+          "instruction": "色の薄い行は固定されています。残りの行をドラッグ、または↑↓ボタンで並び替える"
         }
       ]
     },
@@ -14820,7 +14839,7 @@ export const weightedMaterials = {
         },
         {
           "id": "intro-2",
-          "caption": "地図を見れば、ゴールまで少なくともどれくらい移動するか見積もれます。",
+          "caption": "各地点には、ゴールまであとどれくらいかかるかの見積もりが用意されています。この見積もりを推定コストといい、h と書きます。",
           "canvas": {
             "data": {
               "mode": "astar",
@@ -14930,7 +14949,7 @@ export const weightedMaterials = {
         },
         {
           "id": "intro-3",
-          "caption": "Bの移動コストは2、残りの推定コストは4なので、合計は6です。",
+          "caption": "Bは、ここまでの移動コストが2、推定コスト h が4。合計 f は、移動コストと推定コストを足した6です。",
           "canvas": {
             "data": {
               "mode": "astar",
@@ -15051,7 +15070,7 @@ export const weightedMaterials = {
         },
         {
           "id": "intro-4",
-          "caption": "Cの合計は8なので、移動コストだけではなく合計が小さいBを先に選べます。",
+          "caption": "Cの合計 f は8です。移動コストだけならCの方が小さいのに、合計 f が小さいBを先に選べます。",
           "canvas": {
             "data": {
               "mode": "astar",
@@ -15172,7 +15191,7 @@ export const weightedMaterials = {
         },
         {
           "id": "intro-5",
-          "caption": "このようにゴールへの見積もりを使う方法をA*探索と呼びます。",
+          "caption": "このように、合計 f（移動コスト＋推定コスト h）が小さい地点から調べる方法をA*探索と呼びます。",
           "canvas": {
             "data": {
               "mode": "astar",
@@ -25774,23 +25793,34 @@ export const weightedMaterials = {
           "prompt": "候補の選択から隣の更新まで、コードを正しい順番に並べてください。",
           "stepId": "5-select-B-none-goal-check",
           "lineIds": [
-            "remove",
-            "goal-check",
             "select-min",
-            "candidate",
-            "add-frontier",
+            "init-distance",
             "for-neighbor",
-            "update-parent",
-            "relax-condition",
+            "define-function",
             "update-distance",
+            "while-frontier",
             "path-start",
-            "path-loop",
+            "candidate",
+            "init-frontier",
+            "goal-check",
+            "add-frontier",
+            "remove",
             "reconstruct",
-            "return-path"
+            "init-parent",
+            "relax-condition",
+            "return-path",
+            "update-parent",
+            "path-loop",
+            "unreachable"
           ],
           "correctAnswer": {
             "kind": "order",
             "lineIds": [
+              "define-function",
+              "init-distance",
+              "init-parent",
+              "init-frontier",
+              "while-frontier",
               "select-min",
               "remove",
               "goal-check",
@@ -25803,13 +25833,13 @@ export const weightedMaterials = {
               "relax-condition",
               "update-distance",
               "update-parent",
-              "add-frontier"
+              "add-frontier",
+              "unreachable"
             ]
           },
           "fixedLineIds": [
-            "path-start",
-            "path-loop",
-            "reconstruct",
+            "define-function",
+            "while-frontier",
             "return-path"
           ],
           "requires": null,
@@ -25829,7 +25859,15 @@ export const weightedMaterials = {
             "flow"
           ],
           "correctFeedback": "探索の順番を正しく組み立てられました。",
-          "incorrectFeedback": "候補選択、終了判定、隣の更新の順で考えましょう。"
+          "incorrectFeedback": "候補選択、終了判定、隣の更新の順で考えましょう。",
+          "interchangeableLineGroups": [
+            [
+              "init-distance",
+              "init-parent",
+              "init-frontier"
+            ]
+          ],
+          "instruction": "色の薄い行は固定されています。残りの行をドラッグ、または↑↓ボタンで並び替える"
         }
       ]
     },
