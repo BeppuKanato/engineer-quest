@@ -27,7 +27,7 @@ import { useRouter } from "next/navigation";
 
 import { CourseThumbnail } from "@/app/courses/component/courseThumbnail";
 import type { Course } from "@/app/courses/type";
-import { GROUP_LABEL, FEATURE_TEXT, unitFlowOrder, OTHER_IDS, isModernUnit, DISPLAY_UNIT_IDS, isDisplayedUnit } from "@/features/learning/app/unitCatalog";
+import { GROUP_LABEL, FEATURE_TEXT, unitFlowOrder, OTHER_IDS, isModernUnit } from "@/features/learning/app/unitCatalog";
 import { findUnitMission } from "@/features/learning/app/missionRegistry";
 import { missionThumbnailFor } from "@/features/learning/app/MissionThumbnail";
 import { GoalFlag } from "@/features/learning/app/GoalFlag";
@@ -143,13 +143,14 @@ const FILTER_GROUP: Record<string, string> = {
   "course-algorithm-greedy-coins-v1": "最適化問題",
 };
 const AXIS_ORDER = ["グラフ探索", "迷路生成", "並び替え", "配列の検索", "最適化問題"];
-/** 絞り込みに出す軸は、表示対象単元が属する軸だけにする（2026-12-02 の表示絞りに連動）。 */
-const AXES = ["すべて", ...AXIS_ORDER.filter((axis) => DISPLAY_UNIT_IDS.some((id) => FILTER_GROUP[id] === axis))];
+/** 絞り込みに出す軸は、返ってきた（＝公開中の）単元が属する軸だけにする（2026-12-03、公開状態が正本）。 */
+const axesFor = (unitIds: readonly string[]): string[] =>
+  ["すべて", ...AXIS_ORDER.filter((axis) => unitIds.some((id) => FILTER_GROUP[id] === axis))];
 
 /** 軸の検索欄：軸のチップを選んで単元を絞り込む。選択中だけ主色で塗る。 */
-const AxisFilter: React.FC<{ value: string; onChange: (axis: string) => void }> = ({ value, onChange }) => (
+const AxisFilter: React.FC<{ value: string; onChange: (axis: string) => void; axes: readonly string[] }> = ({ value, onChange, axes }) => (
   <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap aria-label="軸で絞り込む">
-    {AXES.map((axis) => {
+    {axes.map((axis) => {
       const selected = axis === value;
       return (
         <ButtonBase
@@ -484,8 +485,8 @@ export const CoursesDesign: React.FC<{ courses: Course[] }> = ({ courses }) => {
     totalPhases: course.totalPhases ?? 0,
     ...(course.nextPhaseLabel ? { nextPhase: course.nextPhaseLabel } : {}),
   });
-  // 表示対象単元だけを一覧と進捗集計の対象にする（2026-12-02 決定、定義は unitCatalog）。
-  const unitById = new Map(courses.filter((c) => isModernUnit(c.id) && isDisplayedUnit(c.id)).map((c) => [c.id, toView(c)]));
+  // 一覧と進捗集計の対象は、API が返す（＝公開中の）単元だけ（2026-12-03、公開状態が正本）。
+  const unitById = new Map(courses.filter((c) => isModernUnit(c.id)).map((c) => [c.id, toView(c)]));
   const units = [...unitById.values()];
   const totalUnits = units.length;
   const completedUnits = units.filter((u) => u.status === "COMPLETED").length;
@@ -542,7 +543,7 @@ export const CoursesDesign: React.FC<{ courses: Course[] }> = ({ courses }) => {
           <Typography fontSize={14} fontWeight={800} color={TEXT} sx={{ width: 64, flexShrink: 0 }}>
             カテゴリ
           </Typography>
-          <AxisFilter value={axis} onChange={setAxis} />
+          <AxisFilter value={axis} onChange={setAxis} axes={axesFor(units.map((u) => u.id))} />
         </Stack>
       </Stack>
 

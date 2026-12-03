@@ -14,7 +14,6 @@ import { getCollection, type CollectionKnowledgeTip, type CollectionResponse } f
 import { AppBreadcrumbs } from "@/app/component/appBreadcrumbs";
 import { AppHeader } from "@/app/component/appHeader";
 import { sortKnowledgeCards } from "@/features/collection/knowledgeCards";
-import { isDisplayedUnit } from "@/features/learning/app/unitCatalog";
 import { UnknownKnowledgeCard } from "@/features/collection/UnknownKnowledgeCard";
 import { RelatedQuestLinks } from "@/features/collection/RelatedQuestLinks";
 import { knowledgeCardTones as rarityStyle } from "@/features/collection/knowledgeCard.tokens";
@@ -45,11 +44,9 @@ export default function KnowledgeCardsPage() {
     return () => { isMounted = false; };
   }, [status, token, cachedCollection]);
 
-  // 表示対象単元のカードだけを一覧と集計の対象にする（2026-12-02 決定、定義は unitCatalog）。
-  const cards = useMemo(
-    () => (collection?.knowledgeTips.items ?? []).filter((card) => isDisplayedUnit(card.courseId)),
-    [collection]
-  );
+  // 表示範囲はサーバ側のコース公開状態（isPublished）が正本（2026-12-03）。
+  // 非公開単元のカードは API が返さないため、フロントでは絞らない。
+  const cards = useMemo(() => collection?.knowledgeTips.items ?? [], [collection]);
   const courseOptions = useMemo(() => {
     const map = new Map<string, string>();
     cards.forEach((card) => map.set(card.courseId, card.courseTitle));

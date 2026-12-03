@@ -26,9 +26,10 @@ const conditionLabel = (achievement: Achievement) => {
 
 export const getCollectionByUser = async (user: { id: string; selectedProfileAchievementId: string | null }) => {
   if (await restoreCompletedPhaseCards(user.id) > 0) await evaluateAchievementsForUser(user.id);
-  const [cards, achievements] = await Promise.all([
+  const [cards, achievements, publishedCourses] = await Promise.all([
     prisma.knowledgeCard.findMany({
-      where: { isPublished: true },
+      // 表示範囲はコースの公開状態が正本（2026-12-03）。非公開単元のカードは出さない。
+      where: { isPublished: true, course: { isPublished: true } },
       orderBy: [{ courseId: "asc" }, { catalogNumber: "asc" }],
       include: { course: { select: { title: true } }, userKnowledgeCards: { where: { userId: user.id }, select: { collectedAt: true } } },
     }),
@@ -36,7 +37,10 @@ export const getCollectionByUser = async (user: { id: string; selectedProfileAch
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       include: { userAchievements: { where: { userId: user.id }, select: { achievedAt: true } } },
     }),
+    prisma.course.findMany({ where: { isPublished: true }, select: { id: true } }),
   ]);
+  const publishedCourseIds = new Set(publishedCourses.map((course) => course.id));
+  const isVisibleAchievement = (a: Achievement) => a.courseId == null || publishedCourseIds.has(a.courseId);
   const relatedQuests = await getPublishedCardQuests(cards.filter(card => card.userKnowledgeCards.length > 0));
   const knowledgeItems = cards.map((card) => {
     const collectedAt = card.userKnowledgeCards[0]?.collectedAt ?? null;
@@ -51,12 +55,12 @@ export const getCollectionByUser = async (user: { id: string; selectedProfileAch
       relatedQuests: unlocked ? relatedQuests.filter(quest => card.relatedCreateQuestIds.includes(quest.id)) : [],
     };
   });
-  const achievementItems = achievements.filter(a => !a.isSecret || a.userAchievements.length > 0).map((a) => {
+  const achievementItems = achievements.filter(a => isVisibleAchievement(a) && (!a.isSecret || a.userAchievements.length > 0)).map((a) => {
     const achievedAt = a.userAchievements[0]?.achievedAt ?? null;
     const hidden = !achievedAt && a.isSecret;
     return {
       id: a.id, category: a.category, categoryLabel: achievementCategoryLabel[a.category], rarity: a.rarity,
-      // 表示側が単元単位で絞れるよう、紐づく単元を返す（表示対象単元の定義はフロントの unitCatalog が正本）。
+      // 紐づく単元（無いものは null）。表示可否はコースの公開状態でサーバ側が決める。
       courseId: a.courseId,
       iconKey: a.iconKey, status: achievedAt ? "achieved" : hidden ? "secret_locked" : "visible_locked",
       title: hidden ? "???" : a.title, description: hidden ? "条件を満たすと内容が表示されます。" : a.description,

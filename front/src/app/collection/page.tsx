@@ -12,7 +12,6 @@ import { AppBreadcrumbs } from "@/app/component/appBreadcrumbs";
 import { AppHeader } from "@/app/component/appHeader";
 import { fetchClientQuery, peekClientQueryData, queryTags } from "@/lib/clientQueryCache";
 import { useUserSession } from "@/app/component/userSession";
-import { isDisplayedForCourse, isDisplayedUnit } from "@/features/learning/app/unitCatalog";
 import { presentationFor } from "@/components/rewards/presentation";
 
 export default function CollectionPage() {
@@ -30,15 +29,10 @@ export default function CollectionPage() {
       .catch(() => { if (active && !cachedCollection) setError("コレクションを取得できませんでした。"); });
     return () => { active = false; };
   }, [status, token, cachedCollection]);
-  // 表示対象単元だけを件数と最近の獲得の対象にする（2026-12-02 決定、定義は unitCatalog）。
-  const visibleCards = useMemo(
-    () => (data?.knowledgeTips.items ?? []).filter((x) => isDisplayedUnit(x.courseId)),
-    [data]
-  );
-  const visibleAchievements = useMemo(
-    () => (data?.achievements.items ?? []).filter((x) => isDisplayedForCourse(x.courseId)),
-    [data]
-  );
+  // 表示範囲はサーバ側のコース公開状態（isPublished）が正本（2026-12-03）。
+  // 非公開単元の項目は API が返さないため、フロントでは絞らない。
+  const visibleCards = useMemo(() => data?.knowledgeTips.items ?? [], [data]);
+  const visibleAchievements = useMemo(() => data?.achievements.items ?? [], [data]);
   const recent = useMemo(() => data ? [
     ...visibleCards.filter((x) => x.collectedAt).map((x) => ({ id: x.id, title: x.title, type: "知識カード", at: x.collectedAt! })),
     ...visibleAchievements.filter((x) => x.achievedAt).map((x) => ({ id: x.id, title: x.title, type: `${presentationFor(x.rarity).tone.label} 実績`, at: x.achievedAt! })),
