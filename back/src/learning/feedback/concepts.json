@@ -2413,7 +2413,7 @@
               "priority"
             ],
             "stageLabel": "動きの確認問題",
-            "questionLabel": "BからDへ進むときのg+hはいくつになりますか？"
+            "questionLabel": "BからDへ進むときの合計f（移動コスト＋推定コスト）はいくつになりますか？"
           },
           {
             "phaseKey": "astar-check",

@@ -2949,7 +2949,7 @@ export const weightedMaterials = {
           },
           {
             "id": "init-distance",
-            "text": "    g = {start: 0}"
+            "text": "    distances = {start: 0}"
           },
           {
             "id": "init-parent",
@@ -2957,27 +2957,27 @@ export const weightedMaterials = {
           },
           {
             "id": "init-frontier",
-            "text": "    frontier = {start}"
+            "text": "    candidates = {start}"
           },
           {
             "id": "while-frontier",
-            "text": "    while frontier:"
+            "text": "    while candidates:"
           },
           {
             "id": "select-min",
-            "text": "        u = min(frontier, key=lambda n: (g[n], n))"
+            "text": "        node = min(candidates, key=lambda n: (distances[n], n))"
           },
           {
             "id": "remove",
-            "text": "        frontier.remove(u)"
+            "text": "        candidates.remove(node)"
           },
           {
             "id": "goal-check",
-            "text": "        if u == goal:"
+            "text": "        if node == goal:"
           },
           {
             "id": "path-start",
-            "text": "            path = [u]"
+            "text": "            path = [node]"
           },
           {
             "id": "path-loop",
@@ -2989,31 +2989,31 @@ export const weightedMaterials = {
           },
           {
             "id": "return-path",
-            "text": "            return (g[u], path)"
+            "text": "            return (distances[node], path)"
           },
           {
             "id": "for-neighbor",
-            "text": "        for v, w in graph[u]:"
+            "text": "        for neighbor, weight in graph[node]:"
           },
           {
             "id": "candidate",
-            "text": "            candidate = g[u] + w"
+            "text": "            new_distance = distances[node] + weight"
           },
           {
             "id": "relax-condition",
-            "text": "            if candidate < g.get(v, float('inf')):"
+            "text": "            if new_distance < distances.get(neighbor, float('inf')):"
           },
           {
             "id": "update-distance",
-            "text": "                g[v] = candidate"
+            "text": "                distances[neighbor] = new_distance"
           },
           {
             "id": "update-parent",
-            "text": "                parent[v] = u"
+            "text": "                parent[neighbor] = node"
           },
           {
             "id": "add-frontier",
-            "text": "                frontier.add(v)"
+            "text": "                candidates.add(neighbor)"
           },
           {
             "id": "unreachable",
@@ -13888,7 +13888,7 @@ export const weightedMaterials = {
           },
           {
             "id": "init-distance",
-            "text": "    g = {start: 0}"
+            "text": "    distances = {start: 0}"
           },
           {
             "id": "init-parent",
@@ -13896,27 +13896,27 @@ export const weightedMaterials = {
           },
           {
             "id": "init-frontier",
-            "text": "    frontier = {start}"
+            "text": "    candidates = {start}"
           },
           {
             "id": "while-frontier",
-            "text": "    while frontier:"
+            "text": "    while candidates:"
           },
           {
             "id": "select-min",
-            "text": "        u = min(frontier, key=lambda n: (g[n], n))"
+            "text": "        node = min(candidates, key=lambda n: (distances[n], n))"
           },
           {
             "id": "remove",
-            "text": "        frontier.remove(u)"
+            "text": "        candidates.remove(node)"
           },
           {
             "id": "goal-check",
-            "text": "        if u == goal:"
+            "text": "        if node == goal:"
           },
           {
             "id": "path-start",
-            "text": "            path = [u]"
+            "text": "            path = [node]"
           },
           {
             "id": "path-loop",
@@ -13928,31 +13928,31 @@ export const weightedMaterials = {
           },
           {
             "id": "return-path",
-            "text": "            return (g[u], path)"
+            "text": "            return (distances[node], path)"
           },
           {
             "id": "for-neighbor",
-            "text": "        for v, w in graph[u]:"
+            "text": "        for neighbor, weight in graph[node]:"
           },
           {
             "id": "candidate",
-            "text": "            candidate = g[u] + w"
+            "text": "            new_distance = distances[node] + weight"
           },
           {
             "id": "relax-condition",
-            "text": "            if candidate < g.get(v, float('inf')):"
+            "text": "            if new_distance < distances.get(neighbor, float('inf')):"
           },
           {
             "id": "update-distance",
-            "text": "                g[v] = candidate"
+            "text": "                distances[neighbor] = new_distance"
           },
           {
             "id": "update-parent",
-            "text": "                parent[v] = u"
+            "text": "                parent[neighbor] = node"
           },
           {
             "id": "add-frontier",
-            "text": "                frontier.add(v)"
+            "text": "                candidates.add(neighbor)"
           },
           {
             "id": "unreachable",
@@ -13969,11 +13969,11 @@ export const weightedMaterials = {
           "choices": [
             {
               "id": "c1",
-              "text": "-g[n]"
+              "text": "-distances[n]"
             },
             {
               "id": "c2",
-              "text": "g[n]"
+              "text": "distances[n]"
             },
             {
               "id": "c3",
@@ -13997,8 +13997,8 @@ export const weightedMaterials = {
           "incorrectFeedback": "候補の値と更新条件をもう一度確認してみましょう。",
           "lineId": "select-min",
           "blank": {
-            "start": 41,
-            "length": 4
+            "start": 46,
+            "length": 12
           }
         },
         {
@@ -14040,7 +14040,7 @@ export const weightedMaterials = {
           "incorrectFeedback": "候補の値と更新条件をもう一度確認してみましょう。",
           "lineId": "relax-condition",
           "blank": {
-            "start": 25,
+            "start": 28,
             "length": 1
           }
         },
@@ -14052,15 +14052,15 @@ export const weightedMaterials = {
           "choices": [
             {
               "id": "c1",
-              "text": "w"
+              "text": "weight"
             },
             {
               "id": "c2",
-              "text": "candidate"
+              "text": "new_distance"
             },
             {
               "id": "c3",
-              "text": "g[u]"
+              "text": "distances[node]"
             }
           ],
           "correctAnswer": {
@@ -14083,8 +14083,8 @@ export const weightedMaterials = {
           "incorrectFeedback": "候補の値と更新条件をもう一度確認してみましょう。",
           "lineId": "update-distance",
           "blank": {
-            "start": 23,
-            "length": 9
+            "start": 38,
+            "length": 12
           }
         },
         {
@@ -14095,7 +14095,7 @@ export const weightedMaterials = {
           "choices": [
             {
               "id": "c1",
-              "text": "= v"
+              "text": "= neighbor"
             },
             {
               "id": "c2",
@@ -14103,7 +14103,7 @@ export const weightedMaterials = {
             },
             {
               "id": "c3",
-              "text": "= u"
+              "text": "= node"
             }
           ],
           "correctAnswer": {
@@ -14124,8 +14124,8 @@ export const weightedMaterials = {
           "incorrectFeedback": "候補の値と更新条件をもう一度確認してみましょう。",
           "lineId": "update-parent",
           "blank": {
-            "start": 26,
-            "length": 3
+            "start": 33,
+            "length": 6
           }
         },
         {
@@ -14136,15 +14136,15 @@ export const weightedMaterials = {
           "choices": [
             {
               "id": "c1",
-              "text": "u == goal"
+              "text": "node == goal"
             },
             {
               "id": "c2",
-              "text": "u == start"
+              "text": "node == start"
             },
             {
               "id": "c3",
-              "text": "not frontier"
+              "text": "not candidates"
             }
           ],
           "correctAnswer": {
@@ -14172,7 +14172,7 @@ export const weightedMaterials = {
           "lineId": "goal-check",
           "blank": {
             "start": 11,
-            "length": 9
+            "length": 12
           }
         }
       ]
@@ -14193,7 +14193,7 @@ export const weightedMaterials = {
           },
           {
             "id": "init-distance",
-            "text": "    g = {start: 0}"
+            "text": "    distances = {start: 0}"
           },
           {
             "id": "init-parent",
@@ -14201,27 +14201,27 @@ export const weightedMaterials = {
           },
           {
             "id": "init-frontier",
-            "text": "    frontier = {start}"
+            "text": "    candidates = {start}"
           },
           {
             "id": "while-frontier",
-            "text": "    while frontier:"
+            "text": "    while candidates:"
           },
           {
             "id": "select-min",
-            "text": "        u = min(frontier, key=lambda n: (g[n], n))"
+            "text": "        node = min(candidates, key=lambda n: (distances[n], n))"
           },
           {
             "id": "remove",
-            "text": "        frontier.remove(u)"
+            "text": "        candidates.remove(node)"
           },
           {
             "id": "goal-check",
-            "text": "        if u == goal:"
+            "text": "        if node == goal:"
           },
           {
             "id": "path-start",
-            "text": "            path = [u]"
+            "text": "            path = [node]"
           },
           {
             "id": "path-loop",
@@ -14233,31 +14233,31 @@ export const weightedMaterials = {
           },
           {
             "id": "return-path",
-            "text": "            return (g[u], path)"
+            "text": "            return (distances[node], path)"
           },
           {
             "id": "for-neighbor",
-            "text": "        for v, w in graph[u]:"
+            "text": "        for neighbor, weight in graph[node]:"
           },
           {
             "id": "candidate",
-            "text": "            candidate = g[u] + w"
+            "text": "            new_distance = distances[node] + weight"
           },
           {
             "id": "relax-condition",
-            "text": "            if candidate < g.get(v, float('inf')):"
+            "text": "            if new_distance < distances.get(neighbor, float('inf')):"
           },
           {
             "id": "update-distance",
-            "text": "                g[v] = candidate"
+            "text": "                distances[neighbor] = new_distance"
           },
           {
             "id": "update-parent",
-            "text": "                parent[v] = u"
+            "text": "                parent[neighbor] = node"
           },
           {
             "id": "add-frontier",
-            "text": "                frontier.add(v)"
+            "text": "                candidates.add(neighbor)"
           },
           {
             "id": "unreachable",
@@ -14555,7 +14555,7 @@ export const weightedMaterials = {
         },
         {
           "id": "init-distance",
-          "text": "    g = {start: 0}"
+          "text": "    distances = {start: 0}"
         },
         {
           "id": "init-parent",
@@ -14563,27 +14563,27 @@ export const weightedMaterials = {
         },
         {
           "id": "init-frontier",
-          "text": "    frontier = {start}"
+          "text": "    candidates = {start}"
         },
         {
           "id": "while-frontier",
-          "text": "    while frontier:"
+          "text": "    while candidates:"
         },
         {
           "id": "select-min",
-          "text": "        u = min(frontier, key=lambda n: (g[n], n))"
+          "text": "        node = min(candidates, key=lambda n: (distances[n], n))"
         },
         {
           "id": "remove",
-          "text": "        frontier.remove(u)"
+          "text": "        candidates.remove(node)"
         },
         {
           "id": "goal-check",
-          "text": "        if u == goal:"
+          "text": "        if node == goal:"
         },
         {
           "id": "path-start",
-          "text": "            path = [u]"
+          "text": "            path = [node]"
         },
         {
           "id": "path-loop",
@@ -14595,31 +14595,31 @@ export const weightedMaterials = {
         },
         {
           "id": "return-path",
-          "text": "            return (g[u], path)"
+          "text": "            return (distances[node], path)"
         },
         {
           "id": "for-neighbor",
-          "text": "        for v, w in graph[u]:"
+          "text": "        for neighbor, weight in graph[node]:"
         },
         {
           "id": "candidate",
-          "text": "            candidate = g[u] + w"
+          "text": "            new_distance = distances[node] + weight"
         },
         {
           "id": "relax-condition",
-          "text": "            if candidate < g.get(v, float('inf')):"
+          "text": "            if new_distance < distances.get(neighbor, float('inf')):"
         },
         {
           "id": "update-distance",
-          "text": "                g[v] = candidate"
+          "text": "                distances[neighbor] = new_distance"
         },
         {
           "id": "update-parent",
-          "text": "                parent[v] = u"
+          "text": "                parent[neighbor] = node"
         },
         {
           "id": "add-frontier",
-          "text": "                frontier.add(v)"
+          "text": "                candidates.add(neighbor)"
         },
         {
           "id": "unreachable",
@@ -16904,7 +16904,7 @@ export const weightedMaterials = {
           },
           {
             "id": "init-distance",
-            "text": "    g = {start: 0}"
+            "text": "    distances = {start: 0}"
           },
           {
             "id": "init-parent",
@@ -16912,27 +16912,27 @@ export const weightedMaterials = {
           },
           {
             "id": "init-frontier",
-            "text": "    frontier = {start}"
+            "text": "    candidates = {start}"
           },
           {
             "id": "while-frontier",
-            "text": "    while frontier:"
+            "text": "    while candidates:"
           },
           {
             "id": "select-min",
-            "text": "        u = min(frontier, key=lambda n: (g[n] + h[n], n))"
+            "text": "        node = min(candidates, key=lambda n: (distances[n] + h[n], n))"
           },
           {
             "id": "remove",
-            "text": "        frontier.remove(u)"
+            "text": "        candidates.remove(node)"
           },
           {
             "id": "goal-check",
-            "text": "        if u == goal:"
+            "text": "        if node == goal:"
           },
           {
             "id": "path-start",
-            "text": "            path = [u]"
+            "text": "            path = [node]"
           },
           {
             "id": "path-loop",
@@ -16944,31 +16944,31 @@ export const weightedMaterials = {
           },
           {
             "id": "return-path",
-            "text": "            return (g[u], path)"
+            "text": "            return (distances[node], path)"
           },
           {
             "id": "for-neighbor",
-            "text": "        for v, w in graph[u]:"
+            "text": "        for neighbor, weight in graph[node]:"
           },
           {
             "id": "candidate",
-            "text": "            candidate = g[u] + w"
+            "text": "            new_distance = distances[node] + weight"
           },
           {
             "id": "relax-condition",
-            "text": "            if candidate < g.get(v, float('inf')):"
+            "text": "            if new_distance < distances.get(neighbor, float('inf')):"
           },
           {
             "id": "update-distance",
-            "text": "                g[v] = candidate"
+            "text": "                distances[neighbor] = new_distance"
           },
           {
             "id": "update-parent",
-            "text": "                parent[v] = u"
+            "text": "                parent[neighbor] = node"
           },
           {
             "id": "add-frontier",
-            "text": "                frontier.add(v)"
+            "text": "                candidates.add(neighbor)"
           },
           {
             "id": "unreachable",
@@ -25053,7 +25053,7 @@ export const weightedMaterials = {
         {
           "kind": "choice",
           "id": "update-first",
-          "prompt": "BからDへ進むときのg+hはいくつになりますか？",
+          "prompt": "BからDへ進むときの合計f（移動コスト＋推定コスト）はいくつになりますか？",
           "stepId": "5-select-B-none",
           "choices": [
             {
@@ -25165,7 +25165,7 @@ export const weightedMaterials = {
           },
           {
             "id": "init-distance",
-            "text": "    g = {start: 0}"
+            "text": "    distances = {start: 0}"
           },
           {
             "id": "init-parent",
@@ -25173,27 +25173,27 @@ export const weightedMaterials = {
           },
           {
             "id": "init-frontier",
-            "text": "    frontier = {start}"
+            "text": "    candidates = {start}"
           },
           {
             "id": "while-frontier",
-            "text": "    while frontier:"
+            "text": "    while candidates:"
           },
           {
             "id": "select-min",
-            "text": "        u = min(frontier, key=lambda n: (g[n] + h[n], n))"
+            "text": "        node = min(candidates, key=lambda n: (distances[n] + h[n], n))"
           },
           {
             "id": "remove",
-            "text": "        frontier.remove(u)"
+            "text": "        candidates.remove(node)"
           },
           {
             "id": "goal-check",
-            "text": "        if u == goal:"
+            "text": "        if node == goal:"
           },
           {
             "id": "path-start",
-            "text": "            path = [u]"
+            "text": "            path = [node]"
           },
           {
             "id": "path-loop",
@@ -25205,31 +25205,31 @@ export const weightedMaterials = {
           },
           {
             "id": "return-path",
-            "text": "            return (g[u], path)"
+            "text": "            return (distances[node], path)"
           },
           {
             "id": "for-neighbor",
-            "text": "        for v, w in graph[u]:"
+            "text": "        for neighbor, weight in graph[node]:"
           },
           {
             "id": "candidate",
-            "text": "            candidate = g[u] + w"
+            "text": "            new_distance = distances[node] + weight"
           },
           {
             "id": "relax-condition",
-            "text": "            if candidate < g.get(v, float('inf')):"
+            "text": "            if new_distance < distances.get(neighbor, float('inf')):"
           },
           {
             "id": "update-distance",
-            "text": "                g[v] = candidate"
+            "text": "                distances[neighbor] = new_distance"
           },
           {
             "id": "update-parent",
-            "text": "                parent[v] = u"
+            "text": "                parent[neighbor] = node"
           },
           {
             "id": "add-frontier",
-            "text": "                frontier.add(v)"
+            "text": "                candidates.add(neighbor)"
           },
           {
             "id": "unreachable",
@@ -25250,11 +25250,11 @@ export const weightedMaterials = {
             },
             {
               "id": "c2",
-              "text": "g[n] + h[n]"
+              "text": "distances[n] + h[n]"
             },
             {
               "id": "c3",
-              "text": "g[n]"
+              "text": "distances[n]"
             }
           ],
           "correctAnswer": {
@@ -25274,8 +25274,8 @@ export const weightedMaterials = {
           "incorrectFeedback": "候補の値と更新条件をもう一度確認してみましょう。",
           "lineId": "select-min",
           "blank": {
-            "start": 41,
-            "length": 11
+            "start": 46,
+            "length": 19
           }
         },
         {
@@ -25317,7 +25317,7 @@ export const weightedMaterials = {
           "incorrectFeedback": "候補の値と更新条件をもう一度確認してみましょう。",
           "lineId": "relax-condition",
           "blank": {
-            "start": 25,
+            "start": 28,
             "length": 1
           }
         },
@@ -25329,15 +25329,15 @@ export const weightedMaterials = {
           "choices": [
             {
               "id": "c1",
-              "text": "w"
+              "text": "weight"
             },
             {
               "id": "c2",
-              "text": "candidate"
+              "text": "new_distance"
             },
             {
               "id": "c3",
-              "text": "g[u]"
+              "text": "distances[node]"
             }
           ],
           "correctAnswer": {
@@ -25360,8 +25360,8 @@ export const weightedMaterials = {
           "incorrectFeedback": "候補の値と更新条件をもう一度確認してみましょう。",
           "lineId": "update-distance",
           "blank": {
-            "start": 23,
-            "length": 9
+            "start": 38,
+            "length": 12
           }
         },
         {
@@ -25372,7 +25372,7 @@ export const weightedMaterials = {
           "choices": [
             {
               "id": "c1",
-              "text": "= v"
+              "text": "= neighbor"
             },
             {
               "id": "c2",
@@ -25380,7 +25380,7 @@ export const weightedMaterials = {
             },
             {
               "id": "c3",
-              "text": "= u"
+              "text": "= node"
             }
           ],
           "correctAnswer": {
@@ -25403,8 +25403,8 @@ export const weightedMaterials = {
           "incorrectFeedback": "候補の値と更新条件をもう一度確認してみましょう。",
           "lineId": "update-parent",
           "blank": {
-            "start": 26,
-            "length": 3
+            "start": 33,
+            "length": 6
           }
         },
         {
@@ -25415,15 +25415,15 @@ export const weightedMaterials = {
           "choices": [
             {
               "id": "c1",
-              "text": "u == goal"
+              "text": "node == goal"
             },
             {
               "id": "c2",
-              "text": "u == start"
+              "text": "node == start"
             },
             {
               "id": "c3",
-              "text": "not frontier"
+              "text": "not candidates"
             }
           ],
           "correctAnswer": {
@@ -25451,7 +25451,7 @@ export const weightedMaterials = {
           "lineId": "goal-check",
           "blank": {
             "start": 11,
-            "length": 9
+            "length": 12
           }
         }
       ]
@@ -25472,7 +25472,7 @@ export const weightedMaterials = {
           },
           {
             "id": "init-distance",
-            "text": "    g = {start: 0}"
+            "text": "    distances = {start: 0}"
           },
           {
             "id": "init-parent",
@@ -25480,27 +25480,27 @@ export const weightedMaterials = {
           },
           {
             "id": "init-frontier",
-            "text": "    frontier = {start}"
+            "text": "    candidates = {start}"
           },
           {
             "id": "while-frontier",
-            "text": "    while frontier:"
+            "text": "    while candidates:"
           },
           {
             "id": "select-min",
-            "text": "        u = min(frontier, key=lambda n: (g[n] + h[n], n))"
+            "text": "        node = min(candidates, key=lambda n: (distances[n] + h[n], n))"
           },
           {
             "id": "remove",
-            "text": "        frontier.remove(u)"
+            "text": "        candidates.remove(node)"
           },
           {
             "id": "goal-check",
-            "text": "        if u == goal:"
+            "text": "        if node == goal:"
           },
           {
             "id": "path-start",
-            "text": "            path = [u]"
+            "text": "            path = [node]"
           },
           {
             "id": "path-loop",
@@ -25512,31 +25512,31 @@ export const weightedMaterials = {
           },
           {
             "id": "return-path",
-            "text": "            return (g[u], path)"
+            "text": "            return (distances[node], path)"
           },
           {
             "id": "for-neighbor",
-            "text": "        for v, w in graph[u]:"
+            "text": "        for neighbor, weight in graph[node]:"
           },
           {
             "id": "candidate",
-            "text": "            candidate = g[u] + w"
+            "text": "            new_distance = distances[node] + weight"
           },
           {
             "id": "relax-condition",
-            "text": "            if candidate < g.get(v, float('inf')):"
+            "text": "            if new_distance < distances.get(neighbor, float('inf')):"
           },
           {
             "id": "update-distance",
-            "text": "                g[v] = candidate"
+            "text": "                distances[neighbor] = new_distance"
           },
           {
             "id": "update-parent",
-            "text": "                parent[v] = u"
+            "text": "                parent[neighbor] = node"
           },
           {
             "id": "add-frontier",
-            "text": "                frontier.add(v)"
+            "text": "                candidates.add(neighbor)"
           },
           {
             "id": "unreachable",
@@ -25745,7 +25745,7 @@ export const weightedMaterials = {
             },
             {
               "id": "c2",
-              "text": "移動コストgの小さい順"
+              "text": "移動コストの小さい順"
             },
             {
               "id": "c3",
@@ -25844,7 +25844,7 @@ export const weightedMaterials = {
         },
         {
           "id": "init-distance",
-          "text": "    g = {start: 0}"
+          "text": "    distances = {start: 0}"
         },
         {
           "id": "init-parent",
@@ -25852,27 +25852,27 @@ export const weightedMaterials = {
         },
         {
           "id": "init-frontier",
-          "text": "    frontier = {start}"
+          "text": "    candidates = {start}"
         },
         {
           "id": "while-frontier",
-          "text": "    while frontier:"
+          "text": "    while candidates:"
         },
         {
           "id": "select-min",
-          "text": "        u = min(frontier, key=lambda n: (g[n] + h[n], n))"
+          "text": "        node = min(candidates, key=lambda n: (distances[n] + h[n], n))"
         },
         {
           "id": "remove",
-          "text": "        frontier.remove(u)"
+          "text": "        candidates.remove(node)"
         },
         {
           "id": "goal-check",
-          "text": "        if u == goal:"
+          "text": "        if node == goal:"
         },
         {
           "id": "path-start",
-          "text": "            path = [u]"
+          "text": "            path = [node]"
         },
         {
           "id": "path-loop",
@@ -25884,31 +25884,31 @@ export const weightedMaterials = {
         },
         {
           "id": "return-path",
-          "text": "            return (g[u], path)"
+          "text": "            return (distances[node], path)"
         },
         {
           "id": "for-neighbor",
-          "text": "        for v, w in graph[u]:"
+          "text": "        for neighbor, weight in graph[node]:"
         },
         {
           "id": "candidate",
-          "text": "            candidate = g[u] + w"
+          "text": "            new_distance = distances[node] + weight"
         },
         {
           "id": "relax-condition",
-          "text": "            if candidate < g.get(v, float('inf')):"
+          "text": "            if new_distance < distances.get(neighbor, float('inf')):"
         },
         {
           "id": "update-distance",
-          "text": "                g[v] = candidate"
+          "text": "                distances[neighbor] = new_distance"
         },
         {
           "id": "update-parent",
-          "text": "                parent[v] = u"
+          "text": "                parent[neighbor] = node"
         },
         {
           "id": "add-frontier",
-          "text": "                frontier.add(v)"
+          "text": "                candidates.add(neighbor)"
         },
         {
           "id": "unreachable",
