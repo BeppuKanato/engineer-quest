@@ -20,7 +20,7 @@ for(const unit of definitions)for(const concept of unit.concepts)for(const quest
  const html=renderToStaticMarkup(material.render({disabled:false,onAnswer(){throw new Error('SSR must not submit');}}));
  assert(html.length>0);
  if (/course-algorithm-(dijkstra|astar)-v1/.test(unit.courseId)) {
-  if(kind==='node') assert(html.includes('role="button"')&&html.includes('を選ぶ'),question.questionId);
+  if(kind==='node') assert((html.includes('role="button"')||html.includes('<button'))&&html.includes('を選ぶ'),question.questionId);
   if(kind==='code-blank') assert(html.includes('＿＿＿'),question.questionId);
   if(kind==='parsons') {
    assert(!unsupportedReviewReason(material),question.questionId);

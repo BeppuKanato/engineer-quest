@@ -114,20 +114,33 @@ const outputLine = "print(*[distances.get(node, -1) for node in sorted(graph)])"
 
 const bodyLine = (id: BfsCodeLineId): string => dedent(codeLineText(id));
 
-/** 自由実装の初期コード。決まりは入出力の形式だけ。 */
-const fullTemplate = "# ここを書く：入力を受け取り、出発点からの距離を出力するプログラムを書く\n# 入力の1行目は出発点、2行目以降は「場所 場所」のつながりです。\n";
+/** 自由実装の初期コード。入力の受け取り（辞書を作るまで）は用意し、
+ * 探索本体と出力は自分で書く（2026-12-03 所有者レビュー E4 の横断適用：
+ * DFS と同じく、コメントだけではヒントが無さ過ぎるため土台は渡す）。 */
+const fullTemplate = [
+  ...inputLines,
+  "",
+  "# ここを書く：幅優先探索で出発点から各場所までの最短距離を求める",
+  "# 出力は1行：登場する場所をアルファベット順に並べたときの距離を、半角スペース区切りで出力する。たどり着けない場所は -1",
+].join("\n") + "\n";
 
-/** 橋渡し（骨格）：入力の受け取り・出力と制御構造は用意し、本体の行をプレースホルダにする。 */
+/** 制御構造の目印（骨格用）。式そのものは渡さず、「ここに○○が入る」までで
+ * 止める（2026-12-03 所有者レビュー E3 の横断適用：条件式まで書くと答えを渡しすぎ）。 */
+const constructMarker = (indent: string, construct: string, description: string): string =>
+  `${indent}# ここに ${construct} が入る：${description}`;
+
+/** 橋渡し（骨格）：入力の受け取り・出力は用意し、制御構造は目印だけ、
+ * 本体の行をプレースホルダにする。 */
 const skeletonTemplate = [
   ...inputLines,
   "",
   placeholderGuide,
   placeholderLine("initialize-distances", "出発点の距離が0の辞書を用意する"),
   placeholderLine("initialize-queue", "出発点を入れたキューを用意する"),
-  bodyLine("while-queue"),
+  constructMarker("", "while", "キューに場所が残っている間くり返す"),
   placeholderLine("dequeue-node", "キューの先頭を取り出す"),
-  bodyLine("for-neighbor"),
-  bodyLine("if-undiscovered"),
+  constructMarker("    ", "for", "隣の場所を1つずつ取り出す"),
+  constructMarker("        ", "if", "隣の場所がまだ発見されていないときだけ、中の処理をする"),
   placeholderLine("assign-distance", "隣の距離を、今の距離＋1で記録する"),
   placeholderLine("enqueue-neighbor", "隣をキューの末尾に加える"),
   outputLine,

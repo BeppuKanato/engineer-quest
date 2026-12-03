@@ -161,10 +161,23 @@ const outputLines = [
 
 const bodyLine = (id: DfsCodeLineId): string => dedent(codeLineText(id));
 
-/** 自由実装の初期コード。決まりは入出力の形式だけ。 */
-const fullTemplate = "# ここを書く：入力を受け取り、たどり着けた宝の数と深さ優先で訪れた順を出力するプログラムを書く\n# 入力の1行目は出発点、2行目は宝のある場所、3行目以降は「場所 場所」のつながりです。\n";
+/** 自由実装の初期コード。入力の受け取り（graph を組み立てるところまで）は
+ * 用意し、探索本体と出力は自分で書く（2026-12-03 所有者レビュー E4：
+ * コメントだけではヒントが無さ過ぎるため、10行目までの土台は渡す）。 */
+const fullTemplate = [
+  ...inputLines,
+  "",
+  "# ここを書く：深さ優先探索で出発点からたどれる場所を訪れた順に記録する",
+  "# 出力は2行：1行目にたどり着けた宝の数、2行目に訪れた順（半角スペース区切り）",
+].join("\n") + "\n";
 
-/** 橋渡し（骨格）：入力の受け取り・出力と制御構造は用意し、本体の行をプレースホルダにする。 */
+/** 制御構造の目印（骨格用）。式そのものは渡さず、「ここに○○が入る」までで
+ * 止める（2026-12-03 所有者レビュー E3：条件式まで書くと答えを渡しすぎ）。 */
+const constructMarker = (indent: string, construct: string, description: string): string =>
+  `${indent}# ここに ${construct} が入る：${description}`;
+
+/** 橋渡し（骨格）：入力の受け取り・出力は用意し、制御構造は目印だけ、
+ * 本体の行をプレースホルダにする。 */
 const skeletonTemplate = [
   ...inputLines,
   "",
@@ -172,11 +185,11 @@ const skeletonTemplate = [
   placeholderLine("initialize-visited", "出発点を入れた発見済みの集合を用意する"),
   placeholderLine("initialize-order", "訪問順を記録する空のリストを用意する"),
   placeholderLine("initialize-stack", "出発点を入れたスタックを用意する"),
-  bodyLine("while-stack"),
+  constructMarker("", "while", "スタックに場所が残っている間くり返す"),
   placeholderLine("pop-node", "スタックの末尾から場所を1つ取り出す"),
   placeholderLine("append-order", "取り出した場所を訪問順に記録する"),
-  bodyLine("for-neighbor-reversed"),
-  bodyLine("if-unvisited"),
+  constructMarker("    ", "for", "隣の場所を逆順に1つずつ取り出す"),
+  constructMarker("        ", "if", "隣の場所がまだ発見済みでないときだけ、中の処理をする"),
   placeholderLine("mark-visited", "隣の場所を発見済みとして記録する"),
   placeholderLine("append-stack", "隣の場所をスタックの末尾に追加する"),
   ...outputLines,

@@ -67,7 +67,7 @@ export type ConsolidationShellConfig<TContent extends ConsolidationContentLike, 
   readonly sectionLabel: string;
   /** 外側の Box に付ける aria-label（DFS のみ content.stageName を使う）。 */
   readonly outerLabel?: string;
-  /** 設問の図。器が用意する 54dvh の枠の中に描く。 */
+  /** 設問の図。器が用意する枠（スクロール領域の残りの高さ）の中に描く。 */
   readonly Figure: ComponentType<{ question: TQuestion; submit: (answer: AssessmentAnswer) => void; interactionDisabled: boolean }>;
   /** 図の枠自体を出すか（貪欲法は scene を持つ設問だけ図がある）。 */
   readonly hasFigure?: (question: TQuestion) => boolean;
@@ -172,7 +172,7 @@ export function ConsolidationShell<TContent extends ConsolidationContentLike, TQ
         {!embedded && <AnswerFeedbackNotice assessmentId={content.id} />}
         {question && view && <>
           {config.aboveFigure?.(question)}
-          {view.kind !== "parsons" && (config.hasFigure === undefined || config.hasFigure(question)) && <Box sx={{ width: "100%", height: "min(54dvh, 600px)", flexShrink: 0, display: "flex" }}>
+          {view.kind !== "parsons" && (config.hasFigure === undefined || config.hasFigure(question)) && <Box sx={{ width: "100%", flex: "1 1 auto", minHeight: 320, display: "flex" }}>
             <config.Figure question={question} submit={submit} interactionDisabled={interactionDisabled} />
           </Box>}
           {view.kind !== "parsons" && <Typography component="p" sx={{ textAlign: "center", fontSize: 16, fontWeight: 700, flexShrink: 0, mt: 1, mb: 1 }}>{view.instruction}</Typography>}
@@ -184,7 +184,7 @@ export function ConsolidationShell<TContent extends ConsolidationContentLike, TQ
                 color: playerTokens.text, bgcolor: playerTokens.surface, fontSize: 16, fontWeight: 700, minHeight: 48, px: 2, textTransform: "none",
                 "&:hover": { bgcolor: playerTokens.layers.layer0, border: `2px solid ${playerTokens.focus}` } }}>{choice.text}</Button>)}
           </Box>}
-          {parsons && <ParsonsBoard key={parsons.id} question={parsons} code={content.code} onAnswer={submit} scrollable disabled={interactionDisabled}
+          {parsons && <ParsonsBoard key={parsons.id} question={parsons} code={content.code} onAnswer={submit} disabled={interactionDisabled}
             instruction={parsons.instruction} attemptActions={attempt && {
               correct: attempt.correct, message: attempt.correct ? parsons.correctFeedback : parsons.incorrectFeedback,
               advanceLabel,

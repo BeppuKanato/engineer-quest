@@ -215,7 +215,7 @@ const inputLines = (mode: WeightedSearchMode): string[] => mode === "astar" ? [
 /** 結果の入れ物の用意（用意する行）。ゴールに着いたら cost と path に入る。 */
 const answerInitLines = ["cost = None", "path = []"];
 /** ゴールに着いたときの締め（用意する行）。関数の return の代わりに、結果を入れてループを抜ける。 */
-const goalCloseLines = ["        cost = g[u]", "        break"];
+const goalCloseLines = ["        cost = distances[node]", "        break"];
 /** 出力（用意する行）。到達できない場合は -1 だけを出す。 */
 const outputLines = [
   "if cost is None:",
@@ -246,16 +246,16 @@ const bodyLines = (mode: WeightedSearchMode, placeholders: ReadonlyMap<string, s
 };
 
 const skeletonPlaceholders = (mode: WeightedSearchMode): ReadonlyMap<string, string> => new Map([
-  ["select-min", mode === "astar" ? "g + h が最小の候補を選ぶ" : "距離 g が最小の候補を選ぶ"],
+  ["select-min", mode === "astar" ? "移動コストと推定コストの合計が最小の候補を選ぶ" : "移動コストが最小の候補を選ぶ"],
   ["candidate", "今の場所までの距離に、通路のコストを足した候補を計算する"],
-  ["update-distance", "距離 g を候補の値で更新する"],
+  ["update-distance", "移動コストを新しい値で更新する"],
   ["update-parent", "前の場所 parent を今の場所で更新する"],
-  ["add-frontier", "隣の場所を候補 frontier に加える"],
+  ["add-frontier", "隣の場所を候補に加える"],
   ["reconstruct", "先頭の場所の parent を、経路の先頭に足す"],
 ]);
 const fillInPlaceholders = (mode: WeightedSearchMode): ReadonlyMap<string, string> => new Map([
-  ["select-min", mode === "astar" ? "g + h が最小の候補を選ぶ" : "距離 g が最小の候補を選ぶ"],
-  ["update-distance", "距離 g を候補の値で更新する"],
+  ["select-min", mode === "astar" ? "移動コストと推定コストの合計が最小の候補を選ぶ" : "移動コストが最小の候補を選ぶ"],
+  ["update-distance", "移動コストを新しい値で更新する"],
   ["update-parent", "前の場所 parent を今の場所で更新する"],
 ]);
 
@@ -294,7 +294,7 @@ const modeText = {
       lead: "配送ロボットを目的地へ送ります。通路ごとに消費エネルギーが違うため、通る道の本数ではなく、コストの合計が最小になる経路を選ばなければなりません。出発点とゴール、通路とそのコストを受け取って、最小コストとその経路を求めるプログラムを作りましょう。",
       inputFormat: "入力の1行目は出発点とゴールです。2行目以降は、通路の両端の場所とそのコストが「A B 2」のように半角スペース区切りで並びます。通路は両方向にたどれるものとします。",
     },
-    selectDescription: "距離 g が最小の候補を選ぶ",
+    selectDescription: "移動コストが最小の候補を選ぶ",
     priorityWords: "距離が最小の候補",
     celebrationText: "目的地までの最小コストと経路を求めるプログラムが完成しました",
     closing: "ダイクストラ法のプログラムを完成させ、基本ケースと境界ケースのすべてのテストを通過しました。この単元の学習は完了です。",
@@ -376,21 +376,21 @@ export const weightedImplementationContent = (mode: WeightedSearchMode) => {
         { name: "goal", description: "目的地の場所" },
         { name: "graph", description: "場所のつながり（場所から、（隣の場所, コスト）のリストへの辞書）" },
         ...(mode === "astar" ? [{ name: "h", description: "ゴールまでの推定コスト（場所から推定コストへの辞書）" }] : []),
-        { name: "g", description: "出発点からの最小コスト（場所からコストへの辞書）" },
+        { name: "distances", description: "出発点からの最小コスト（場所からコストへの辞書）" },
         { name: "parent", description: "その場所へ来た直前の場所" },
-        { name: "frontier", description: "次に調べる候補の場所の集まり" },
+        { name: "candidates", description: "次に調べる候補の場所の集まり" },
       ],
       tokens: mode === "astar" ? [
-        "sys.stdin.read()", "int(w)", "g = {start: 0}", "frontier = {start}",
-        "min(frontier, key=lambda n: (g[n] + h[n], n))", "frontier.remove(u)",
-        "candidate = g[u] + w", "candidate < g.get(v, float('inf'))",
-        "g[v] = candidate", "parent[v] = u", "frontier.add(v)",
+        "sys.stdin.read()", "int(w)", "distances = {start: 0}", "candidates = {start}",
+        "min(candidates, key=lambda n: (distances[n] + h[n], n))", "candidates.remove(node)",
+        "new_distance = distances[node] + weight", "new_distance < distances.get(neighbor, float('inf'))",
+        "distances[neighbor] = new_distance", "parent[neighbor] = node", "candidates.add(neighbor)",
         "path.insert(0, parent[path[0]])", "print(cost)", "print(*path)",
       ] : [
-        "sys.stdin.read()", "int(w)", "g = {start: 0}", "frontier = {start}",
-        "min(frontier, key=lambda n: (g[n], n))", "frontier.remove(u)",
-        "candidate = g[u] + w", "candidate < g.get(v, float('inf'))",
-        "g[v] = candidate", "parent[v] = u", "frontier.add(v)",
+        "sys.stdin.read()", "int(w)", "distances = {start: 0}", "candidates = {start}",
+        "min(candidates, key=lambda n: (distances[n], n))", "candidates.remove(node)",
+        "new_distance = distances[node] + weight", "new_distance < distances.get(neighbor, float('inf'))",
+        "distances[neighbor] = new_distance", "parent[neighbor] = node", "candidates.add(neighbor)",
         "path.insert(0, parent[path[0]])", "print(cost)", "print(*path)",
       ],
       tokenInstruction: "トークンを選ぶと、カーソル位置に挿入します。",

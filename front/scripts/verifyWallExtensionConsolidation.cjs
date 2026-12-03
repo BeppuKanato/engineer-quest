@@ -349,7 +349,7 @@ rejects(broken => broken.questions[6].interchangeableLineGroups = [["border-top"
 // 2026-11-28 の共通化で画面の器は共通シェル（ConsolidationShell）へ移ったため、バインディングとシェルを合わせて画面契約を確認する。
 const previewSource = fs.readFileSync(file("wall-extension/consolidation/WallExtensionConsolidationPreview.tsx"), "utf8")
   + fs.readFileSync(file("consolidation/ConsolidationShell.tsx"), "utf8");
-assert.match(previewSource, /height: "min\(54dvh, 600px\)", flexShrink: 0/, "figure height is fixed by the question and viewport only (#298)");
+assert.match(previewSource, /flex: "1 1 auto", minHeight: 320/, "figure grows into the remaining height (C1)");
 assert.match(previewSource, /flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column"/, "question body flows in the middle scroll region (#298)");
 assert.doesNotMatch(previewSource, /marginTop: "auto",/, "safe centering via margin auto is retired (#298)");
 assert.match(previewSource, /borderTop: `1px solid/, "advance actions live in the fixed bottom zone (#298)");

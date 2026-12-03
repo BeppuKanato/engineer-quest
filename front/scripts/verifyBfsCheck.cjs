@@ -40,7 +40,9 @@ function verifyData(candidate) {
   assert.equal(after.prompt, "Cを取り出して調べたあと、キューに新しく入るのはどれ？");
   assert.equal(take.stepId, "complete-b");
   assert.equal(after.stepId, "dequeue-c");
-  assert.equal(take.allowNone, false);
+  // E1（2026-12-03、DFS の指摘に合わせて BFS も統一）: 全タップ問題で
+  // 「どれも入らない」を常時表示する。
+  assert.equal(take.allowNone, true);
   assert.equal(after.allowNone, true);
   assert.equal(take.requires, null);
   const before = getLearningStep(execution, take.stepId).canvas;
@@ -70,7 +72,7 @@ function verifyData(candidate) {
   const bNeighbors = searchGraphEdges.flatMap(edge => edge.from === "B" ? [edge.to] : edge.to === "B" ? [edge.from] : []);
   assert.deepEqual(plain(bNeighbors.filter(id => discoverD.state.nodes.find(node => node.id === id).status === "idle")), ["E"]);
   assert.deepEqual(enqueueNext.correctAnswer, answer("E"));
-  assert.equal(enqueueNext.allowNone, false);
+  assert.equal(enqueueNext.allowNone, true);
   // 問6: Eの隣はすべて記録済みで、新しく入る場所はない。前提は問5の正解。
   const dequeueE = getLearningStep(execution, afterE.stepId).canvas;
   assert.equal(dequeueE.state.current, "E");
@@ -116,7 +118,9 @@ let state = createAssessmentState(content);
 assert.equal(activeQuestion(content, state).id, q1.id);
 assert(!assessmentComplete(content, state));
 assert.equal(answerQuestion(content, state, q2.id, none), state, "Question 2 cannot be answered early");
-assert.equal(answerQuestion(content, state, q1.id, none), state, "No none option in question 1");
+// E1: q1 でも「どれも入らない」は回答可能（不正解の試行として記録される）。
+const noneProbe = answerQuestion(content, createAssessmentState(content), q1.id, none);
+assert.equal(noneProbe.records[0].firstCorrect, false, "None is an answerable (wrong) attempt on question 1");
 assert.equal(answerQuestion(content, state, q1.id, answer("unknown")), state);
 for (const id of ["D", "E"]) state = answerQuestion(content, state, q1.id, answer(id));
 assert.equal(activeQuestion(content, state).id, q1.id);
@@ -180,8 +184,8 @@ assert(skipped.records.every(record => record.firstCorrect === false && !record.
 
 // 画面側の契約：誤答後に「次の問題へ／結果を見る」で進める導線を持つ。
 const checkPreviewSource = fs.readFileSync(path.join(root, "bfs/check/BfsCheckPreview.tsx"), "utf8") + fs.readFileSync(path.join(root, "assessment/CheckPhaseShell.tsx"), "utf8") + fs.readFileSync(path.join(root, "assessment/useAssessmentPhase.ts"), "utf8");
-// レイアウト契約（#298）: 3段組。図は固定高の枠の中で表示し、進行操作は下部の固定ゾーンに置く。
-assert.match(checkPreviewSource, /height: "min\(54dvh, 600px\)", flexShrink: 0/, "check canvas sits in a fixed-height frame (#298)");
+// レイアウト契約（#298＋C1）: 3段組。図は残りの高さいっぱいに広がり、進行操作は下部の固定ゾーンに置く。
+assert.match(checkPreviewSource, /display: "flex", flexDirection: "column", flex: 1, minHeight: 0/, "check canvas grows into the remaining height (C1)");
 assert.match(checkPreviewSource, /flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column"/, "check body flows in the middle scroll region (#298)");
 assert.match(checkPreviewSource, /borderTop: `1px solid/, "advance actions live in the fixed bottom zone (#298)");
 
@@ -225,7 +229,12 @@ for (const question of content.questions.filter(question => !("kind" in question
   assert.equal(html.includes("どれも入らない"), question.allowNone);
   if (question.allowNone) {
     assert(html.indexOf("どれも入らない") < html.indexOf('aria-label="キュー"'), "Keep the alternative answer next to the graph, above the queue");
-    assert.match(html, /data-node-id="C"[\s\S]*?<circle[^>]*fill="#2563eb"/, "Keep the processing node blue");
+    // C が処理中の場面では、その状態色（青）を保つ。E1 で allowNone が
+    // 全問 true になったため、対象は場面側の状態で判定する。
+    const cStatus = canvas.state.nodes.find(node => node.id === "C")?.status;
+    if (cStatus === "processing") {
+      assert.match(html, /data-node-id="C"[\s\S]*?<circle[^>]*fill="#2563eb"/, "Keep the processing node blue");
+    }
   }
   assert.equal(JSON.stringify(canvas), snapshot, "Rendering must not mutate the shared snapshot");
   const playback = renderToStaticMarkup(React.createElement(BfsExecutionCanvas, { canvas }));

@@ -8,8 +8,10 @@ import { motion, useReducedMotion } from "framer-motion";
  * 渡さない単元（幅優先探索など）の描画は従来どおりになる。宝箱の形と色は
  * フェーズ1の図（DfsMotivationCanvas）、ロボットの形は単元ストーリー図
  * （UnitStoryFigure の Robot）に揃える。
+ * startPackage は幅優先探索用：ミッション（倉庫から荷物を届ける）の主役で
+ * ある配達ロボットと小包を出発点に描く（2026-12-03 所有者レビュー C5）。
  */
-export function GraphFigure({ nodes, edges, start, distances, animate = false, label, treasures, startRobot = false }: {
+export function GraphFigure({ nodes, edges, start, distances, animate = false, label, treasures, startRobot = false, startPackage = false }: {
   nodes: readonly string[];
   edges: readonly (readonly [string, string])[];
   start: string;
@@ -20,6 +22,8 @@ export function GraphFigure({ nodes, edges, start, distances, animate = false, l
   treasures?: readonly string[];
   /** 出発点にロボットを描く（「出発点」の文字ラベルの代わりになる）。 */
   startRobot?: boolean;
+  /** 出発点のロボットの脇に小包を描く（配達ミッションの要素）。 */
+  startPackage?: boolean;
 }) {
   const reduce = useReducedMotion();
   const size = 300, center = size / 2, radius = 104;
@@ -65,6 +69,12 @@ export function GraphFigure({ nodes, edges, start, distances, animate = false, l
           <circle cx="13" cy="12" r="2.5" fill="#334155" />
           <circle cx="25" cy="12" r="2.5" fill="#334155" />
           <path d="M13 19 Q19 15 25 19" stroke="#334155" fill="none" strokeWidth="2" />
+        </g>}
+        {node === start && startPackage && <g role="img" aria-label="小包" data-package-start={node}
+          transform={`translate(${p.x + 17} ${p.y + 13}) scale(0.6)`}>
+          <rect x="-13" y="-10" width="26" height="20" rx="2" fill="#f2c14e" stroke="#111827" strokeWidth="2.5" />
+          <line x1="0" y1="-10" x2="0" y2="10" stroke="#111827" strokeWidth="2" />
+          <line x1="-13" y1="0" x2="13" y2="0" stroke="#111827" strokeWidth="2" />
         </g>}
         {treasures?.includes(node) && <g role="img" aria-label="宝" data-treasure-place={node}
           transform={node === start && startRobot

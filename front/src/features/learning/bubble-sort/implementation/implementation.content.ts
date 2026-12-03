@@ -35,6 +35,11 @@ const placeholderLine = (id: BubbleSortCodeLineId, description: string): string 
 };
 const placeholderGuide = "    # 「ここを書く」の行が、まだ書けていない場所です。その行を消して、自分のコードを書いてください。";
 
+/** 制御構造の目印（骨格用）。式そのものは渡さず、「ここに○○が入る」までで
+ * 止める（2026-12-03 所有者レビュー E3 の横断適用：条件式まで書くと答えを渡しすぎ）。 */
+const constructMarker = (indent: string, construct: string, description: string): string =>
+  `${indent}# ここに ${construct} が入る：${description}`;
+
 const fullTemplate = "def bubble_sort(values):\n    # ここに、並び替えた新しいリストを返すコードを書く\n    pass";
 
 /** 骨格：制御構造（2つのループと条件分岐）と最後の return だけを残し、本体の行をすべてプレースホルダにする。 */
@@ -43,9 +48,9 @@ const skeletonTemplate = [
   placeholderGuide,
   placeholderLine("copy-values", "並び替えるためのコピーを用意する"),
   placeholderLine("count-values", "要素の個数 n を用意する"),
-  codeLineText("for-pass"),
-  codeLineText("for-compare"),
-  codeLineText("if-larger"),
+  constructMarker("    ", "for", "並び替えのパスをくり返す"),
+  constructMarker("        ", "for", "隣り合うペアを順に取り出す"),
+  constructMarker("            ", "if", "左の値が右の値より大きいときだけ、中の処理をする"),
   placeholderLine("swap-values", "2つの値を入れ替える"),
   codeLineText("return-result"),
 ].join("\n");

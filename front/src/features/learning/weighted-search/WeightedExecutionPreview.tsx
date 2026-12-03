@@ -7,6 +7,8 @@ import { playerTokens, type PlayerStatus } from "../player/player.tokens";
 import type { LearningInstrumentation } from "../instrumentation/useLearningVisit";
 import { reconstructWeightedPath, weightedEdges, weightedGoal, weightedHeuristic, weightedNodes, weightedStart, type WeightedNodeId, type WeightedSearchMode, type WeightedSnapshot } from "../graphs/weightedSearch";
 import { CodeMappingStage, type CodeVariableRow } from "../player/CodeMappingStage";
+import { NodeAnswerOverlay } from "../assessment/NodeAnswerOverlay";
+import { graphGeometry } from "../player/graphGeometry";
 import { weightedMaterials } from "./content";
 export type WeightedCanvasState = { data: { mode: WeightedSearchMode; introStage?: number; introPath?: readonly WeightedNodeId[]; codeFocus?: readonly string[] }; state: WeightedSnapshot; highlights: readonly { from: WeightedNodeId; to: WeightedNodeId }[] };
 const distanceText = (value: number | null) => value === null ? "∞" : String(value);
@@ -40,11 +42,14 @@ export function WeightedCanvas({ canvas, onNode, selectable = [], questionMode =
         })}
         {weightedNodes.map(({ id }) => {
           const p = point(id), tone = status(id), color = playerTokens.states[tone], g = state.distances[id];
-          return <g key={id} role={onNode && selectable.includes(id) ? "button" : undefined} tabIndex={onNode && selectable.includes(id) ? 0 : undefined} aria-label={onNode && selectable.includes(id) ? id + "を選ぶ" : undefined} onClick={onNode && selectable.includes(id) ? () => onNode(id) : undefined} onKeyDown={event => { if (onNode && selectable.includes(id) && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onNode(id); } }} style={{cursor: onNode && selectable.includes(id) ? "pointer" : "default"}}><title>{`${id} ${color.label}、移動コスト${distanceText(g)}`}</title><circle cx={p.x} cy={p.y} r={25} fill={color.fill} stroke={path.includes(id) ? playerTokens.focus : color.stroke} strokeWidth={path.includes(id) || (onNode && selectable.includes(id)) ? 4 : 2} /><text x={p.x} y={p.y+6} textAnchor="middle" fontSize={18} fontWeight={700} fill={tone === "processing" ? "#fff" : playerTokens.text}>{id}</text><text x={p.x} y={p.y-34} textAnchor="middle" fontSize={14} fill={playerTokens.text}>{id === weightedStart ? "出発" : id === weightedGoal ? "ゴール" : ""}</text>{(!intro || intro >= 4) && <text x={p.x} y={p.y+43} textAnchor="middle" fontSize={15} fill={playerTokens.text}>{`g=${distanceText(g)}`}</text>}{mode === "astar" && (!intro || intro >= 2) && <text x={p.x} y={p.y+61} textAnchor="middle" fontSize={13} fill={playerTokens.text}>{`h=${weightedHeuristic[id]}  f=${g === null ? "∞" : priority(mode,state,id)}`}</text>}</g>;
+          const tappable = !!onNode && selectable.includes(id);
+          // 回答できる地点には BFS・DFS と同じタップの合図（破線リング＋指アイコン）を出す（H3）。
+          // 合図のボタンがクリックとキーボード操作を受けるので、g 側のハンドラは付けない（二重回答の防止）。
+          return <g key={id} style={{cursor: tappable ? "pointer" : "default"}}><title>{`${id} ${color.label}、移動コスト${distanceText(g)}`}</title><circle cx={p.x} cy={p.y} r={25} fill={color.fill} stroke={path.includes(id) ? playerTokens.focus : color.stroke} strokeWidth={path.includes(id) || tappable ? 4 : 2} /><text x={p.x} y={p.y+6} textAnchor="middle" fontSize={18} fontWeight={700} fill={tone === "processing" ? "#fff" : playerTokens.text}>{id}</text><text x={p.x} y={p.y-34} textAnchor="middle" fontSize={14} fill={playerTokens.text}>{id === weightedStart ? "出発" : id === weightedGoal ? "ゴール" : ""}</text>{(!intro || intro >= 4) && <text x={p.x} y={p.y+43} textAnchor="middle" fontSize={15} fill={playerTokens.text}>{`移動コスト=${distanceText(g)}`}</text>}{mode === "astar" && (!intro || intro >= 2) && <text x={p.x} y={p.y+61} textAnchor="middle" fontSize={13} fill={playerTokens.text}>{`h=${weightedHeuristic[id]}  f=${g === null ? "∞" : priority(mode,state,id)}`}</text>}{tappable && <g transform={`translate(${p.x} ${p.y})`}><NodeAnswerOverlay nodeId={id} tapSize={graphGeometry.ringRadius * 2} onAnswer={() => onNode(id)} /></g>}</g>;
         })}
       </Box>
       {(!intro || intro >= 4) && <Box sx={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 1 }}>
-        <Box component="span" sx={{ fontWeight: 600 }}>{questionMode ? "候補" : mode === "astar" ? "候補（g+hの小さい順）" : "候補（gの小さい順）"}</Box>
+        <Box component="span" sx={{ fontWeight: 600 }}>{questionMode ? "候補" : mode === "astar" ? "候補（合計fの小さい順）" : "候補（移動コストの小さい順）"}</Box>
         {state.frontier.length ? (questionMode ? [...state.frontier].sort() : state.frontier).map(id => <Box key={id} component="span" sx={{ border: "1px solid", borderColor: playerTokens.states.queued.stroke, bgcolor: playerTokens.states.queued.fill, px: 1.5, py: 0.5, borderRadius: 1 }}>{id}: {priority(mode,state,id)}</Box>) : <Box component="span">なし</Box>}
       </Box>}
       {!intro && <Box sx={{ fontSize: 14, textAlign: "center" }}>選択順：{state.selected.join(" → ") || "—"}</Box>}
@@ -77,11 +82,12 @@ export function WeightedMappingCanvas({ canvas }: { canvas: WeightedCanvasState 
   const st = canvas.state;
   const gText = (distances: WeightedSnapshot["distances"]) =>
     Object.entries(distances).filter(([, v]) => v !== null).map(([k, v]) => `${k}=${v}`).join(", ") || "—";
+  // 変数名はコードの正本（content.ts のコード行）に合わせる（2026-12-03 G1）。
   const variables: CodeVariableRow[] = [
-    { name: "u", value: st.from ?? "—", changed: !!prev && prev.from !== st.from },
-    { name: "v", value: st.to ?? "—", changed: !!prev && prev.to !== st.to },
-    { name: "candidate", value: st.candidate === null ? "—" : String(st.candidate), changed: !!prev && prev.candidate !== st.candidate },
-    { name: "g", value: gText(st.distances), changed: !!prev && gText(prev.distances) !== gText(st.distances) },
+    { name: "node", value: st.from ?? "—", changed: !!prev && prev.from !== st.from },
+    { name: "neighbor", value: st.to ?? "—", changed: !!prev && prev.to !== st.to },
+    { name: "new_distance", value: st.candidate === null ? "—" : String(st.candidate), changed: !!prev && prev.candidate !== st.candidate },
+    { name: "distances", value: gText(st.distances), changed: !!prev && gText(prev.distances) !== gText(st.distances) },
   ];
   return (
     <CodeMappingStage label={mode === "dijkstra" ? "ダイクストラ法の図とコードの対応" : "A*探索の図とコードの対応"}

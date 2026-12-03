@@ -228,7 +228,7 @@ console.log("BFS consolidation: independent BFS on all six graphs, reference-cod
 const previewSource = fs.readFileSync(path.resolve(__dirname, "../src/features/learning/bfs/consolidation/BfsConsolidationPreview.tsx"), "utf8")
   + fs.readFileSync(path.resolve(__dirname, "../src/features/learning/consolidation/ConsolidationShell.tsx"), "utf8");
 const parsonsSource = fs.readFileSync(path.resolve(__dirname, "../src/features/learning/consolidation/ParsonsBoard.tsx"), "utf8");
-assert.match(previewSource, /height: "min\(54dvh, 600px\)", flexShrink: 0/, "figure height is fixed by the question and viewport only (#298)");
+assert.match(previewSource, /flex: "1 1 auto", minHeight: 320/, "figure grows into the remaining height (C1)");
 assert.match(previewSource, /flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column"/, "question body flows in the middle scroll region (#298)");
 assert.doesNotMatch(previewSource, /marginTop: "auto",/, "safe centering via margin auto is retired (#298)");
 assert.match(previewSource, /borderTop: `1px solid/, "advance actions live in the fixed bottom zone (#298)");

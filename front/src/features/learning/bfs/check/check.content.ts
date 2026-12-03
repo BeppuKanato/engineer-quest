@@ -14,7 +14,7 @@ export const bfsCheckContent: ConceptCheckAssessment & { readonly phase: 3; read
   version: 1, kind: "concept-check", id: "bfs-check", phase: 3,
   questions: [
     {
-      id: "take-next", prompt: "キューから次に取り出すのは、どれ？", stepId: "complete-b", nodeIds, allowNone: false,
+      id: "take-next", prompt: "キューから次に取り出すのは、どれ？", stepId: "complete-b", nodeIds, allowNone: true,
       correctAnswer: { kind: "node", nodeId: "C" }, requires: null,
       reviewStepIds: ["complete-b", "dequeue-c"], tags: ["dequeue-order"],
     },
@@ -37,7 +37,7 @@ export const bfsCheckContent: ConceptCheckAssessment & { readonly phase: 3; read
       reviewStepIds: ["dequeue-d", "discover-f"], tags: ["distance-steps"],
     },
     {
-      id: "enqueue-next", prompt: "Bを調べていて、Dの次にキューの末尾へ入るのはどれ？", stepId: "discover-d", nodeIds, allowNone: false,
+      id: "enqueue-next", prompt: "Bを調べていて、Dの次にキューの末尾へ入るのはどれ？", stepId: "discover-d", nodeIds, allowNone: true,
       correctAnswer: { kind: "node", nodeId: "E" }, requires: null,
       reviewStepIds: ["discover-d", "discover-e"], tags: ["enqueue-order"],
     },
@@ -48,7 +48,7 @@ export const bfsCheckContent: ConceptCheckAssessment & { readonly phase: 3; read
       reviewStepIds: ["dequeue-e", "skip-b-from-e"], tags: ["skip-recorded"],
     },
     {
-      id: "queue-empty", prompt: "このあとキューが空になるのは、どの場所を調べ終えたとき？", stepId: "complete-e", nodeIds, allowNone: false,
+      id: "queue-empty", prompt: "このあとキューが空になるのは、どの場所を調べ終えたとき？", stepId: "complete-e", nodeIds, allowNone: true,
       correctAnswer: { kind: "node", nodeId: "F" }, requires: null,
       reviewStepIds: ["complete-e", "dequeue-f", "complete-all"], tags: ["queue-empty"],
     },

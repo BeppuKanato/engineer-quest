@@ -265,7 +265,9 @@ export const evaluateAchievementsForUser = async (userId: string) => {
 };
 
 export const getAchievementsByUser = async (user: { id: string; selectedTargetAchievementId: string | null; selectedProfileAchievementId?: string | null }) => {
-  const achievements = await prisma.achievement.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], include: { userAchievements: { where: { userId: user.id }, select: { achievedAt: true } } } });
+  // 表示範囲はコースの公開状態が正本（2026-12-03）。非公開単元に紐づく実績は一覧に出さない
+  // （単元に紐づかない実績は出す。獲得判定そのものは変えない）。
+  const achievements = await prisma.achievement.findMany({ where: { OR: [{ courseId: null }, { course: { isPublished: true } }] }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], include: { userAchievements: { where: { userId: user.id }, select: { achievedAt: true } } } });
   const stats = await loadStats(user.id, new Set(achievements.map(a => a.conditionType)));
   const groups = (await Promise.all(categoryOrder.map(async (category) => ({
     category, label: achievementCategoryLabel[category],

@@ -50,25 +50,8 @@ export const OTHER_IDS = [
 export const isModernUnit = (id:string): boolean => registeredUnitIds.has(id);
 
 /**
- * 表示対象単元（2026-12-02 決定）：学習者実験の対象をグラフ探索に絞るため、
- * コース一覧・実績・知識カードの表示はこの4単元だけにする。
- * 他の単元は削除ではなく非表示であり、データ・進捗・生成処理は残る。
- * 表示側は必ずこの定義を参照し、画面ごとに単元を選び直さないこと。
+ * 表示対象単元はコースの公開状態（isPublished）が正本（2026-12-03、単元レビュー修正）。
+ * 以前はこのファイルに表示対象をベタ書きしていたが、サーバが公開中のコース・カード・
+ * 実績だけを返すようになったため、フロント側の絞り込みは廃止した。
+ * 非公開単元はデータ・進捗・生成処理を残したまま、どの画面にも出ない。
  */
-export const DISPLAY_UNIT_IDS = [
-  "course-algorithm-breadth-first-search-v1",
-  "course-algorithm-depth-first-search-v1",
-  "course-algorithm-dijkstra-v1",
-  "course-algorithm-astar-v1",
-] as const;
-
-const DISPLAY_UNIT_ID_SET: ReadonlySet<string> = new Set(DISPLAY_UNIT_IDS);
-
-export const isDisplayedUnit = (courseId: string): boolean => DISPLAY_UNIT_ID_SET.has(courseId);
-
-/**
- * 単元に紐づく項目（実績・知識カード）の表示可否。
- * 単元に紐づかない項目（courseId が無いもの）は表示対象に含める。
- */
-export const isDisplayedForCourse = (courseId: string | null | undefined): boolean =>
-  courseId == null || isDisplayedUnit(courseId);

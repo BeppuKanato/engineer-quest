@@ -28,11 +28,14 @@ export const getCollectionByUser = async (user: { id: string; selectedProfileAch
   if (await restoreCompletedPhaseCards(user.id) > 0) await evaluateAchievementsForUser(user.id);
   const [cards, achievements] = await Promise.all([
     prisma.knowledgeCard.findMany({
-      where: { isPublished: true },
+      // 表示範囲はコースの公開状態が正本（2026-12-03）。非公開単元のカードは出さない。
+      where: { isPublished: true, course: { isPublished: true } },
       orderBy: [{ courseId: "asc" }, { catalogNumber: "asc" }],
       include: { course: { select: { title: true } }, userKnowledgeCards: { where: { userId: user.id }, select: { collectedAt: true } } },
     }),
     prisma.achievement.findMany({
+      // 非公開単元に紐づく実績は出さない（単元に紐づかない実績は出す）。
+      where: { OR: [{ courseId: null }, { course: { isPublished: true } }] },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       include: { userAchievements: { where: { userId: user.id }, select: { achievedAt: true } } },
     }),
@@ -56,7 +59,7 @@ export const getCollectionByUser = async (user: { id: string; selectedProfileAch
     const hidden = !achievedAt && a.isSecret;
     return {
       id: a.id, category: a.category, categoryLabel: achievementCategoryLabel[a.category], rarity: a.rarity,
-      // 表示側が単元単位で絞れるよう、紐づく単元を返す（表示対象単元の定義はフロントの unitCatalog が正本）。
+      // 紐づく単元（無いものは null）。表示可否はコースの公開状態でサーバ側が決める。
       courseId: a.courseId,
       iconKey: a.iconKey, status: achievedAt ? "achieved" : hidden ? "secret_locked" : "visible_locked",
       title: hidden ? "???" : a.title, description: hidden ? "条件を満たすと内容が表示されます。" : a.description,

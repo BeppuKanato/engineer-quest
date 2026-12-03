@@ -42,7 +42,7 @@ export function CheckPhaseShell<C extends CheckContent, S>({
   outerLabel?: string;
   /** 図の操作指示（選択肢設問かタップ設問かで単元ごとに文言が違う）。 */
   instruction: ReactNode | ((context: CheckPhaseContext<C["questions"][number]>) => ReactNode);
-  /** 図の描画（単元の CheckCanvas）。高さ min(54dvh, 600px) の枠は器が持つ。 */
+  /** 図の描画（単元の CheckCanvas）。枠はスクロール領域の残りの高さいっぱいに広がる。 */
   renderCanvas: (context: CheckPhaseContext<C["questions"][number]>) => ReactNode;
   /** 復習ダイアログ（単元の実行教材とキャンバスで組み立てる）。 */
   renderReviewDialog: (context: { question: C["questions"][number]; onClose: () => void }) => ReactNode;
@@ -74,7 +74,8 @@ export function CheckPhaseShell<C extends CheckContent, S>({
     <Box component="section" aria-label={sectionLabel}
       sx={{ width: embedded ? "100%" : { xs: "100%", sm: "84vw" }, maxWidth: "100%", minWidth: 0, height: embedded ? "100%" : "84dvh", minHeight: embedded ? 0 : 500, p: 1, boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
       {/* 3段組（#298）: 中央はスクロール領域。本文（問題文・図・指示・選択肢）はここに上から流れ、
-          図の高さは min(54dvh, 600px) の固定で、テキスト量や通知では変わらない。 */}
+          図の枠は残りの高さいっぱいに広がる（2026-12-03 所有者レビュー C1：
+          フェーズ1と比べて図が小さいという指摘。固定高さ min(54dvh, 600px) は廃止）。 */}
       <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column" }}>
         {options?.showProgress && !complete && <AssessmentProgress position={session.position ?? 0} total={content.questions.length} />}
         <Typography ref={phase.captionRef} component="p" tabIndex={-1} aria-live="polite" aria-atomic="true" sx={{
@@ -87,7 +88,7 @@ export function CheckPhaseShell<C extends CheckContent, S>({
           {typeof instruction === "function" ? (instruction as (context: CheckPhaseContext<C["questions"][number]>) => ReactNode)(context) : instruction}
         </Typography>}
         {renderAfterInstruction?.(context)}
-        <Box sx={{ display: "flex", flexDirection: "column", height: "min(54dvh, 600px)", flexShrink: 0 }}>
+        <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
           {renderCanvas(context)}
         </Box>
         {choiceQuestion && <Box role="group" aria-label="解答の選択肢" sx={{ display: "flex", flexShrink: 0, flexWrap: "wrap", gap: 1, justifyContent: "center", mt: 1 }}>
