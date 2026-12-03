@@ -34,7 +34,7 @@ async function main() {
       assert(!prompt.includes("HEXAD"));
       return { model: "test-fixture", responseId: "support-" + supportCalls, usage: { input_tokens: 12 },
         output: {
-          schemaVersion: "support-plan-v2",
+          schemaVersion: "support-plan-v3",
           supportPlan: {
             educationalGoal:"探索範囲を確認する",currentStateSummary:"回答を修正した",
             feedbackLevels:["FP"],feedUp:null,feedBack:"再回答があった",feedForward:"図を確認する",
@@ -56,7 +56,7 @@ async function main() {
       : details.hexadContext?.kind === "multi" ? [HEXAD_TYPES[0], HEXAD_TYPES[2]] : [];
     return { model:"test-fixture",responseId:"compose-"+composeCalls,usage:{output_tokens:15},
       output:{
-        schemaVersion:"feedback-result-v5",
+        schemaVersion:"feedback-result-v6",
         praise:"探索範囲の更新を最後までやり切った",praiseHeadline:"範囲の更新をやり切った",
         meaningText:"更新をやり切ったことが、次の判断の土台になる",
         strength:"比較結果と残す範囲を対応づけて判断できた",strengthHeadline:"比較と範囲の対応づけ",
@@ -98,7 +98,7 @@ async function main() {
       .map(line=>JSON.parse(line) as ResultRecord);
     assert.equal(results.length, 34);
     assert(results.every(result => result.status === "success"));
-    // Structured sections (feedback-result-v5) are recorded, and the flat
+    // Structured sections (feedback-result-v6) are recorded, and the flat
     // feedbackText is the text derived from them.
     assert(results.every(result => result.sections?.praiseHeadline === "範囲の更新をやり切った"));
     // v5 records carry the split nextStepText per recommendation and a

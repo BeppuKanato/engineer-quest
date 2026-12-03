@@ -17,7 +17,12 @@ const text = z.string().trim().min(1);
 const feedbackLevelSchema = z.enum(["FT", "FP", "FR"]);
 const hexadTypeSchema = z.enum(HEXAD_TYPES);
 // Stage1 has its own schema/prompt version: never relabel legacy v8 plans.
-export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-11-26-v9";
+// v10 (2026-12-03): the analyst approves exactly ONE candidate
+// (support-plan-v3). The single recommended action is decided from the
+// learning record only: Stage 1 input carries no HEXAD / trait information
+// (stage1Prompt never serializes experimentV2 or scores) and the persona
+// now states this explicitly. See docs/stage1-single-candidate-2026-12-03.md.
+export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-03-v10";
 // v15 (2026-12-02): currentState made unconditional (always present) in the
 // Stage 2 instruction, the self-check, and the output schema. See
 // docs/current-state-always-2026-12-02.md.
@@ -54,10 +59,15 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // nextStepText are separate fields again, while the two-sentence reasonText
 // form of v18 is kept. Output schema becomes feedback-result-v5. See
 // docs/framing-scope-fix-2026-12-03.md.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-03-v19";
+// v20 (2026-12-03): single recommendation. Stage 1 approves exactly one
+// candidate (Stage 1 v10 / support-plan-v3), so Stage 2 composes exactly
+// one recommendation and the output schema becomes feedback-result-v6
+// with recommendations fixed to length 1. See
+// docs/stage1-single-candidate-2026-12-03.md.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-03-v20";
 
 export const supportPlanSchema = z.object({
-  schemaVersion: z.literal("support-plan-v2"),
+  schemaVersion: z.literal("support-plan-v3"),
   supportPlan: z.object({
     educationalGoal: text,
     currentStateSummary: text,
@@ -77,11 +87,11 @@ export const supportPlanSchema = z.object({
     educationalReason: text,
     evidenceIds: z.array(text).max(20),
     expectedPractice: text,
-  })).min(1).max(3),
+  })).length(1),
 });
 
 export const composedFeedbackSchema = z.object({
-  schemaVersion: z.literal("feedback-result-v5"),
+  schemaVersion: z.literal("feedback-result-v6"),
   praise: text,
   praiseHeadline: text,
   // Slot 1: value of the completed learning. Present in every condition;
@@ -104,7 +114,7 @@ export const composedFeedbackSchema = z.object({
     // the type value framing (the third and last framing site). STANDARD
     // carries the reason only.
     reasonText: text,
-  })).min(1).max(3),
+  })).length(1),
   hexadAudit: z.object({
     appliedTypes: z.array(hexadTypeSchema).min(1).max(6),
     rationale: text,
@@ -423,7 +433,7 @@ export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
   return [
     ...stage2Persona(input.condition),
     stage2LearningRules,
-    "第2段階。approvedCandidatesの候補だけを使い、指定されたJSON出力形式で、praise、meaningText、strength、improvement、nextGoalText、inviteTextと1〜3件の具体的推薦を作成する。",
+    "第2段階。approvedCandidatesの候補だけを使い、指定されたJSON出力形式で、praise、meaningText、strength、improvement、nextGoalText、inviteTextと、承認された1件の具体的推薦を作成する。",
     "新たな候補ID、URL、教材の事実や、新しい機能・報酬・他者の存在を作らない。",
     "【全体の流れ】",
     "各欄は独立した短文の寄せ集めではなく、順に読む一つのフィードバックとして書く。構成の背骨は、現在地と向かう先を示すFeed Up、今回の取り組みを振り返るFeed Back、次に何をするかを示すFeed Forwardの順とする。",
@@ -444,7 +454,7 @@ export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
     "例えば、バブルソートは値を並べ替える手法で、二分探索は整列済みのデータから目的の値を探す手法である。「バブルソートとは別の方法で値を探す」のように、両方が同じ目的の手法に見える比較は避ける。",
     "【出力前の見直し】",
     "現在地→称賛→強み→改善→目標→誘い→推薦→理由の順に読み返し、7点を確認する。(1) 各欄が前の欄を受けているか。受けていない欄は、前の欄の具体的な場面・規則への短い言及を足して書き直す。(2) 同じ成果・事実・行動を別の成果として数え直していないか。数え直しがあれば削る（例：次の一歩に書いた行動や到達点を、現在地で予告として繰り返さない）。(3) 次の目標（nextGoalText）と次の一歩（nextStepText）が別欄として書けているか。目標は到達点だけを一文で示し、手順・移動・理由が混じっていないか。推薦は具体的な行動から始まり、前置きや目標・現在地の言い換えから始まっていないか。推薦の中で到達点の言い換えを繰り返していれば削る。(4) パーソナライズ条件では、タイプ固有の価値づけが意味づけ（meaningText）と誘い（inviteText）に言い切る形で残っているか。他の欄の取り上げに置き換わって消えていれば、スロットに書き直す。逆に、称賛・強み・改善・次の目標・次の一歩の本文にタイプ固有の価値づけが漏れていれば、事実と教育的内容だけの共通の文に書き直す。(5) currentStateが現在地を一文で示しているか。欠けていれば、観測済みの事実で書き足す。(6) 意味づけが80字以内、誘いが40字以内か。超えていれば、価値づけを保ったまま削って書き直す。(7) reasonTextが2文型になっているか。1文目が学習記録に基づく提案理由で、パーソナライズ条件では2文目にタイプ固有の価値づけが言い切る形で残っているか。2文目の価値づけが消えていれば書き足す。STANDARD条件で特性の価値づけが混入していれば提案理由だけに直す。全体が120字を大きく超えていれば、理由と価値づけを保ったまま削って書き直す。読み手が対象を見失わないための教材名や必須の処理名は必要な箇所に残す。",
-    "recommendationPolicyがfixed-planならapprovedCandidates全件を同じID・順序で出力する。approved-subsetなら承認候補内で選択できる。どちらもexpectedPracticeの取り組み方を維持し、新たな手順・課題・協働・ヒント禁止を加えない。",
+    "approvedCandidatesは1件だけが承認されている。recommendationPolicyによらず、その1件を推薦として出力する。expectedPracticeの取り組み方を維持し、新たな手順・課題・協働・ヒント禁止を加えない。",
     ...(personalized ? [
       "HEXADはrecommendationPolicyで許された推薦選択と価値づけの表現調整にだけ使う。得点のない単一タイプ指定では与えられたタイプ以外を使わない。学習者がその価値観を持つと断定しない。",
       "【全体の流れ】の連なりや前の欄の取り上げは、フレーミングが指定する価値づけを指定の箇所から外す理由にならない。接続と価値づけは両立させ、どちらか一方に寄せて他方を落とさない。価値づけの置き場は意味づけと誘いと理由文の2文目だけであり、称賛・強み・改善・次の目標・次の一歩の本文には置かない。ただし、学習記録に基づく事実と、推薦する行動そのもの（候補・手順）は変えない。",
