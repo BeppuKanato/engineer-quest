@@ -2443,7 +2443,7 @@
               "priority"
             ],
             "stageLabel": "応用問題",
-            "questionLabel": "すべてのhが0なら、候補の選び方はどの方法と同じですか？"
+            "questionLabel": "すべての地点でhが0なら、候補はどのような順番で選ばれますか？"
           }
         ]
       },

@@ -6,8 +6,9 @@ import { defineLearningContent, type LearningContent } from "../player/content.t
 import { playerTokens, type PlayerStatus } from "../player/player.tokens";
 import type { LearningInstrumentation } from "../instrumentation/useLearningVisit";
 import { reconstructWeightedPath, weightedEdges, weightedGoal, weightedHeuristic, weightedNodes, weightedStart, type WeightedNodeId, type WeightedSearchMode, type WeightedSnapshot } from "../graphs/weightedSearch";
+import { CodeMappingStage, type CodeVariableRow } from "../player/CodeMappingStage";
 import { weightedMaterials } from "./content";
-export type WeightedCanvasState = { data: { mode: WeightedSearchMode; introStage?: number; introPath?: readonly WeightedNodeId[] }; state: WeightedSnapshot; highlights: readonly { from: WeightedNodeId; to: WeightedNodeId }[] };
+export type WeightedCanvasState = { data: { mode: WeightedSearchMode; introStage?: number; introPath?: readonly WeightedNodeId[]; codeFocus?: readonly string[] }; state: WeightedSnapshot; highlights: readonly { from: WeightedNodeId; to: WeightedNodeId }[] };
 const distanceText = (value: number | null) => value === null ? "∞" : String(value);
 const priority = (mode: WeightedSearchMode, state: WeightedSnapshot, id: WeightedNodeId) => (state.distances[id] ?? Infinity) + (mode === "astar" ? weightedHeuristic[id] : 0);
 export function weightedContent(mode: WeightedSearchMode, stage: "motivation" | "execution" | "mapping"): LearningContent<WeightedCanvasState> {
@@ -29,7 +30,7 @@ export function WeightedCanvas({ canvas, onNode, selectable = [], questionMode =
   const status = (id: WeightedNodeId): PlayerStatus => state.operation !== "finish" && state.from === id ? "processing" : state.selected.includes(id) ? "completed" : state.frontier.includes(id) ? "queued" : "idle";
   return (
     <Box sx={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1, minHeight: 0, color: playerTokens.text }}>
-      <Box component="svg" viewBox="0 0 640 325" role="img" aria-label="重み付きグラフと各地点のコスト" sx={{ width: "100%", flex: "1 1 auto", minHeight: 0, maxHeight: 440 }}>
+      <Box component="svg" viewBox="0 0 640 325" role="img" aria-label="重み付きグラフと各地点のコスト" sx={{ width: "100%", flex: "1 1 auto", minHeight: 0 }}>
         {weightedEdges.map(({ from, to, weight }) => {
           const a = point(from), b = point(to);
           const active = canvas.highlights.some(h => h.from === from && h.to === to || h.from === to && h.to === from);
@@ -60,10 +61,35 @@ export function WeightedCode({ mode, focused = [], blank }: { mode: WeightedSear
     </Box>)}
   </Box>;
 }
+/**
+ * フェーズ4の割り付け・変数パネルは共通土台（CodeMappingStage）が決める。
+ * ここは重み付きグラフの図・コード・変数行だけを持つ。
+ * ハイライトはステップ自身の codeFocus（1行）を使い、操作名からの逆引きはしない。
+ */
 export function WeightedMappingCanvas({ canvas }: { canvas: WeightedCanvasState }) {
-  const mode=canvas.data.mode, op=canvas.state.operation;
-  const focus=weightedMaterials[mode].mapping.steps.find(s=>s.canvas.state.operation===op)?.codeFocus ?? [];
-  return <Box sx={{display:"grid",gridTemplateColumns:{xs:"1fr",md:"1fr 1fr"},gap:1.5,height:"100%",minHeight:0,overflow:"auto"}}><WeightedCanvas canvas={canvas}/><WeightedCode mode={mode} focused={focus}/></Box>;
+  const mode = canvas.data.mode;
+  const steps = weightedMaterials[mode].mapping.steps;
+  const index = steps.findIndex(s => s.canvas === (canvas as unknown));
+  const step = index >= 0 ? steps[index] : undefined;
+  const focus = canvas.data.codeFocus ?? step?.codeFocus
+    ?? steps.find(s => s.canvas.state.operation === canvas.state.operation)?.codeFocus ?? [];
+  const prev = index > 0 ? steps[index - 1].canvas.state : undefined;
+  const st = canvas.state;
+  const gText = (distances: WeightedSnapshot["distances"]) =>
+    Object.entries(distances).filter(([, v]) => v !== null).map(([k, v]) => `${k}=${v}`).join(", ") || "—";
+  const variables: CodeVariableRow[] = [
+    { name: "u", value: st.from ?? "—", changed: !!prev && prev.from !== st.from },
+    { name: "v", value: st.to ?? "—", changed: !!prev && prev.to !== st.to },
+    { name: "candidate", value: st.candidate === null ? "—" : String(st.candidate), changed: !!prev && prev.candidate !== st.candidate },
+    { name: "g", value: gText(st.distances), changed: !!prev && gText(prev.distances) !== gText(st.distances) },
+  ];
+  return (
+    <CodeMappingStage label={mode === "dijkstra" ? "ダイクストラ法の図とコードの対応" : "A*探索の図とコードの対応"}
+      frameId={step?.id ?? ""}
+      graph={<WeightedCanvas canvas={canvas} />}
+      code={<WeightedCode mode={mode} focused={focus} />}
+      variables={variables} />
+  );
 }
 /** 枠は PlayerPhaseShell に共通化済み（単独表示は 84vw / 84dvh の内枠）。3 stage（導入・動きの説明・動きとコード）を1部品で賄う形は維持する。 */
 export function WeightedExecutionPreview({ mode, stage="execution", embedded=false, active=true, onLearningEvent, onComplete, nextLabel }: LearningInstrumentation & { mode: WeightedSearchMode; stage?: "motivation" | "execution" | "mapping"; embedded?: boolean; onComplete?: () => void; nextLabel?: string }) {
