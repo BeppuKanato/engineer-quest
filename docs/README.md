@@ -39,6 +39,7 @@
 | [concept/greedy-coins-unit-baseline.md](concept/greedy-coins-unit-baseline.md) | 正本 | 貪欲法（硬貨問題）単元の基準データ設計書（主教材 786円の検証済みトレース、参照コード契約 greedy-coins-v1、各フェーズの問題、硬貨描画基盤、知識カード）。実装（#380 以降）は本書を正本として参照する |
 | [concept/weighted-search-unit-baseline.md](concept/weighted-search-unit-baseline.md) | 設計案・フェーズ2プレビュー実装（未検証） | ダイクストラ法・A*探索の共通重み付きグラフ、実行トレース、7フェーズ教材案（#541）。未公開 |
 | [weighted-granularity-fix-2026-12-03.md](weighted-granularity-fix-2026-12-03.md) | 記録（PR レビュー待ち） | ダイクストラ法・A*探索のフェーズ4粒度細分化（20→91 / 13→65フレーム）、フェーズ3・5の共通シェル移行、A* のダイクストラ前提表現の除去。実測・棚卸し・検証結果 |
+| [weighted-phase7-e3e4-fix-2026-12-03.md](weighted-phase7-e3e4-fix-2026-12-03.md) | 記録 | ダイクストラ法・A*探索フェーズ7への E3（骨格の制御構造の目印化）・E4（自由への入力土台追加）の横断適用。#584 の横断確認の誤りの訂正、変更後テンプレート全文、検証結果 |
 | [concept/app-ui-ux-guideline.md](concept/app-ui-ux-guideline.md) | 正本 |
 | [concept/mascot-presentation-guideline.md](concept/mascot-presentation-guideline.md) | 正本 | 相棒マスコットの提示指標（サイズ4段階、切り抜き、接地処理、配置場面、表情の使い分け、動き）。絵柄は現行を前提とし、学習導線には置かない | アプリ全体の UI/UX 方針（情報設計と入口導線、進捗表示、知識カード、演出とゲーム的な UI の定義、実績・報酬、色・トークン、骨格、フィードバック提示の境界）。#78 と旧フロー削除の設計前提 |
 | [学習プレイヤーの土台](../front/src/features/learning/player/README.md) | 現行 | Issue #68 の再生契約、局所トークン、仮教材と単品プレビューの確認方法 |
