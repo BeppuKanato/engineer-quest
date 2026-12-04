@@ -35,6 +35,7 @@ model User {
   questCommentReactions     QuestCommentReaction[]
   hexadResponse             HexadResponse?
   experimentAssignments     ExperimentAssignment[]
+  experimentUnitAssignments ExperimentUnitAssignment[]
 
   feedbackV1Records FeedbackV1[]
   unitProgresses    UnitLearningProgress[]
@@ -108,6 +109,24 @@ model ExperimentAssignment {
 
   @@unique([userId, experimentKey])
   @@index([experimentKey, condition])
+}
+
+// 単元ごとの条件（2026-12-04、所有者の指示）。同じ人が単元ごとに別の条件を
+// 受け取る実験に使う。行がない単元は ExperimentAssignment（人ごとの条件）に従う。
+// 条件は STANDARD / ROULETTE のみ（設定スクリプトで制限）。その単元の
+// フィードバックが作られた後は変えない。
+model ExperimentUnitAssignment {
+  id            String            @id @default(cuid())
+  userId        String
+  experimentKey String
+  courseId      String
+  condition     FeedbackCondition
+  assignedAt    DateTime          @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, experimentKey, courseId])
+  @@index([experimentKey, courseId, condition])
 }
 
 // =========================

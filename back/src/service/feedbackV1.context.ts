@@ -92,11 +92,23 @@ const definitions = [
   ["次のフェーズへ進む", "学習の継続", "現在のフェーズの次のフェーズがある"],
 ];
 export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission" | "create" | "phase" | "unit", eventId: string, frozenExperiment?: Input["experimentV2"]) {
-  const user = await prisma.user.findUnique({ where: { firebaseUid }, include: { hexadResponse: true, experimentAssignments: { where: { experimentKey: HEXAD_FEEDBACK_EXPERIMENT_KEY } } } });
+  const user = await prisma.user.findUnique({ where: { firebaseUid }, include: { hexadResponse: true, experimentAssignments: { where: { experimentKey: HEXAD_FEEDBACK_EXPERIMENT_KEY } }, experimentUnitAssignments: { where: { experimentKey: HEXAD_FEEDBACK_EXPERIMENT_KEY } } } });
   if (!user) throw new AppError(404, "USER_NOT_FOUND", "User not found");
   const assignment = user.experimentAssignments[0];
   if (!assignment) throw new AppError(409, "EXPERIMENT_ASSIGNMENT_REQUIRED", "Experiment assignment required");
-  if (assignment.condition !== "STANDARD" && !user.hexadResponse) throw new AppError(409, "HEXAD_RESPONSE_REQUIRED", "HEXAD required");
+  // Per-unit condition (2026-12-04, owner instruction): for phase/unit events a
+  // unit row overrides the person-level condition, so one learner can receive
+  // different conditions in different units. Units without a row keep the
+  // person-level condition. Unit rows are limited to STANDARD / ROULETTE.
+  const eventCourseId = kind === "unit" ? eventId : kind === "phase" ? eventId.split(":")[0] : null;
+  const unitAssignment = eventCourseId
+    ? (user.experimentUnitAssignments ?? []).find(a => a.courseId === eventCourseId)
+    : undefined;
+  if (unitAssignment && unitAssignment.condition !== "STANDARD" && unitAssignment.condition !== "ROULETTE") {
+    throw new Error("UNIT_CONDITION_NOT_SUPPORTED");
+  }
+  const effectiveCondition = unitAssignment?.condition ?? assignment.condition;
+  if (effectiveCondition !== "STANDARD" && !user.hexadResponse) throw new AppError(409, "HEXAD_RESPONSE_REQUIRED", "HEXAD required");
   const cutoff = new Date();
   let learning: unknown;
   let stageGoals: Input["stageGoals"] = null;
@@ -234,18 +246,18 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     Disruptor: h.disruptorScore, Player: h.playerScore,
   } : null;
   // Preserve legacy PERSONALIZED inputs for already assigned / persisted rows.
-  const hexad: Input["hexad"] = assignment.condition === "PERSONALIZED" && h && scores
+  const hexad: Input["hexad"] = effectiveCondition === "PERSONALIZED" && h && scores
     ? { questionnaireVersion: h.questionnaireVersion, scoreRange: [4, 28], scores } : null;
   let experimentV2: Input["experimentV2"];
   if (frozenExperiment) {
-    if (frozenExperiment.condition !== assignment.condition) throw new Error("EXPERIMENT_CONDITION_CHANGED");
+    if (frozenExperiment.condition !== effectiveCondition) throw new Error("EXPERIMENT_CONDITION_CHANGED");
     experimentV2 = frozenExperiment;
-  } else if (assignment.condition === "STANDARD") {
+  } else if (effectiveCondition === "STANDARD") {
     experimentV2 = resolveHexadCondition("STANDARD", null);
-  } else if (assignment.condition === "TOP_1" || assignment.condition === "ROULETTE" || assignment.condition === "MULTI") {
+  } else if (effectiveCondition === "TOP_1" || effectiveCondition === "ROULETTE" || effectiveCondition === "MULTI") {
     if (!scores) throw new AppError(409, "HEXAD_RESPONSE_REQUIRED", "HEXAD required");
     let fixedTop1 = assignment.top1Type as HexadType | null;
-    if (assignment.condition === "TOP_1" && !fixedTop1) {
+    if (effectiveCondition === "TOP_1" && !fixedTop1) {
       const proposed = selectTop1(scores);
       // Concurrent first generation requests must share the SAME persisted tie resolution.
       await prisma.experimentAssignment.updateMany({
@@ -256,7 +268,7 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
       fixedTop1 = stored?.top1Type as HexadType | null ?? null;
       if (!fixedTop1) throw new Error("TOP1_CHOICE_NOT_STORED");
     }
-    experimentV2 = resolveHexadCondition(assignment.condition, scores, fixedTop1);
+    experimentV2 = resolveHexadCondition(effectiveCondition, scores, fixedTop1);
   }
   const historyView = history.map(h => {
     const result = h.result as unknown as { selection?: { actionId: number; targetId: string | null; purpose: string; reason: string; candidates?: { actionId: number | null; targetId: string | null; capabilityId?: string | null; purpose: string; reason: string }[] }; validation?: { actionHref: string | null } } | null;
@@ -297,5 +309,5 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
       capturedAt:cutoff.toISOString()};
   }
   const input = prepareEvidenceInput({ learning, targets, actions, hexad, state, bigGoal, stageGoals, experimentV2 });
-  return { input, userId: user.id, condition: assignment.condition };
+  return { input, userId: user.id, condition: effectiveCondition };
 }
