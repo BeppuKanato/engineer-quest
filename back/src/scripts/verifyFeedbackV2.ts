@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { resolveHexadCondition, type HexadScores } from "../service/feedbackHexadConditions";
 import {
   availableFeedbackCandidates, stage1Prompt, stage2Input, stage2Prompt,
-  validateStage1, validateStage2, generateFeedbackV2, supportPlanSchema, composedFeedbackSchema, adaptationLimits,
+  validateStage1, validateStage2, framePrompt, commonFeedbackSchema, generateFeedbackV2, supportPlanSchema, composedFeedbackSchema, adaptationLimits,
   FEEDBACK_V2_PROMPT_VERSION, FEEDBACK_V2_STAGE1_PROMPT_VERSION,
   type FeedbackV2Input, type SupportPlanResult, type ComposedFeedbackResult,
 } from "../service/feedbackV2.engine";
@@ -26,7 +26,7 @@ assert(candidates.some(x => x.action.kind === "self_action"));
 assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not reach Stage1");
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-03-v10");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-03-v20");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-03-v24");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -93,28 +93,20 @@ const hydrated = stage2Input(withQuestionHistory, validateStage1(withQuestionHis
 assert.equal(hydrated.contextFacts.filter(x=>x.sourceId.startsWith("question-history-")).length, 2);
 assert(hydrated.contextFacts.some(x=>x.statement.includes("drop-left") && x.statement.includes("drop-right")));
 
-assert(stage2Prompt(input).includes("Achiever"));
-assert(stage2Prompt(input).includes("【UIテキストとしての厳格な禁止ルール】"));
-assert(stage2Prompt(input).includes("【特性に合わせた調整】"));
-assert(stage2Prompt(input).includes("【各欄の役割】"));
-assert(stage2Prompt(input).includes("残る距離が見えている"), "v15 Achiever slot framing must reach Stage2");
-assert(stage2Prompt(input).includes("meaningText") && stage2Prompt(input).includes("inviteText"),
-  "two-slot fields must be part of the Stage2 instruction");
-assert(stage2Prompt(input).includes("現在地を一文で必ず示す"),
+// v21+: "compose" writes the common text and never sees the condition or HEXAD.
+const commonPrompt = stage2Prompt(input);
+assert(!/Achiever|HEXAD|hexad|activityFacts|meaningText|inviteText/.test(commonPrompt), "common text must be condition-free");
+assert(!commonPrompt.includes("【特性に合わせた調整】"));
+assert(commonPrompt.includes("【UIテキストとしての厳格な禁止ルール】"));
+assert(commonPrompt.includes("【各欄の役割】"));
+assert(commonPrompt.includes("現在地を一文で必ず示す"),
   "currentState instruction must be unconditional (v17 currentState-always)");
-assert(!stage2Prompt(input).includes("同じ内容しかなければnullにする"),
-  "the currentState null gate must be gone (v17)");
-assert(!stage2Prompt(input).includes("6点を確認する"));
-assert(stage2Prompt(input).includes("7点を確認する") && stage2Prompt(input).includes("currentStateが現在地を一文で示しているか"),
-  "self-check must carry the currentState point as (5) of 7 (v19)");
-assert(stage2Prompt(input).includes("nextGoalText") && stage2Prompt(input).includes("nextStepText") && !stage2Prompt(input).includes("nextActionText"),
-  "the separate goal/step fields are restored and the merged field is gone (v5)");
-assert(stage2Prompt(input).includes("reasonTextは2文で書く") && stage2Prompt(input).includes("120字以内を目安"),
-  "reasonText must follow the two-sentence form with the ~120 char target (v19)");
-assert(!stage2Prompt(input).includes("本文の調整"),
-  "body-text framing lines must NOT reach Stage2 (framing v18 scope fix)");
-assert(stage2Prompt(input).includes("新しい機能・報酬・他者の存在を作らない"));
-assert(!stage2Prompt(input).includes("Socialiser\",\"definition"));
+assert(commonPrompt.includes("5点を確認する") && commonPrompt.includes("currentStateが現在地を一文で示しているか"));
+assert(commonPrompt.includes("nextGoalText") && commonPrompt.includes("nextStepText") && !commonPrompt.includes("nextActionText"),
+  "the separate goal/step fields are kept and the merged field is gone (v5)");
+assert(!commonPrompt.includes("reasonTextは2文で書く") && commonPrompt.includes("120字以内を目安"),
+  "reasonText carries the record-based reason only (v21)");
+assert(commonPrompt.includes("新しい機能・報酬・他者の存在を作らない"));
 const composed: ComposedFeedbackResult = {
   schemaVersion:"feedback-result-v6",
   praise:"比較の判断を最後までやり切った", praiseHeadline:"範囲の更新をやり切った",
@@ -129,6 +121,12 @@ const composed: ComposedFeedbackResult = {
     slots:{meaning:["Achiever"],invite:["Achiever"]}},
 };
 assert.equal(validateStage2(input, composed).recommendations[0].candidateId,"C1");
+const common = commonFeedbackSchema.parse(composed);
+assert(!("meaningText" in common) && !("inviteText" in common) && !("hexadAudit" in common));
+const typedFrame = framePrompt(input, common);
+assert(typedFrame.includes("Achiever") && typedFrame.includes("【特性に合わせた調整】"));
+assert(typedFrame.includes(composed.praise) && typedFrame.includes("activityFacts"));
+assert(!typedFrame.includes("Socialiser"), "single-type frame must carry one type only");
 // currentState is required and non-empty for new generations (v17); stored
 // v2/v3 records with null are a read-path concern, never parsed here.
 assert.doesNotThrow(() => composedFeedbackSchema.parse(composed));
@@ -165,10 +163,10 @@ const calls: string[] = [];
 const logs: unknown[] = [];
 const result = await generateFeedbackV2(base, async (stage,prompt)=>{
   calls.push(stage);
-  assert.equal(stage === "support", !prompt.includes("Achiever"));
+  assert.equal(stage === "frame", prompt.includes("Achiever"), "only frame may see HEXAD");
   return { output: stage==="support" ? plan : composed, responseId:stage, model:"fixture", usage:null };
 }, async x=>{ logs.push(x); });
-assert.deepEqual(calls,["support","compose"]);
+assert.deepEqual(calls,["support","compose","frame"]);
 assert.equal(result.selection.nextGoal,composed.nextGoalText);
 assert.equal(result.selection.nextStep,composed.recommendations[0].nextStepText);
 // The legacy flat text is derived from the structured sections (v5).
@@ -177,17 +175,17 @@ assert.equal(result.composedFeedback.praise, composed.praise);
 assert.deepEqual(result.adaptationLimits,[]);
 assert.equal(result.validation.actionHref,"/courses/roadmap/u/learn?phase=phase-2");
 assert.deepEqual(result.hexadAudit?.appliedTypes,["Achiever"]);
-assert.equal(logs.length,5); // two stages, validated support plan, source ID repair, final validation
+assert.equal(logs.length,7); // three stages, validated support plan, validated common text, source ID repair, final validation
 const validatedLog = logs.find(x => (x as {stage?:string}).stage === "support-plan-validated") as { plan: unknown } | undefined;
 assert(validatedLog, "only validated stage-1 output should be frozen");
 const frozen = supportPlanSchema.parse(validatedLog.plan);
 const retryStages: string[] = [];
 const retried = await generateFeedbackV2(base, async (stage) => {
   retryStages.push(stage);
-  if (stage !== "compose") throw new Error("Stage1 must never be regenerated after a validated plan");
+  if (stage === "support") throw new Error("Stage1 must never be regenerated after a validated plan");
   return { output: composed, responseId: "reused", model: "fixture", usage: null };
 }, async () => {}, frozen);
-assert.deepEqual(retryStages, ["compose"]);
+assert.deepEqual(retryStages, ["compose", "frame"]);
 assert.equal(retried.selection.nextGoal, composed.nextGoalText);
 assert.equal(retried.supportPlan.supportPlan.educationalGoal, frozen.supportPlan.educationalGoal);
 // Invalid historical data cannot override the current support/candidate schemas.
@@ -200,17 +198,18 @@ await assert.rejects(
 const standard: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("STANDARD",null)};
 const standardFacts=stage2Input(standard,validateStage1(standard,plan,candidates),candidates);
 assert.equal(standardFacts.hexadContext,null);
-assert(stage2Prompt(standardFacts).includes("【UIテキストとしての厳格な禁止ルール】"));
-assert(!stage2Prompt(standardFacts).includes("【特性に合わせた調整】"));
-assert(!stage2Prompt(standardFacts).includes("残る距離が見えている"));
-assert(stage2Prompt(standardFacts).includes("hexadAuditはnullとする。"));
+assert.equal(stage2Prompt(standardFacts), commonPrompt, "compose prompt must be identical across conditions");
+const standardFrame = framePrompt(standardFacts, common);
+assert(standardFrame.includes("すべての学習者に共通の価値づけ"));
+assert(!standardFrame.includes("【特性に合わせた調整】") && !standardFrame.includes("Achiever"));
+assert(standardFrame.includes("hexadAuditはnullとする。"));
 assert.throws(()=>validateStage2(standardFacts,composed),/V2_STANDARD_HEXAD_LEAK/);
 
 const multi: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("MULTI",scores)};
 const multiFacts=stage2Input(multi,validateStage1(multi,plan,candidates),candidates);
 assert.equal(multiFacts.hexadContext?.kind,"multi");
 assert.equal(validateStage2(multiFacts,{...composed,hexadAudit:{appliedTypes:["Achiever","Socialiser"],rationale:"双方を考慮",slots:{meaning:["Achiever","Socialiser"],invite:["Achiever"]}}}).hexadAudit?.appliedTypes.length,2);
-console.log("PASS: v21 contract (Stage1 v10/support-plan-v3, Stage2 v20/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v10/support-plan-v3, Stage2 v24 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });

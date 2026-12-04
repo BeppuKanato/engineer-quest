@@ -276,7 +276,7 @@ export async function runBatch(settings: BatchSettings, outDirInput: string, opt
             } satisfies Stage1Record);
             stage1ByCase.set(job.caseId, plan);
           }
-          if (item.stage === "support" || item.stage === "compose") {
+          if (item.stage === "support" || item.stage === "compose" || item.stage === "frame") {
             meta.calls.push({
               stage: item.stage, model: typeof item.model === "string" ? item.model : undefined,
               responseId: typeof item.responseId === "string" ? item.responseId : undefined,
