@@ -46,6 +46,8 @@ model User {
   bigGoalProposals  BigGoalProposal[]
   developmentMissionAttempts DevelopmentMissionAttempt[]
   aiConsultations           AiConsultation[]
+  explanationResponses      ExplanationResponse[]
+  practiceSets              PracticeSet[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -986,4 +988,76 @@ model AiConsultation {
 
   @@index([userId, courseId, createdAt])
   @@index([userId, createdAt])
+}
+
+// =========================
+// アルドへの説明（2026-12-04、オーナー指示）
+// =========================
+// フェーズ3・5・6のフィードバック生成前に、アルドが固定の問い
+// （feedbackGuidance.ts の EXPLANATION_PROMPTS）をたずねた記録。追記のみ。
+// 問いごとに「あとで答える」(DEFERRED) は何度でも記録でき、ANSWERED /
+// DONT_KNOW が付いた問いはそれ以降たずねない。askedPhaseKey はたずねた場面。
+model ExplanationResponse {
+  id            String                    @id @default(cuid())
+  userId        String
+  courseId      String
+  promptId      String
+  askedPhaseKey String
+  status        ExplanationResponseStatus
+  text          String?
+  promptVersion String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, courseId, createdAt])
+  @@index([userId, promptId])
+}
+
+enum ExplanationResponseStatus {
+  ANSWERED
+  DONT_KNOW
+  DEFERRED
+}
+
+// =========================
+// 問題集（2026-12-04、オーナー指示）
+// =========================
+// フィードバックを作るときに、その単元で初回に間違えた問題と、アルドに
+// 「分からない」と答えた概念の問題から、コードで選んで作る解き直しの問題集。
+// sourceKey はフィードバックの対象（フェーズ／単元の完了1回）ごとに1つ。
+// 中身は作成時に固定し、あとから入れ替えない。正誤は概念の理解度の記録
+// （評価証拠）には入れない。
+model PracticeSet {
+  id        String @id @default(cuid())
+  userId    String
+  courseId  String
+  sourceKey String
+  version   String
+
+  user  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items PracticeSetItem[]
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, sourceKey])
+  @@index([userId, courseId, createdAt])
+}
+
+// reason: FIRST_MISS（初回で間違えた）/ DONT_KNOW_CONCEPT（「分からない」と答えた概念）
+model PracticeSetItem {
+  id           String    @id @default(cuid())
+  setId        String
+  position     Int
+  phaseKey     String
+  assessmentId String
+  questionId   String
+  reason       String
+  answeredAt   DateTime?
+  correct      Boolean?
+
+  set PracticeSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+
+  @@unique([setId, position])
 }

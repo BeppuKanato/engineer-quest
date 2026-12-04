@@ -24,7 +24,13 @@ const hexadTypeSchema = z.enum(HEXAD_TYPES);
 // learning record only: Stage 1 input carries no HEXAD / trait information
 // (stage1Prompt never serializes experimentV2 or scores) and the persona
 // now states this explicitly. See docs/stage1-single-candidate-2026-12-03.md.
-export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-03-v10";
+// v11 (2026-12-04, owner instruction): phase objective and level policy
+// (stageGoals.current.objective / allowedLevels / levelRationale), a stated
+// reason for the chosen levels (feedbackLevelReason), and judgement of the
+// learner's explanations to Aldo per key point (explanationJudgements).
+// support-plan-v4. Levels outside the policy are rejected. See
+// docs/feedback-explanations-guidance-2026-12-04.md.
+export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-04-v11";
 // v15 (2026-12-02): currentState made unconditional (always present) in the
 // Stage 2 instruction, the self-check, and the output schema. See
 // docs/current-state-always-2026-12-02.md.
@@ -78,14 +84,24 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // in every condition (STANDARD uses the shared learning-value framing). The
 // second sentence of reasonText is removed. See
 // docs/common-text-then-framing-2026-12-03.md.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-03-v24";
+// v25 (2026-12-04): activity facts v4 (practice set screen). Prompt rules unchanged.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-04-v25";
 
 export const supportPlanSchema = z.object({
-  schemaVersion: z.literal("support-plan-v3"),
+  schemaVersion: z.literal("support-plan-v4"),
   supportPlan: z.object({
     educationalGoal: text,
     currentStateSummary: text,
     feedbackLevels: z.array(feedbackLevelSchema).min(1).max(3),
+    // Why these levels, tied to the scene objective and the observations.
+    feedbackLevelReason: text,
+    // One row per judged key point of an ANSWERED explanation (index into
+    // the prompt's keyPoints). DONT_KNOW / DEFERRED are never judged.
+    explanationJudgements: z.array(z.object({
+      promptId: text,
+      keyPointIndex: z.number().int().min(0).max(9),
+      judgement: z.enum(["covered", "missing", "unclear"]),
+    })).max(40),
     feedUp: text.nullable(),
     feedBack: text.nullable(),
     feedForward: text.nullable(),
@@ -232,6 +248,16 @@ function safeRegistry(ids: string[], available: Set<string>): string[] {
   return [...new Set(ids.filter(id => available.has(id)))];
 }
 
+/** Stage 1 v11 rules for the phase objective, the level policy and explanations (2026-12-04). */
+const STAGE1_GUIDANCE_RULES = [
+  "stageGoals.current.objectiveは、この場面で学習者に到達してほしい状態です。支援目的はこれに照らして定めてください。",
+  "stageGoals.current.allowedLevelsがある場合、feedbackLevelsには必ずprimaryを含め、primaryとsecondary以外のレベルを含めないでください。secondaryは観測から必要なときだけ加えます。levelRationaleはこの場面の設計上の方針です。",
+  "feedbackLevelReasonには、今回選んだレベルがなぜこの学習者のこの場面に適するのかを、objective・levelRationale・観測事実を結び付けて書いてください。",
+  "learning.explanationsは、学習者がアルドの固定の問いに自分の言葉で答えた記録です。statusがANSWEREDの各問いについて、keyPointsの各要点（0始まりの番号）が本文に書けているならcovered、書けていないならmissing、本文から判断できないならunclearとしてexplanationJudgementsに記してください。言い換えや具体例による説明も、要点の内容を満たせばcoveredです。文章の巧拙や長さは評価しないでください。",
+  "statusがDONT_KNOWの問いは本人の自己申告であり、判定しません。理解不足の断定根拠にせず、記録として扱ってください。DEFERREDはまだ答えていない問いであり、根拠にしません。",
+  "説明を根拠に使うときは、そのentryのsourceIdをevidenceIdsに引用してください。learning.explanationsが無い場合、explanationJudgementsは空配列にしてください。",
+] as const;
+
 export function stage1Prompt(input: FeedbackV2Input, candidates: ResolvedCandidate[]) {
   const snapshot = prepareEvidenceInput(input);
   // Do not serialize experimentV2, selected type, or any HEXAD scores here.
@@ -239,6 +265,7 @@ export function stage1Prompt(input: FeedbackV2Input, candidates: ResolvedCandida
     llmRules,
     ...COMMON_STAGE1_PERSONA,
     "candidateIdはavailableCandidates内の短い識別子をそのまま選ぶ。作ってはいけない。",
+    ...STAGE1_GUIDANCE_RULES,
     JSON.stringify({
       evidenceSources: snapshot.evidenceSources,
       learning: snapshot.learning,
@@ -251,6 +278,13 @@ export function stage1Prompt(input: FeedbackV2Input, candidates: ResolvedCandida
 }
 
 export function validateStage1(input: FeedbackV2Input, output: SupportPlanResult, candidates: ResolvedCandidate[]) {
+  const policy = input.stageGoals?.current.allowedLevels;
+  if (policy) {
+    const levels = output.supportPlan.feedbackLevels;
+    if (!levels.includes(policy.primary) || levels.some(level => level !== policy.primary && level !== policy.secondary)) {
+      throw new Error("V2_FEEDBACK_LEVEL_OUT_OF_POLICY");
+    }
+  }
   const allowed = new Set(candidates.map(x => x.candidateId));
   const observed = new Set(prepareEvidenceInput(input).evidenceSources.map(x => x.sourceId));
   const seen = new Set<string>();
@@ -270,9 +304,22 @@ export function validateStage1(input: FeedbackV2Input, output: SupportPlanResult
   const approved = output.approvedCandidates.map(c => ({
     ...c, evidenceIds: safeRegistry(c.evidenceIds, observed),
   }));
+  // Judgements only for ANSWERED explanations and existing key points; a
+  // judgement of anything else is dropped (never invented), once per point.
+  const explanationEntries = obj(obj(input.learning).explanations).entries;
+  const answered = new Map((Array.isArray(explanationEntries) ? explanationEntries : []).map(obj)
+    .filter(e => e.status === "ANSWERED" && typeof e.promptId === "string")
+    .map(e => [String(e.promptId), Array.isArray(e.keyPoints) ? e.keyPoints.length : 0]));
+  const judged = new Set<string>();
+  const explanationJudgements = output.supportPlan.explanationJudgements.filter(j => {
+    const key = `${j.promptId}#${j.keyPointIndex}`;
+    if (!(j.keyPointIndex < (answered.get(j.promptId) ?? 0)) || judged.has(key)) return false;
+    judged.add(key);
+    return true;
+  });
   return {
     ...output,
-    supportPlan: { ...output.supportPlan, evidenceIds: acceptedPlanIds },
+    supportPlan: { ...output.supportPlan, evidenceIds: acceptedPlanIds, explanationJudgements },
     approvedCandidates: approved,
     discardedEvidenceIds: output.supportPlan.evidenceIds.length - acceptedPlanIds.length +
       output.approvedCandidates.reduce((n,c,i) => n + c.evidenceIds.length - approved[i].evidenceIds.length, 0),

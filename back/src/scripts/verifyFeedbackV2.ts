@@ -25,17 +25,17 @@ assert.equal(candidates[0].candidateId, "C1");
 assert(candidates.some(x => x.action.kind === "self_action"));
 assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not reach Stage1");
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
-assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-03-v10");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-03-v24");
+assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-04-v11");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-04-v25");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
 
 const plan: SupportPlanResult = {
-  schemaVersion: "support-plan-v3",
+  schemaVersion: "support-plan-v4",
   supportPlan: {
     educationalGoal:"探索範囲の更新を確認する",currentStateSummary:"回答を修正した",
-    feedbackLevels:["FP"],feedUp:"次の確認点",feedBack:"回答を修正",feedForward:"図を見直す",
+    feedbackLevels:["FP"],feedbackLevelReason:"規則の確認が中心",explanationJudgements:[],feedUp:"次の確認点",feedBack:"回答を修正",feedForward:"図を見直す",
     improvementTarget:{ summary:"残す範囲の判断を見直す", evidenceIds:["answer-1"] },
     uncertainty:["誤答原因は未確定"],evidenceIds:["learning-1", "invented-source"],
   },
@@ -209,7 +209,7 @@ const multi: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("MULTI"
 const multiFacts=stage2Input(multi,validateStage1(multi,plan,candidates),candidates);
 assert.equal(multiFacts.hexadContext?.kind,"multi");
 assert.equal(validateStage2(multiFacts,{...composed,hexadAudit:{appliedTypes:["Achiever","Socialiser"],rationale:"双方を考慮",slots:{meaning:["Achiever","Socialiser"],invite:["Achiever"]}}}).hexadAudit?.appliedTypes.length,2);
-console.log("PASS: contract (Stage1 v10/support-plan-v3, Stage2 v24 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v11/support-plan-v4, Stage2 v25 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });

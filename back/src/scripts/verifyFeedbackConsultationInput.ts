@@ -107,6 +107,9 @@ async function main() {
   (goals as { getActiveBigGoal: unknown }).getActiveBigGoal = async () => null;
   (goals as { loadBigGoalFacts: unknown }).loadBigGoalFacts = async () => ({});
 
+  db.practiceSet = { findUnique: async () => null, create: async () => { throw new Error("no practice set expected"); } };
+  db.practiceSetItem = { findMany: async () => [] };
+  db.explanationResponse = { findMany: async () => [] };
   let consultationRows: AiConsultationRow[] = [];
   let consultationQueries = 0;
   db.aiConsultation = {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppHeader } from "@/app/component/appHeader";
 import { useUserSession } from "@/app/component/userSession";
+import { listPendingExplanations } from "@/api/explanation.api";
 import { ApiError, fetcher } from "@/lib/fetcher";
 import { completeLearningPhase, completeLearningUnit, startLearningUnit, type AchievedBigGoal, type LearningProgress, type UnlockedAchievement } from "@/api/learning.api";
 import { getAchievements } from "@/api/achievements.api";
@@ -170,9 +171,17 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
     );
   }, [getToken]);
   const phaseFeedbackEventId = useCallback((phaseKey: string, nextPhaseKey: string | null) => `${courseId}:${phaseKey}${nextPhaseKey ? `:${nextPhaseKey}` : ""}`, [courseId]);
+  // アルドへの説明（2026-12-04）：たずねる問いが残っている間は先行生成しない。
+  // 生成はフィードバック画面で説明を終えてから始まる。問いが無い場合だけ、
+  // 従来どおりここで先行生成する。問いの取得に失敗した場合も、説明より先に
+  // 生成が走らないよう先行生成はせず、フィードバック画面側の依頼に任せる。
   const onCheckPhaseCompleted = useCallback((phaseKey: string, nextPhaseKey: string | null) => {
-    startFeedback("phase", phaseFeedbackEventId(phaseKey, nextPhaseKey));
-  }, [startFeedback, phaseFeedbackEventId]);
+    const eventId = phaseFeedbackEventId(phaseKey, nextPhaseKey);
+    void getToken().then(token => listPendingExplanations(token, courseId, phaseKey)).then(
+      data => { if (data.prompts.length === 0) startFeedback("phase", eventId); },
+      () => undefined,
+    );
+  }, [startFeedback, phaseFeedbackEventId, getToken, courseId]);
   const renderPhaseFeedbackScreen = useCallback((phaseKey: string, nextPhaseKey: string | null, nav: { goToPhase: (phaseKey: string) => void; goNext: () => void; goBack: () => void; figure: ReactNode; header?: ReactNode; summary?: ReactNode; scene?: ReactNode }) => {
     const phase = unit.phases.find(item => item.id === phaseKey);
     const achieved = phaseAchievedGoals[phaseKey] ?? [];
@@ -185,6 +194,8 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
     const phaseProceedLabel = nextPhaseName ? `${nextPhaseName}に進む` : "次に進む";
     return <FeedbackScreen kind="phase" eventId={phaseFeedbackEventId(phaseKey, nextPhaseKey)}
       courseId={courseId}
+      explanationPhaseKey={phaseKey}
+      explanationPhaseLabel={phase?.formalName ?? null}
       phaseNames={unit.phases.map(p => p.shortName)}
       phaseIndex={unit.phases.findIndex(p => p.id === phaseKey)}
       closingContentAvailable={achieved.length > 0}

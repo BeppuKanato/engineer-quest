@@ -60,6 +60,10 @@ export function buildEvidenceSources(input: Pick<Input, "learning" | "bigGoal">)
     const post=object(value);
     if(typeof post.id==="string")add(`reference-post:${post.id}`,"learning",`learning.referencePosts[${i}]`);
   });
+  // Explanations to Aldo (2026-12-04): present only on inputs built after the
+  // feature, so older saved inputs keep the same registry.
+  array(object(learning.explanations).entries).forEach((value,i)=>
+    add(object(value).sourceId,"learning",`learning.explanations.entries[${i}]`));
   // Old persisted snapshots have no goal row ID. Give that exact snapshot a local
   // reference, without querying a newer goal or inventing a historical database ID.
   if (input.bigGoal) add(input.bigGoal.sourceId ?? "feedback:big-goal", "big_goal", "bigGoal");

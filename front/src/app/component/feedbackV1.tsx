@@ -186,8 +186,10 @@ const TRIAL_FIXTURE_EXPLAIN_RESULT: FeedbackV1Result = (() => {
  * 実験割り当てなし（409）は適用外として即座に unavailable。
  * 完了イベントがまだ見えない 404 は、保存直後の競合でありうるため（#321）、
  * 少し待って依頼し直してから unavailable と判断する。
+ * enabled=false の間は依頼も読み込みもしない（アルドへの説明が済むまで生成を
+ * 始めないため。2026-12-04）。
  */
-export function useFeedbackV1(kind: FeedbackV1Kind, eventId: string) {
+export function useFeedbackV1(kind: FeedbackV1Kind, eventId: string, enabled = true) {
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -205,6 +207,7 @@ export function useFeedbackV1(kind: FeedbackV1Kind, eventId: string) {
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
     setResult(null); setError(false); setUnavailable(false);
+    if (!enabled) return;
     // 試作用フィクスチャ（上の TRIAL_FIXTURE_RESULT の節を参照）。通常経路では通らない。
     if (TRIAL_FIXTURE_ENABLED) {
       setResult(TRIAL_FIXTURE_MODE === "no-gap" ? TRIAL_FIXTURE_NO_GAP_RESULT
@@ -248,7 +251,7 @@ export function useFeedbackV1(kind: FeedbackV1Kind, eventId: string) {
       void load(initialMethod);
     });
     return () => { stopped = true; clearTimeout(timer); unsubscribe(); };
-  }, [eventId, kind, retryRequest]);
+  }, [eventId, kind, retryRequest, enabled]);
   return { result, error, unavailable, retry, retrying };
 }
 

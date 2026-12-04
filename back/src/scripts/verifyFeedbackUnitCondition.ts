@@ -43,6 +43,9 @@ async function main() {
   db.phaseLearningProgress = { findMany: async () => phaseRows };
   db.learningEvent = { findMany: async () => [] };
   db.aiConsultation = { findMany: async () => [] };
+  db.practiceSet = { findUnique: async () => null, create: async () => { throw new Error("no practice set expected"); } };
+  db.practiceSetItem = { findMany: async () => [] };
+  db.explanationResponse = { findMany: async () => [] };
   for (const name of ["createQuest", "knowledgeCard", "achievement", "questPost", "feedbackV1", "createQuestFeedback"]) db[name] = { findMany: async () => [] };
   db.bigGoal = { findFirst: async () => null };
   (achievements as { getAchievementsByUser: unknown }).getAchievementsByUser = async () => [];

@@ -34,10 +34,10 @@ async function main() {
       assert(!prompt.includes("HEXAD"));
       return { model: "test-fixture", responseId: "support-" + supportCalls, usage: { input_tokens: 12 },
         output: {
-          schemaVersion: "support-plan-v3",
+          schemaVersion: "support-plan-v4",
           supportPlan: {
             educationalGoal:"探索範囲を確認する",currentStateSummary:"回答を修正した",
-            feedbackLevels:["FP"],feedUp:null,feedBack:"再回答があった",feedForward:"図を確認する",
+            feedbackLevels:["FP"],feedbackLevelReason:"規則の確認が中心",explanationJudgements:[],feedUp:null,feedBack:"再回答があった",feedForward:"図を確認する",
             improvementTarget:null,
             uncertainty:[],evidenceIds:[],
           },

@@ -27,6 +27,9 @@ import { SegmentDwellTracker } from "./segmentDwell";
 import { feedbackCandidates, type FeedbackGenerationStage } from "@/api/feedbackV1.api";
 import { RobotFigure, type RobotState } from "@/app/component/robotFigure";
 import { WaitingTipCard } from "./WaitingTipCard";
+import { ExplanationChat, usePendingExplanations } from "./ExplanationChat";
+import { renderCodeHighlights } from "./codeHighlights";
+import { AldoThinking } from "../AldoChat";
 import { playerTokens } from "../../player/player.tokens";
 import { findUnitMission } from "../missionRegistry";
 import { missionThumbnailFor } from "../MissionThumbnail";
@@ -167,8 +170,13 @@ const primaryButtonSx = {
  * 出す。ホイール移動は、区切り内は原生の読みスクロール、端からはボタン移動と
  * 同じ速さで1区切りだけ進める形に調整。「自分の言葉で説明・整理する」種の
  * 推薦は、相談パネル（アルド）への接続ボタンにし、題材を文脈として渡す。
+ * 2026-12-04（所有者指示）：フェーズ3・5・6では、称賛の段とフィードバックの段の
+ * 間に「アルドに説明してみよう」の段（ExplanationChat）を挟む。アルドの固定の
+ * 問いに答え終える（各問いで説明・分からない・あとで答えるのどれかを選ぶ）まで
+ * フィードバックの生成を始めない（useFeedbackV1 の enabled）。問いが無い・
+ * 取得できない場合は段を飛ばし、従来どおり称賛の段の間に生成を始める。
  */
-export function FeedbackScreen({ kind, eventId, heading, header, summary, scene, nextPhaseKey, onAction, onProceed, proceedLabel, onUnavailable, children, courseId, phaseNames, phaseIndex, closingContentAvailable }: {
+export function FeedbackScreen({ kind, eventId, heading, header, summary, scene, nextPhaseKey, onAction, onProceed, proceedLabel, onUnavailable, children, courseId, phaseNames, phaseIndex, closingContentAvailable, explanationPhaseKey, explanationPhaseLabel }: {
   kind: Extract<FeedbackV1Kind, "phase" | "unit">;
   eventId: string;
   heading: string;
@@ -196,8 +204,17 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   phaseIndex?: number;
   /** 区切り5（children）を出すかどうか。未指定なら children があれば出す。 */
   closingContentAvailable?: boolean;
+  /** アルドへの説明をたずねるフェーズ（フェーズのフィードバックだけ）。問いが無ければ段を飛ばす。 */
+  explanationPhaseKey?: string;
+  /** 説明の段の札に出すフェーズ名。 */
+  explanationPhaseLabel?: string | null;
 }) {
-  const { result, error, unavailable, retry, retrying } = useFeedbackV1(kind, eventId);
+  const pendingExplanations = usePendingExplanations(kind === "phase" ? courseId : undefined, kind === "phase" ? explanationPhaseKey : undefined);
+  const [explanationDone, setExplanationDone] = useState(false);
+  const explanationNeeded = !explanationDone && (pendingExplanations.status === "loading" || pendingExplanations.prompts.length > 0);
+  const explanationNeededRef = useRef(explanationNeeded);
+  explanationNeededRef.current = explanationNeeded;
+  const { result, error, unavailable, retry, retrying } = useFeedbackV1(kind, eventId, !explanationNeeded);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
@@ -214,7 +231,8 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   unavailableRef.current = unavailable;
   const reduce = useReducedMotion();
   // ページ遷移なしの2段構成（header がある場合のみ）：称賛の段 → フィードバックの段。
-  const [stage, setStage] = useState<"celebration" | "feedback">(header ? "celebration" : "feedback");
+  // 説明の段（explanation）は称賛の段の後、フィードバックの段の前。
+  const [stage, setStage] = useState<"celebration" | "explanation" | "feedback">(header ? "celebration" : explanationNeeded ? "explanation" : "feedback");
   // 分節表示：画面中央の帯を横切った区切りを「見た」と記録し、現在位置にする。
   const [activeSection, setActiveSection] = useState(0);
   const [seenSections, setSeenSections] = useState<ReadonlySet<number>>(() => new Set([0]));
@@ -235,8 +253,13 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
       }
       return;
     }
-    setStage("feedback");
+    setStage(explanationNeededRef.current ? "explanation" : "feedback");
   }, [onUnavailable]);
+  // 問いの読み込みが終わって問いが無かった（または答え終えた）ら、説明の段を抜ける。
+  useEffect(() => {
+    if (stage === "explanation" && !explanationNeeded) setStage("feedback");
+  }, [stage, explanationNeeded]);
+  const finishExplanation = useCallback(() => setExplanationDone(true), []);
   useEffect(() => {
     if (!header || stage !== "celebration" || reduce) return;
     // 称賛の順序演出（✓描画→成績の点灯→マスコットの反応、約2.2秒）が
@@ -669,6 +692,15 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
           </Button>
         </motion.div>
       </motion.div>
+    ) : stage === "explanation" ? (
+      <motion.div key="explanation" initial={reduce ? false : { opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}
+        exit={reduce ? { opacity: 0 } : { opacity: 0, y: -24 }} transition={{ duration: 0.45 }}
+        style={{ flex: 1, minHeight: 0, width: "100%", display: "flex", flexDirection: "column", alignItems: "center" }}>
+        {pendingExplanations.status === "ready" && courseId && explanationPhaseKey
+          ? <ExplanationChat courseId={courseId} phaseKey={explanationPhaseKey} phaseLabel={explanationPhaseLabel}
+              prompts={pendingExplanations.prompts} maxChars={pendingExplanations.maxChars} onDone={finishExplanation} />
+          : <Box sx={{ width: "100%", maxWidth: 760, py: 2 }}><AldoThinking label="アルドが問いを用意しているよ。" /></Box>}
+      </motion.div>
     ) : (
       <motion.div key="feedback" initial={header && !reduce ? { opacity: 0, y: 24 } : false} animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45 }}
@@ -796,26 +828,6 @@ function stagedDuration(text: string): number {
   return splitSentences(text).reduce((acc, s) => acc + sentenceBeatSec(s), 0);
 }
 
-/**
- * 本文中のコード断片に控えめなハイライトを付ける。対象は、バッククォートで
- * 囲まれた断片と、「」で囲まれて中身が英数字・記号だけの断片（コードの
- * 書き方そのもの）。「Cを取り出したあと」のような日本語混じりの引用
- * （問題の名前）は対象にしない。
- */
-function renderCodeHighlights(sentence: string): ReactNode {
-  const parts = sentence.split(/(「[^」]*」|`[^`]*`)/g);
-  return parts.map((part, i) => {
-    const ticked = part.match(/^`([^`]*)`$/);
-    const quoted = part.match(/^「([^」]*)」$/);
-    const inner = ticked ? ticked[1] : quoted && /^[\x20-\x7E]+$/.test(quoted[1]) ? quoted[1] : null;
-    if (inner === null) return <span key={i}>{part}</span>;
-    return (
-      <Box key={i} component="span" sx={{ bgcolor: "#e7edf9", borderRadius: "5px", px: 0.625, py: 0.125, fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", fontSize: "0.92em" }}>
-        {inner}
-      </Box>
-    );
-  });
-}
 
 /**
  * 本文の段階提示（文単位）。見出しの後に、本文を1文ずつ、文の長さに応じた
