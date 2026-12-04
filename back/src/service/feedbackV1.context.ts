@@ -14,7 +14,7 @@ import type { Action, BigGoalInput, Input, Target } from "./feedbackV1.engine";
 import { currentMaterialUnit, enrichLearningMaterials, phaseLearningDescription,record, relatedCourseIds, selectRelatedEvidence } from "./feedbackMaterials";
 import { buildFeedbackAiConsultations } from "./feedbackConsultationInput";
 import { buildFeedbackExplanations } from "./explanationResponse.service";
-import { sceneGuidance } from "./feedbackGuidance";
+import { sceneGuidance, unitRoute } from "./feedbackGuidance";
 import { ensurePracticeSet, masteredPracticeKeys, selectPracticeQuestions } from "./practiceSet.service";
 
 /**
@@ -163,7 +163,8 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
       if (nextPhaseKey && nextPhaseKey !== allowedNext) throw new AppError(400, "INVALID_NEXT_PHASE", "Invalid next phase");
       const currentStage = unitDefinition?.phases[phaseIndex];
       const nextStage = unitDefinition?.phases[phaseIndex+1];
-      stageGoals = currentStage ? { current: {phaseKey,goal:currentStage.formalName,...guidanceFields(courseId, phaseKey)}, next: nextStage ? {phaseKey:nextStage.id,goal:nextStage.formalName} : null } : null;
+      const route = unitRoute(courseId, phaseKey);
+      stageGoals = currentStage ? { current: {phaseKey,goal:currentStage.formalName,...guidanceFields(courseId, phaseKey)}, next: nextStage ? {phaseKey:nextStage.id,goal:nextStage.formalName} : null, ...(route ? { unit: route } : {}) } : null;
       learning = { id: `phase-event:${courseId}:${phaseKey}`, unit: { id: course.id, title: course.title, status: unitRow?.status ?? "IN_PROGRESS" }, conceptSnapshot, sequence: phaseSequence, phases, currentPhase: { id: phaseKey, stageNumber: unitDefinition?.phases.find(p=>p.id===phaseKey)?.phase ?? null, stageGoal: unitDefinition?.phases.find(p=>p.id===phaseKey)?.formalName ?? null, nextStage: unitDefinition?.phases[phaseIndex+1]?.formalName ?? null, summary: current.summary ?? null } };
     }
   } else {

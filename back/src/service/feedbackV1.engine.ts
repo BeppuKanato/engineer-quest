@@ -127,7 +127,7 @@ export type Input = {
   learning: unknown; state: unknown; actions: Action[]; targets: Record<number, Target[]>;
   hexad: null | { questionnaireVersion: string; scoreRange: [number, number]; scores: Record<string, number> };
   bigGoal: BigGoalInput | null;
-  stageGoals?: { current: { phaseKey: string | null; goal: string; objective?: string; allowedLevels?: { primary: "FT" | "FP" | "FR"; secondary: "FT" | "FP" | "FR" }; levelRationale?: string; guidanceVersion?: string }; next: { phaseKey: string; goal: string } | null } | null;
+  stageGoals?: { current: { phaseKey: string | null; goal: string; objective?: string; allowedLevels?: { primary: "FT" | "FP" | "FR"; secondary: "FT" | "FP" | "FR" }; levelRationale?: string; guidanceVersion?: string }; next: { phaseKey: string; goal: string } | null; unit?: { objective: string; remainingScenes: { phaseKey: string | null; objective: string }[] } } | null;
   /** V2 experiment context is serialized separately from educational input. */
   experimentV2?: HexadDecision;
 };
