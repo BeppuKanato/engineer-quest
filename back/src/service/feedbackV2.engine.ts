@@ -30,7 +30,12 @@ const hexadTypeSchema = z.enum(HEXAD_TYPES);
 // learner's explanations to Aldo per key point (explanationJudgements).
 // support-plan-v4. Levels outside the policy are rejected. See
 // docs/feedback-explanations-guidance-2026-12-04.md.
-export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-04-v11";
+// v12 (2026-12-04, owner instruction): unit route. For phase scenes,
+// stageGoals.unit carries the unit's final objective and the feedback scenes
+// still ahead; currentStateSummary also places the learner on that route.
+// The support goal and the recommendation stay based on the scene objective.
+// Schema unchanged (support-plan-v4). See docs/feedback-unit-route-2026-12-04.md.
+export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-04-v12";
 // v15 (2026-12-02): currentState made unconditional (always present) in the
 // Stage 2 instruction, the self-check, and the output schema. See
 // docs/current-state-always-2026-12-02.md.
@@ -85,7 +90,12 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // second sentence of reasonText is removed. See
 // docs/common-text-then-framing-2026-12-03.md.
 // v25 (2026-12-04): activity facts v4 (practice set screen). Prompt rules unchanged.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-04-v25";
+// v26 (2026-12-04, owner instruction): unit route in currentState. When
+// stageGoals.unit is present, currentState also says where the learner is on
+// the way to the unit objective and how much remains. Common text only; the
+// framing call and the output schema (feedback-result-v6) are unchanged.
+// See docs/feedback-unit-route-2026-12-04.md.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-04-v26";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -252,6 +262,7 @@ function safeRegistry(ids: string[], available: Set<string>): string[] {
 const STAGE1_GUIDANCE_RULES = [
   "stageGoals.current.objectiveは、この場面で学習者に到達してほしい状態です。支援目的はこれに照らして定めてください。",
   "stageGoals.current.allowedLevelsがある場合、feedbackLevelsには必ずprimaryを含め、primaryとsecondary以外のレベルを含めないでください。secondaryは観測から必要なときだけ加えます。levelRationaleはこの場面の設計上の方針です。",
+  "stageGoals.unitがある場合、objectiveは単元全体の到達目標、remainingScenesはこの場面の後に残るフィードバックの場面とその到達目標です（phaseKeyがnullの場面は単元の終わり）。currentStateSummaryでは、この場面の到達目標に対する現在地に加えて、単元の到達目標までのどこにいるかを示してください。支援目的と推薦は、従来どおりこの場面の到達目標を基準に定めてください。",
   "feedbackLevelReasonには、今回選んだレベルがなぜこの学習者のこの場面に適するのかを、objective・levelRationale・観測事実を結び付けて書いてください。",
   "learning.explanationsは、学習者がアルドの固定の問いに自分の言葉で答えた記録です。statusがANSWEREDの各問いについて、keyPointsの各要点（0始まりの番号）が本文に書けているならcovered、書けていないならmissing、本文から判断できないならunclearとしてexplanationJudgementsに記してください。言い換えや具体例による説明も、要点の内容を満たせばcoveredです。文章の巧拙や長さは評価しないでください。",
   "statusがDONT_KNOWの問いは本人の自己申告であり、判定しません。理解不足の断定根拠にせず、記録として扱ってください。DEFERREDはまだ答えていない問いであり、根拠にしません。",
@@ -515,6 +526,7 @@ export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
     "strengthHeadline：回答や実装に表れた具体的な強みを短く伝える。strength：どの回答や処理に、どの規則や考え方が表れたかを説明する。具体的な設問・回答・処理の例はこの欄に置く。達成範囲や正答数の再掲、称賛で述べた達成の言い直しはしない。理解の定着・誤答原因の断定はしない。",
     "improvementとimprovementHeadlineの有無はlockedSupportPlan.improvementTargetに従う。nullなら両方null。対象がある場合、見出しには見直す箇所を、本文にはsummaryとevidenceIdsに基づく誤りと見直しの方向を書く。書き方は強みと地続きにする：強みで確認した考え方・規則が、どの回答でどう崩れたか、あるいは同じ規則のどこがまだ確かめられていないかを書く。強みと無関係な別の話題を持ち込まない。未着手・記録不足・次に学ぶ内容を改善点にしない。",
     "currentState：全体の書き出しとして、今回終えた段階と現在地を一文で必ず示す。省略しない（nullにしない）。他の欄に出ていない観測済みの事実で、次の行動を理解するために必要なものを書く。他の欄と重なる内容しかない場合も、終えた段階や進み具合など、重ならない観測済みの事実の側から現在地を書く。次にすることの予告、称賛や強みの要約では埋めない。",
+    "appContext.stageGoals.unitがある場合、currentStateでは今回終えた段階に続けて、単元の到達目標（stageGoals.unit.objective）までの道のりのどこにいるかを示す。残りの場面（stageGoals.unit.remainingScenes）は数か短い内容で触れ、何がどれだけ残っているかが分かるようにする。残りの場面の一覧をそのまま並べない。推薦する行動の予告にはしない（行動は推薦の欄に書く）。stageGoals.unitが無い場合（単元の終わりなど）は、この指示を使わない。",
     "nextGoalText：改善（なければ強み）の先にある到達点として、次にできるようになることを一文で示す。画面や教材への移動、手順、理由は書かない。",
     "recommendations：nextStepTextは具体的な行動から書き始める。最初の一文で、何を開き・何を解き・何を確かめるのかが分かる形にし、目標や現在地の言い換え、前置きから始めない。行動の後に、取り組みで注目する点（着眼点）を続ける。reasonTextには、その行動がなぜ役立つかを、改善（なければ強み）の内容と学習記録を受けて書く（例：強みで確認した規則を広げるため、改善で崩れた箇所を確かめ直すため）。reasonText全体は120字以内を目安とする。目標や手順をそのまま言い換えただけの理由にしない。",
     "【教材の正確さ】",

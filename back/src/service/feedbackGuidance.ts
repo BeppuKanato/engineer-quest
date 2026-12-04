@@ -243,6 +243,28 @@ export function sceneGuidance(courseId: string, phaseKey: string | null) {
   };
 }
 
+/** Feedback scenes of a unit, in learning order (the unit end last). */
+const ROUTE_SCENES: readonly SceneKind[] = ["check", "code-check", "consolidation", "unit"];
+
+/**
+ * The unit's final objective and the feedback scenes still ahead of the
+ * current one (2026-12-04, owner instruction: show how far the unit goal is).
+ * Only for phase scenes: the unit end is itself the unit objective, so it
+ * gets null. phaseKey null in remainingScenes means the unit end.
+ */
+export function unitRoute(courseId: string, phaseKey: string | null) {
+  const scene = sceneKindOf(courseId, phaseKey);
+  if (!scene || scene === "unit") return null;
+  const unit = UNIT_GUIDANCE[courseId];
+  return {
+    objective: unit.objectives.unit,
+    remainingScenes: ROUTE_SCENES.slice(ROUTE_SCENES.indexOf(scene) + 1).map(next => ({
+      phaseKey: next === "unit" ? null : `${unit.prefix}-${next}`,
+      objective: unit.objectives[next],
+    })),
+  };
+}
+
 export const explanationPromptsFor = (courseId: string, phaseKey: string) =>
   EXPLANATION_PROMPTS.filter(prompt => prompt.courseId === courseId && prompt.phaseKey === phaseKey);
 

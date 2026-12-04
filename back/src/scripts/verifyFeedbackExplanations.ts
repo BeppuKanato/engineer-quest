@@ -9,13 +9,14 @@
  *  (e) evidence registry: explanation sources only when explanations exist
  *  (f) Stage 1: levels outside the policy are rejected; judgements of
  *      non-answered prompts or missing key points are dropped
- *  (g) context: stageGoals carries objective/levels; learning.explanations present
+ *  (g) context: stageGoals carries objective/levels and the unit route; learning.explanations present
+ *  (h) unit route: unit objective and the scenes still ahead, none at the unit end
  */
 import assert from "node:assert/strict";
 import { prisma } from "../lib/prisma";
 import {
   EXPLANATION_MAX_CHARS, EXPLANATION_PROMPTS, SCENE_LEVEL_POLICY, UNIT_GUIDANCE,
-  explanationPhaseOrder, explanationPromptsFor, sceneGuidance,
+  explanationPhaseOrder, explanationPromptsFor, sceneGuidance, unitRoute,
 } from "../service/feedbackGuidance";
 import { buildFeedbackExplanations, pendingExplanationPrompts, validateExplanationAnswer } from "../service/explanationResponse.service";
 import { buildEvidenceSources } from "../service/feedbackV1.evidence";
@@ -155,12 +156,28 @@ async function main() {
   const context = await buildFeedbackV1Context("uid", "phase", `${bfs}:bfs-code-check:${nextPhase[nextPhase.indexOf("bfs-code-check") + 1]}`);
   assert.deepEqual(context.input.stageGoals?.current.allowedLevels, { primary: "FP", secondary: "FT" });
   assert.ok(context.input.stageGoals?.current.objective?.includes("コード"));
+  assert.deepEqual(context.input.stageGoals?.unit, unitRoute(bfs, "bfs-code-check"), "phase scenes carry the unit route");
   assert.equal((explanationWhere as Record<string, unknown> | null)?.askedPhaseKey, "bfs-code-check");
   const ctxExplanations = (context.input.learning as { explanations?: { entries: unknown[] } }).explanations;
   assert.equal(ctxExplanations?.entries.length, 3);
   assert.ok(context.input.evidenceSources?.some(s => s.sourceId === "explanation:r2"));
 
-  console.log("PASS: explanation prompts and guidance, pending/defer rules, answer validation, feedback input, evidence registry, level policy and judgements, context wiring");
+  // (h)
+  for (const courseId of Object.keys(UNIT_GUIDANCE)) {
+    const [check, codeCheck, consolidation] = explanationPhaseOrder(courseId);
+    const unitObjective = UNIT_GUIDANCE[courseId].objectives.unit;
+    const fromCheck = unitRoute(courseId, check)!;
+    assert.equal(fromCheck.objective, unitObjective);
+    assert.deepEqual(fromCheck.remainingScenes.map(s => s.phaseKey), [codeCheck, consolidation, null], `${check} has three scenes ahead`);
+    assert.deepEqual(fromCheck.remainingScenes.map(s => s.objective), [sceneGuidance(courseId, codeCheck)!.objective, sceneGuidance(courseId, consolidation)!.objective, unitObjective]);
+    assert.deepEqual(unitRoute(courseId, codeCheck)!.remainingScenes.map(s => s.phaseKey), [consolidation, null]);
+    assert.deepEqual(unitRoute(courseId, consolidation)!.remainingScenes.map(s => s.phaseKey), [null], "only the unit end remains after consolidation");
+    assert.equal(unitRoute(courseId, null), null, "the unit end is the unit objective itself");
+  }
+  assert.equal(unitRoute(bfs, "bfs-intro"), null, "phases without feedback get no route");
+  assert.equal(unitRoute("course-algorithm-bubble-sort-v1", null), null, "units without guidance get no route");
+
+  console.log("PASS: explanation prompts and guidance, pending/defer rules, answer validation, feedback input, evidence registry, level policy and judgements, context wiring, unit route");
 }
 
 void main().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => prisma.$disconnect());

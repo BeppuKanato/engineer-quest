@@ -1,5 +1,5 @@
 /** 所有者限定クエリと両実験条件の共通入力をメモリfixtureで検証する。 */
-import { sceneGuidance } from "../service/feedbackGuidance";
+import { sceneGuidance, unitRoute } from "../service/feedbackGuidance";
 import assert from "node:assert/strict";
 import { prisma } from "../lib/prisma";
 import { buildFeedbackV1Context } from "../service/feedbackV1.context";
@@ -73,7 +73,7 @@ async function main() {
   const analysis:Analysis={currentState:"回答を記録しました",conceptClaims:[],understood:[],needsImprovement:[],uncertain:[],evidence:[{sourceId:"answer",fact:"記録",inference:false}]};
   const prompt=selectionPrompt(standard.input,analysis);
   const selectionInput=JSON.parse(prompt.slice(prompt.lastIndexOf("\n")+1));
-  assert.deepEqual(selectionInput.stageGoals,{current:{phaseKey:"bfs-check",goal:"動きの確認問題",...(()=>{const g=sceneGuidance("course-algorithm-breadth-first-search-v1","bfs-check")!;return {objective:g.objective,allowedLevels:g.allowedLevels,levelRationale:g.levelRationale,guidanceVersion:g.version};})()},next:{phaseKey:"bfs-code-mapping",goal:"動きとコードの対応"}});
+  assert.deepEqual(selectionInput.stageGoals,{current:{phaseKey:"bfs-check",goal:"動きの確認問題",...(()=>{const g=sceneGuidance("course-algorithm-breadth-first-search-v1","bfs-check")!;return {objective:g.objective,allowedLevels:g.allowedLevels,levelRationale:g.levelRationale,guidanceVersion:g.version};})()},next:{phaseKey:"bfs-code-mapping",goal:"動きとコードの対応"},unit:unitRoute("course-algorithm-breadth-first-search-v1","bfs-check")!});
   assert.equal(analysisPrompt(standard.input),analysisPrompt({...standard.input,stageGoals:null}),"selection-only structure does not change analysis input");
   const learning=standard.input.learning as {conceptSnapshot:{concepts:{state:string}[]}};
   assert.equal(learning.conceptSnapshot.concepts[0].state,"needs_check");
