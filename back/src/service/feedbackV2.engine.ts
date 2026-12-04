@@ -452,6 +452,7 @@ export function stage2Input(input: FeedbackV2Input, validated: ReturnType<typeof
 /** Common text. Byte-identical across conditions: neither the condition nor
  * the HEXAD context (nor the reward context used by framing) is serialized. */
 export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omit condition/HEXAD/reward so the common prompt is byte-identical across conditions
   const { condition: _condition, hexadContext: _hexad, rewardContext: _reward, ...commonInput } = input;
   return [
     ...stage2Persona("STANDARD"),
