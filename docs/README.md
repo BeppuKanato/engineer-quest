@@ -145,6 +145,7 @@
 | [feedback-v4-integration-2026-12-03.md](feedback-v4-integration-2026-12-03.md) | 記録 | 2026-12-03のフィードバック生成の本体統合（Stage2 v18/feedback-result-v4・フレーミングv17・ペルソナ改訂、本文全体への文面調整の拡張、nextActionTextへの統合と理由文2文型、応答・ホーム・フロント表示の追随、検証結果） |
 | [feedback-v5-integration-2026-12-03.md](feedback-v5-integration-2026-12-03.md) | 記録 | 2026-12-03のフィードバック生成の本体統合（Stage2 v19/feedback-result-v5・フレーミングv18、適応の置き場を意味づけ・誘い・理由文2文目に限定、nextGoalText/nextStepTextの分離復活と旗の帯の表示復帰、理由文2文型は維持、応答・ホームの追随、検証結果） |
 | [feedback-stage1-single-candidate-2026-12-03.md](feedback-stage1-single-candidate-2026-12-03.md) | 記録 | 2026-12-03のStage 1単一候補化の本体統合（Stage1 v10/support-plan-v3・Stage2 v20/feedback-result-v6、分析者は次の行動を1件だけ承認、推薦判断は学習記録のみで特性情報を用いない旨の明記と確認、応答・ホームの追随、検証結果） |
+| [common-text-then-framing-2026-12-03.md](common-text-then-framing-2026-12-03.md) | 記録 | 2026-12-03のフィードバック生成の本体統合（Stage2 v24・フレーミングv21、共通文を先に生成し適応は意味づけと誘いの2か所だけ、STANDARDは共通の価値、画面でできることの一覧、検証結果と未実施の確認） |
 | [feedback-stage2-v14-integration-2026-12-01.md](feedback-stage2-v14-integration-2026-12-01.md) | 記録 | 2026-12-01のStage 2プロンプトv14の本体統合（文章の連なりと原典順＋フレーミング保護の調整、tuning側f06ac60/b5089f9が正本、フレーミングv11・Stage1 v9・出力v2は無変更、v14実生成の実証は未実施） |
 | [feedback-dedicated-screen-369.md](feedback-dedicated-screen-369.md) | 記録 | Issue #369のフィードバック専用画面（結果画面の付属ボックスから独立した画面への移行、現在位置の図と大目標の進捗表示、保存レスポンスへの達成した大目標の追加と達成時の次の目標の提案（タイミングB）、#299の切り分け）。単独画面形は統合2ステージ形に拡張・置換（Issue #500） |
 | [big-goal-celebration-370.md](big-goal-celebration-370.md) | 記録 | Issue #370の大目標の称賛演出の統合（結果画面の紙吹雪・歓声を最大級へ引き上げる一元化、単元完了と重なる達成は最終リザルトへ統合、結果画面の無いフェーズからの持ち越し、達成バンド／ゾーンの提示） |

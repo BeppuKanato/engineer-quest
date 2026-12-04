@@ -4,7 +4,14 @@ import {
   selectTop1, selectRoulette, type HexadScores,
 } from "../service/feedbackHexadConditions";
 
-assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v18");
+assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v21");
+
+// v21: blocks frame meaningText / inviteText only, without forced claims or cues.
+for (const type of HEXAD_TYPES) {
+  for (const gone of ["言い切る", "合図", "reasonText", "nextStepText", "nextGoalText", "currentState"]) {
+    assert(!HEXAD_FRAMING_BLOCKS[type].includes(gone), type + " block must not include " + gone);
+  }
+}
 
 const normal: HexadScores = {
   Achiever: 24, Philanthropist: 12, Socialiser: 12,

@@ -77,7 +77,8 @@ async function main() {
     const part = await runBatch(settings, out, { limit: 5, call: mock });
     assert.equal(part.succeeded, 5);
     assert.equal(part.stage1Calls, 1);
-    assert.equal(part.stage2Calls, 5);
+    // Common text (compose) + two framed slots (frame) per sample.
+    assert.equal(part.stage2Calls, 10);
     assert.equal(supportCalls, 1);
     await assert.rejects(runBatch(settings, out, { limit: 1, call: mock }), /OUTPUT_DIRECTORY_NOT_EMPTY/);
     await assert.rejects(runBatch({ ...settings, repeat: 3 }, out, { resume: true, limit: 1, call: mock }),
@@ -92,7 +93,7 @@ async function main() {
     assert.equal(full.succeeded, 26);
     assert.equal(full.stage1Calls, 0);
     assert.equal(supportCalls, 1);
-    assert.equal(composeCalls, 34);
+    assert.equal(composeCalls, 68);
 
     const results = (await readFile(join(out,"results.jsonl"),"utf8")).trim().split("\n")
       .map(line=>JSON.parse(line) as ResultRecord);

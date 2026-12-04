@@ -1,5 +1,6 @@
 /** New four-condition generation contract; legacy saved v1 results remain readable.
- * Stage 1 has NO HEXAD; Stage 2 uses the frozen diagnosis and approved candidates.
+ * Stage 1 has NO HEXAD; Stage 2 uses the frozen diagnosis and approved candidates
+ * for the common text, then a separate call writes the two framed slots.
  */
 import OpenAI from "openai";
 import { z } from "zod";
@@ -9,7 +10,8 @@ import type { ZodTypeAny } from "zod";
 import type { Input, Analysis, Selection } from "./feedbackV1.engine";
 import { learningCapabilities, validateSelection } from "./feedbackV1.engine";
 import { prepareEvidenceInput } from "./feedbackV1.evidence";
-import { HEXAD_TYPES, type HexadDecision } from "./feedbackHexadConditions";
+import { activityFactsFor } from "./activityFacts";
+import { COMMON_VALUE_FRAMING, HEXAD_TYPES, type HexadDecision } from "./feedbackHexadConditions";
 import { COMMON_STAGE1_PERSONA, stage2Persona } from "./feedbackV2.persona";
 
 const format = zodTextFormat as unknown as (schema: ZodTypeAny, name: string) => AutoParseableTextFormat<unknown>;
@@ -64,7 +66,19 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // one recommendation and the output schema becomes feedback-result-v6
 // with recommendations fixed to length 1. See
 // docs/stage1-single-candidate-2026-12-03.md.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-03-v20";
+// v24 (2026-12-03): activity facts v3 (phase 7 facts differ by unit).
+// v23 (2026-12-03): activity facts v2 (AI chat "Aldo", retry/review in phase 6,
+// solution reveal in phase 7). Prompt rules unchanged.
+// v22 (2026-12-03): "frame" also receives activityFacts (what the learner can
+// do on the recommended screen) and may not claim anything beyond them. No
+// type is excluded from the lottery and no type/activity fit is judged.
+// v21 (2026-12-03): common text first, framing second. "compose" writes every
+// field except the two slots and never sees the condition or HEXAD. "frame"
+// then writes ONLY meaningText / inviteText on top of the frozen common text,
+// in every condition (STANDARD uses the shared learning-value framing). The
+// second sentence of reasonText is removed. See
+// docs/common-text-then-framing-2026-12-03.md.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-03-v24";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v3"),
@@ -95,7 +109,7 @@ export const composedFeedbackSchema = z.object({
   praise: text,
   praiseHeadline: text,
   // Slot 1: value of the completed learning. Present in every condition;
-  // STANDARD writes it without any type value wording (facts only).
+  // STANDARD uses the shared learning value instead of a type value.
   meaningText: text,
   strength: text,
   strengthHeadline: text,
@@ -104,15 +118,13 @@ export const composedFeedbackSchema = z.object({
   currentState: text,
   nextGoalText: text,
   // Slot 2: value of the protagonist (first) recommendation's action, shown
-  // as its headline. Present in every condition; STANDARD keeps it a plain
-  // call to the action without value wording.
+  // as its headline. Present in every condition; STANDARD uses the shared
+  // learning value instead of a type value.
   inviteText: text,
   recommendations: z.array(z.object({
     candidateId: text,
     nextStepText: text,
-    // Two sentences in personalized conditions: record-based reason, then
-    // the type value framing (the third and last framing site). STANDARD
-    // carries the reason only.
+    // Record-based educational reason only, in every condition.
     reasonText: text,
   })).length(1),
   hexadAudit: z.object({
@@ -127,6 +139,15 @@ export const composedFeedbackSchema = z.object({
     }),
   }).nullable(),
 });
+/** "compose" output: the text shared by all conditions (no slots, no audit). */
+export const commonFeedbackSchema = composedFeedbackSchema.omit({
+  meaningText: true, inviteText: true, hexadAudit: true,
+});
+/** "frame" output: the only text that may differ between conditions. */
+export const framedSlotsSchema = composedFeedbackSchema.pick({
+  meaningText: true, inviteText: true, hexadAudit: true,
+});
+export type CommonFeedback = z.infer<typeof commonFeedbackSchema>;
 export type SupportPlanResult = z.infer<typeof supportPlanSchema>;
 export type ComposedFeedbackResult = z.infer<typeof composedFeedbackSchema>;
 
@@ -145,7 +166,7 @@ export type FeedbackV2Input = Input & {
   experimentV2: HexadDecision;
   recommendationPolicy?: "approved-subset" | "fixed-plan";
 };
-export type V2LlmStage = "support" | "compose";
+export type V2LlmStage = "support" | "compose" | "frame";
 export type V2LlmCall = (
   stage: V2LlmStage, prompt: string, schema: ZodTypeAny,
 ) => Promise<{ output: unknown; model: string; responseId: string; usage: unknown }>;
@@ -428,39 +449,64 @@ export function stage2Input(input: FeedbackV2Input, validated: ReturnType<typeof
     hexadContext: input.experimentV2.promptContext,
   };
 }
+/** Common text. Byte-identical across conditions: neither the condition nor
+ * the HEXAD context (nor the reward context used by framing) is serialized. */
 export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
-  const personalized = input.condition !== "STANDARD";
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omit condition/HEXAD/reward so the common prompt is byte-identical across conditions
+  const { condition: _condition, hexadContext: _hexad, rewardContext: _reward, ...commonInput } = input;
   return [
-    ...stage2Persona(input.condition),
+    ...stage2Persona("STANDARD"),
     stage2LearningRules,
-    "第2段階。approvedCandidatesの候補だけを使い、指定されたJSON出力形式で、praise、meaningText、strength、improvement、nextGoalText、inviteTextと、承認された1件の具体的推薦を作成する。",
+    "第2段階。approvedCandidatesの候補だけを使い、指定されたJSON出力形式で、praise、strength、improvement、nextGoalTextと、承認された1件の具体的推薦を作成する。",
     "新たな候補ID、URL、教材の事実や、新しい機能・報酬・他者の存在を作らない。",
     "【全体の流れ】",
     "各欄は独立した短文の寄せ集めではなく、順に読む一つのフィードバックとして書く。構成の背骨は、現在地と向かう先を示すFeed Up、今回の取り組みを振り返るFeed Back、次に何をするかを示すFeed Forwardの順とする。",
-    "文章の連なりは次の通り：現在地（今回終えた段階と、いま立っている場所）→称賛（何をやり遂げたか）と意味づけ（その成果にどんな価値があるか）→強み（どの考え方が、どの回答に表れたか）→改善（その考え方がどこで崩れたか、どこがまだ確かめられていないか）→次の目標（それを越えると何ができるようになるか）→誘い（その行動に進む価値）と推薦（だから次に何をするか）→理由（なぜその一歩なのか）。各欄は前の欄の内容を受けて書き、前へ進むにつれて話が具体的になるようにする。",
+    "文章の連なりは次の通り：現在地（今回終えた段階と、いま立っている場所）→称賛（何をやり遂げたか）→強み（どの考え方が、どの回答に表れたか）→改善（その考え方がどこで崩れたか、どこがまだ確かめられていないか）→次の目標（それを越えると何ができるようになるか）→推薦（だから次に何をするか）→理由（なぜその一歩なのか）。各欄は前の欄の内容を受けて書き、前へ進むにつれて話が具体的になるようにする。",
     "前の欄で触れた具体的な場面・規則・回答を、後の欄で短く受けてよい（「その規則は〜」「ここで選んだ〜」のような言及）。これは接続のための言及であり、重複ではない。重複とは、同じ成果・事実・行動を、別の欄で別の成果や根拠として数え直すことを指す（例：称賛と強みで同じ正答を二つの成果として述べる）。",
-    "ただし、この連なりの指示はHEXADの価値づけ（フレーミング）の指示に優先しない。パーソナライズ条件でタイプ固有の価値づけが与えられている場合、その価値の表現はフレーミングが指定する箇所（意味づけ meaningText と誘い inviteText、および理由文 reasonText の2文目）に必ず残す。前の欄の内容の取り上げは価値づけに重ねて書き、価値づけを置き換えたり、取り上げだけで指定の箇所を埋めたりしない。",
     "【各欄の役割】",
     "praiseHeadline：今回の具体的な成果を、単独で読んでも伝わる短い一文にする。praise：何をやり遂げたかを、見出しにない達成範囲や内訳（どの種類の問題を終えたか、実装テストを通過したかなど）で補い、称賛を伝える。称賛は「何をやり遂げたか」の欄であり、個別の設問・回答の例や、規則・考え方の説明は書かない（例と説明は強みに譲る）。見出しで伝えた合計・判定は本文で言い直さず、合計とその内訳を別の成果として数えない。",
-    "meaningText：称賛で述べた成果に価値づけを与える一文（80字以内）。画面では称賛とは別の行に置かれる。称賛が「何をやり遂げたか」の事実を伝えるのに対し、意味づけはその成果の価値を語る。具体的な事実の捏造、記録と矛盾する主張、学習者を「〜な人だ」と評価する自己レベルの言い方はしない。パーソナライズ条件では、フレーミングの指示に沿ってタイプ固有の価値づけをここに置く。STANDARD条件では価値づけの言葉を入れず、できたことと残っていることの事実だけを書く。",
     "strengthHeadline：回答や実装に表れた具体的な強みを短く伝える。strength：どの回答や処理に、どの規則や考え方が表れたかを説明する。具体的な設問・回答・処理の例はこの欄に置く。達成範囲や正答数の再掲、称賛で述べた達成の言い直しはしない。理解の定着・誤答原因の断定はしない。",
     "improvementとimprovementHeadlineの有無はlockedSupportPlan.improvementTargetに従う。nullなら両方null。対象がある場合、見出しには見直す箇所を、本文にはsummaryとevidenceIdsに基づく誤りと見直しの方向を書く。書き方は強みと地続きにする：強みで確認した考え方・規則が、どの回答でどう崩れたか、あるいは同じ規則のどこがまだ確かめられていないかを書く。強みと無関係な別の話題を持ち込まない。未着手・記録不足・次に学ぶ内容を改善点にしない。",
     "currentState：全体の書き出しとして、今回終えた段階と現在地を一文で必ず示す。省略しない（nullにしない）。他の欄に出ていない観測済みの事実で、次の行動を理解するために必要なものを書く。他の欄と重なる内容しかない場合も、終えた段階や進み具合など、重ならない観測済みの事実の側から現在地を書く。次にすることの予告、称賛や強みの要約では埋めない。",
     "nextGoalText：改善（なければ強み）の先にある到達点として、次にできるようになることを一文で示す。画面や教材への移動、手順、理由は書かない。",
-    "inviteText：主候補（recommendationsの先頭）の次の一歩の見出しとして、その行動に進む価値を伝える短い一文（40字以内）。行動そのものの中身はnextStepTextが担い、誘いは進む理由・価値を渡す。パーソナライズ条件では、フレーミングの指示に沿ってタイプ固有の価値づけをここに置く。STANDARD条件では価値づけを語らず、行動への呼びかけだけを書く。",
-    "recommendations：nextStepTextは具体的な行動から書き始める。最初の一文で、何を開き・何を解き・何を確かめるのかが分かる形にし、目標や現在地の言い換え、前置きから始めない。行動の後に、取り組みで注目する点（着眼点）を続ける。reasonTextは2文で書く。1文目には、その行動がなぜ役立つかを、改善（なければ強み）の内容と学習記録を受けて書く（提案理由。例：強みで確認した規則を広げるため、改善で崩れた箇所を確かめ直すため）。2文目はパーソナライズ条件でのみ付け、フレーミングの指示に沿ってタイプ固有の価値づけを言い切る形で書く。STANDARD条件では2文目を付けず、記録に基づく提案理由だけとする。reasonText全体は120字以内を目安とする。目標や手順をそのまま言い換えただけの理由にしない。",
+    "recommendations：nextStepTextは具体的な行動から書き始める。最初の一文で、何を開き・何を解き・何を確かめるのかが分かる形にし、目標や現在地の言い換え、前置きから始めない。行動の後に、取り組みで注目する点（着眼点）を続ける。reasonTextには、その行動がなぜ役立つかを、改善（なければ強み）の内容と学習記録を受けて書く（例：強みで確認した規則を広げるため、改善で崩れた箇所を確かめ直すため）。reasonText全体は120字以内を目安とする。目標や手順をそのまま言い換えただけの理由にしない。",
     "【教材の正確さ】",
     "別単元を勧めるreasonTextでは、次の教材だけを取り上げ、承認済みの行動で何が分かるかを説明してよい。接続の説明が必要な場合だけ前の教材に触れ、前後それぞれが何を扱うかと、次の教材の前提を明示する。",
     "例えば、バブルソートは値を並べ替える手法で、二分探索は整列済みのデータから目的の値を探す手法である。「バブルソートとは別の方法で値を探す」のように、両方が同じ目的の手法に見える比較は避ける。",
     "【出力前の見直し】",
-    "現在地→称賛→強み→改善→目標→誘い→推薦→理由の順に読み返し、7点を確認する。(1) 各欄が前の欄を受けているか。受けていない欄は、前の欄の具体的な場面・規則への短い言及を足して書き直す。(2) 同じ成果・事実・行動を別の成果として数え直していないか。数え直しがあれば削る（例：次の一歩に書いた行動や到達点を、現在地で予告として繰り返さない）。(3) 次の目標（nextGoalText）と次の一歩（nextStepText）が別欄として書けているか。目標は到達点だけを一文で示し、手順・移動・理由が混じっていないか。推薦は具体的な行動から始まり、前置きや目標・現在地の言い換えから始まっていないか。推薦の中で到達点の言い換えを繰り返していれば削る。(4) パーソナライズ条件では、タイプ固有の価値づけが意味づけ（meaningText）と誘い（inviteText）に言い切る形で残っているか。他の欄の取り上げに置き換わって消えていれば、スロットに書き直す。逆に、称賛・強み・改善・次の目標・次の一歩の本文にタイプ固有の価値づけが漏れていれば、事実と教育的内容だけの共通の文に書き直す。(5) currentStateが現在地を一文で示しているか。欠けていれば、観測済みの事実で書き足す。(6) 意味づけが80字以内、誘いが40字以内か。超えていれば、価値づけを保ったまま削って書き直す。(7) reasonTextが2文型になっているか。1文目が学習記録に基づく提案理由で、パーソナライズ条件では2文目にタイプ固有の価値づけが言い切る形で残っているか。2文目の価値づけが消えていれば書き足す。STANDARD条件で特性の価値づけが混入していれば提案理由だけに直す。全体が120字を大きく超えていれば、理由と価値づけを保ったまま削って書き直す。読み手が対象を見失わないための教材名や必須の処理名は必要な箇所に残す。",
+    "現在地→称賛→強み→改善→目標→推薦→理由の順に読み返し、5点を確認する。(1) 各欄が前の欄を受けているか。受けていない欄は、前の欄の具体的な場面・規則への短い言及を足して書き直す。(2) 同じ成果・事実・行動を別の成果として数え直していないか。数え直しがあれば削る（例：次の一歩に書いた行動や到達点を、現在地で予告として繰り返さない）。(3) 次の目標（nextGoalText）と次の一歩（nextStepText）が別欄として書けているか。目標は到達点だけを一文で示し、手順・移動・理由が混じっていないか。推薦は具体的な行動から始まり、前置きや目標・現在地の言い換えから始まっていないか。推薦の中で到達点の言い換えを繰り返していれば削る。(4) currentStateが現在地を一文で示しているか。欠けていれば、観測済みの事実で書き足す。(5) reasonTextが学習記録に基づく提案理由だけになっているか。全体が120字を大きく超えていれば削って書き直す。読み手が対象を見失わないための教材名や必須の処理名は必要な箇所に残す。",
     "approvedCandidatesは1件だけが承認されている。recommendationPolicyによらず、その1件を推薦として出力する。expectedPracticeの取り組み方を維持し、新たな手順・課題・協働・ヒント禁止を加えない。",
+    JSON.stringify(commonInput),
+  ].join("\n");
+}
+/** The two slots only. The common text is frozen input, never rewritten. */
+export function framePrompt(input: ReturnType<typeof stage2Input>, common: CommonFeedback) {
+  const personalized = input.hexadContext !== null;
+  return [
+    ...stage2Persona(input.condition),
+    "最終段階。commonFeedbackは完成済みの文章であり、書き換えない。この文章に添える意味づけ（meaningText）と誘い（inviteText）の2つだけを作成する。",
+    "meaningText：称賛（praise）の直後に置く一文（80字以内）。commonFeedbackに書かれた、今回終えた学習の価値を伝える。",
+    "inviteText：推薦する行動の見出しになる一文（40字以内）。行動の中身はnextStepTextが担うので、その行動に取り組む価値を伝える。",
+    "価値は、framingまたはhexadContextの方向に沿い、かつ、今回終えた学習またはexpectedPracticeの行動をすれば実際に得られること・できることだけから選ぶ。その行動でできないことを、できるように書かない。",
+    "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧とexpectedPracticeにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、expectedPracticeにあることだけを使う。",
+    "一覧の中に価値に直接合うものがない場合は、行動で得た理解が後でどう役立ちうるかを「後で」「〜するときに」のように書く。それも不自然になる場合は、無理に価値を足さず、その行動で分かることを素直に書く。",
+    "どの単元にもそのまま付けられる決まり文句を避け、commonFeedbackにある具体的な場面・処理・考え方に結びつける。2つの文で同じことを繰り返さない。",
+    "学習の記録から分からない難しさ、努力、考え方（暗記かどうかなど）を断定しない。存在しない機能・報酬・他者を作らず、新しい課題や手順を加えない。commonFeedbackと矛盾させない。",
     ...(personalized ? [
-      "HEXADはrecommendationPolicyで許された推薦選択と価値づけの表現調整にだけ使う。得点のない単一タイプ指定では与えられたタイプ以外を使わない。学習者がその価値観を持つと断定しない。",
-      "【全体の流れ】の連なりや前の欄の取り上げは、フレーミングが指定する価値づけを指定の箇所から外す理由にならない。接続と価値づけは両立させ、どちらか一方に寄せて他方を落とさない。価値づけの置き場は意味づけと誘いと理由文の2文目だけであり、称賛・強み・改善・次の目標・次の一歩の本文には置かない。ただし、学習記録に基づく事実と、推薦する行動そのもの（候補・手順）は変えない。",
-      "MULTIは高得点タイプを考慮するが、必ず複数タイプを使用する必要はない。appliedTypesには自分が実際に反映したタイプを記録し、hexadAudit.slotsには意味づけ（meaning）に反映したタイプと、誘い（invite）に反映したタイプをスロットごとに記録する。appliedTypesは両スロットに記録したタイプの和集合と一致させる。単一タイプ条件は指定された1タイプを両スロットに記録する。",
+      "hexadContextで与えられたタイプの価値だけを使う。学習者がその価値観を持つとは断定しない。",
+      "hexadAudit.appliedTypesには実際に反映したタイプを、hexadAudit.slotsには意味づけ（meaning）と誘い（invite）それぞれに反映したタイプを記録する。appliedTypesは両者の和集合と一致させる。単一タイプ条件では、指定された1タイプを両方に記録する。MULTIでは複数タイプを必ず使う必要はない。価値を当てはめにくかった場合は、その理由をrationaleに書く。",
     ] : ["hexadAuditはnullとする。"]),
-    JSON.stringify(input),
+    JSON.stringify({
+      commonFeedback: common,
+      approvedCandidates: input.approvedCandidates,
+      activityFacts: input.approvedCandidates.map(c => ({
+        candidateId: c.candidateId,
+        facts: c.action.kind === "navigation" ? activityFactsFor(c.action.targetId) : [],
+      })),
+      framing: personalized ? null : COMMON_VALUE_FRAMING,
+      rewardContext: personalized ? input.rewardContext : null,
+      hexadContext: input.hexadContext,
+    }),
   ].join("\n");
 }
 export function validateStage2(input: ReturnType<typeof stage2Input>, output: ComposedFeedbackResult) {
@@ -572,6 +618,7 @@ export async function generateFeedbackV2(
   call: V2LlmCall = v2OpenAiCall,
   log: (entry: unknown) => Promise<void> = async () => {},
   validatedStage1?: SupportPlanResult,
+  validatedCommon?: CommonFeedback,
 ) {
   const input = prepareEvidenceInput(savedInput) as FeedbackV2Input;
   if (!input.experimentV2) throw new Error("V2_EXPERIMENT_CONTEXT_REQUIRED");
@@ -616,8 +663,14 @@ export async function generateFeedbackV2(
   if (supported.discardedEvidenceIds) await log({ stage: "source-id-validation",
     discardedCount: supported.discardedEvidenceIds });
   const compositionInput = stage2Input(input, supported, candidates);
-  const rawResult = composedFeedbackSchema.parse(await run("compose", stage2Prompt(compositionInput), composedFeedbackSchema));
-  const composed = validateStage2(compositionInput, rawResult);
+  const common = commonFeedbackSchema.parse(validatedCommon
+    ?? await run("compose", stage2Prompt(compositionInput), commonFeedbackSchema));
+  // Validate the common text as a STANDARD result BEFORE it can be frozen.
+  validateStage2({ ...compositionInput, condition: "STANDARD", hexadContext: null },
+    { ...common, meaningText: "-", inviteText: "-", hexadAudit: null });
+  await log(validatedCommon ? { stage: "common-text-reused" } : { stage: "common-text-validated", common });
+  const slots = framedSlotsSchema.parse(await run("frame", framePrompt(compositionInput, common), framedSlotsSchema));
+  const composed = validateStage2(compositionInput, composedFeedbackSchema.parse({ ...common, ...slots }));
   const result = { ...toLegacyFeedbackShape(input, supported, composed, candidates),
     adaptationLimits: adaptationLimits(compositionInput, composed) };
   await log({ stage:"validation", valid:true,

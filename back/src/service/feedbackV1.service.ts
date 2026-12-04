@@ -56,7 +56,7 @@ export type FeedbackV1Kind = "mission" | "create" | "phase" | "unit";
 /**
  * Display stage of an in-progress generation, for the waiting screen's lines.
  * The call log's stage names differ between engines (v1: analysis/selection;
- * v2: support/compose) and include bookkeeping entries; normalize them onto
+ * v2: support/compose/frame) and include bookkeeping entries; normalize them onto
  * the four display stages. Call records are written when a call completes, so
  * the stage reflects the latest finished step: no generation call yet (or only
  * bookkeeping entries such as manual_retry) reads as "preparing". Unknown
@@ -71,6 +71,9 @@ const GENERATION_STAGE_BY_LOG_STAGE: Record<string, FeedbackGenerationStage> = {
   "source-id-validation": "analysis",
   selection: "selection",
   compose: "selection",
+  "common-text-validated": "selection",
+  "common-text-reused": "selection",
+  frame: "selection",
   validation: "validation",
 };
 async function generationStage(feedbackId: string): Promise<FeedbackGenerationStage> {
