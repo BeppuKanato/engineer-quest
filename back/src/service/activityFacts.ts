@@ -9,7 +9,7 @@
  * and the phase READMEs under front/src/features/learning/bfs.
  * Re-check this file whenever those screens change.
  */
-export const ACTIVITY_FACTS_VERSION = "activity-facts-2026-12-03-v3";
+export const ACTIVITY_FACTS_VERSION = "activity-facts-2026-12-04-v4";
 
 const PLAYBACK = "再生・一時停止、1つずつ進む・戻る、スライダーで好きな場面へ移動ができる";
 const ALONE = "この画面の中に、他の学習者とのやり取りはない";
@@ -63,8 +63,18 @@ const IMPLEMENTATION_FACTS: Readonly<Record<string, readonly string[]>> = {
   ]])),
 };
 
-/** Empty for targets that are not a phase (cards, other screens). */
+/** features/learning/practice/PracticeSetPage.tsx (2026-12-04, v4). */
+export const PRACTICE_SET_FACTS: readonly string[] = [
+  "学習した単元の問題を、学習の時と同じ図のまま1問ずつ解き直す",
+  "問題は、初回で間違えた問題と「分からない」と答えた考え方の問題から選ばれている",
+  "1問につき1回答え、すぐに正解か不正解かが表示される。答え直しはない",
+  "解き直しの結果は、単元の理解度の記録には入らない",
+  ALONE,
+];
+
+/** Empty for targets that are not a phase or a practice set (cards, other screens). */
 export function activityFactsFor(targetId: string): readonly string[] {
+  if (targetId.startsWith("practice-set:")) return PRACTICE_SET_FACTS;
   // Longest suffix first: "-code-check" must win over "-check".
   const key = Object.keys(PHASE_ACTIVITY_FACTS)
     .sort((a, b) => b.length - a.length)

@@ -120,7 +120,7 @@ export function resolveReviewMaterial(review: Pick<DailyReview, "courseId" | "ph
 export const reviewUnitName = (courseId: string) => findLearningUnit(courseId)?.title ?? "学習した単元";
 // 前提の正解を必要とする図は元教材の固定スナップショットで再現する。
 // この1問セッションだけ前提を外し、元教材オブジェクトには書き込まない。
-export const singleReviewContent = (material: ReviewMaterial, reviewId: string): AssessmentContent => ({
+export const singleReviewContent = (material: ReviewMaterial, reviewId: string, scope = "daily-review"): AssessmentContent => ({
   version: 1, kind: "kind" in material.question && material.question.kind === "code-blank" ? "code-blank-check" : "diagnostic-check",
-  id: `daily-review:${reviewId}`, questions: [{ ...material.question, requires: null }],
+  id: `${scope}:${reviewId}`, questions: [{ ...material.question, requires: null }],
 } as AssessmentContent);

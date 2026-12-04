@@ -2,13 +2,13 @@
 
 import ChatBubbleOutlineRoundedIcon from "@mui/icons-material/ChatBubbleOutlineRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
-import SendRoundedIcon from "@mui/icons-material/SendRounded";
-import { Alert, Box, Button, Chip, CircularProgress, Drawer, IconButton, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Drawer, IconButton, Typography } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { createAiConsultation, listAiConsultations, type AiConsultationContext } from "@/api/aiConsultation.api";
-import { RobotBust } from "@/app/component/robotBust";
 import { RobotFigure } from "@/app/component/robotFigure";
+
+import { ALDO_CHAT_ACTION_BLUE, ALDO_CHAT_TEXT_BLACK, AldoChatHeader, AldoComposer, AldoMessage, AldoThinking, LearnerMessage } from "./AldoChat";
 
 /**
  * 学習プレイヤー常駐の AI 相談（ステージ1）。
@@ -19,8 +19,8 @@ import { RobotFigure } from "@/app/component/robotFigure";
  * （担保はバックエンドのプロンプト制約と事後チェック）。
  */
 
-const ACTION_BLUE = "#2563eb";
-const TEXT_BLACK = "#111827";
+const ACTION_BLUE = ALDO_CHAT_ACTION_BLUE;
+const TEXT_BLACK = ALDO_CHAT_TEXT_BLACK;
 const ALDO_INTRO =
   "ぼくはアルド。答えは教えられないけど、考え方は一緒に整理できるよ。どこで手が止まっているか、自分の言葉で教えて。";
 
@@ -217,25 +217,16 @@ export function AiConsultationPanel({
         sx={{ zIndex: 1300 }}
         PaperProps={{ sx: { width: "min(430px, 94vw)", display: "flex", flexDirection: "column" } }}
       >
-        <Box sx={{ bgcolor: "#eff6ff", px: 2, pt: 1.5, pb: 1, borderBottom: "1px solid #bfdbfe", flexShrink: 0 }}>
-          <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
-            <RobotBust state="cheer" width={104} height={84} />
-            <Box sx={{ flex: 1, minWidth: 0, pt: 0.5 }}>
-              <Typography sx={{ fontSize: 20, fontWeight: 900, color: TEXT_BLACK }}>アルドに相談</Typography>
-              <Typography sx={{ fontSize: 14, color: TEXT_BLACK }}>答えではなく、考え方を一緒に整理する場所です。</Typography>
-              {phaseLabel ? (
-                <Chip
-                  size="small"
-                  label={`いまの場所: ${phaseLabel}`}
-                  sx={{ mt: 0.75, fontSize: 14, bgcolor: "#ffffff", color: TEXT_BLACK, border: `1px solid ${ACTION_BLUE}` }}
-                />
-              ) : null}
-            </Box>
+        <AldoChatHeader
+          title="アルドに相談"
+          description="答えではなく、考え方を一緒に整理する場所です。"
+          placeLabel={phaseLabel ? `いまの場所: ${phaseLabel}` : null}
+          action={
             <IconButton onClick={() => setOpen(false)} aria-label="相談を閉じる" sx={{ color: TEXT_BLACK }}>
               <CloseRoundedIcon />
             </IconButton>
-          </Box>
-        </Box>
+          }
+        />
 
         {topic ? (
           <Box sx={{ flexShrink: 0, px: 2, py: 1.25, bgcolor: "#fff7ed", borderBottom: "1px solid #fed7aa", display: "flex", gap: 1, alignItems: "flex-start" }}>
@@ -251,14 +242,7 @@ export function AiConsultationPanel({
         ) : null}
 
         <Box ref={listRef} sx={{ flex: 1, minHeight: 0, overflowY: "auto", px: 2, py: 2, display: "flex", flexDirection: "column", gap: 1.5, bgcolor: "#ffffff" }}>
-          <Box sx={{ display: "flex", gap: 1, alignItems: "flex-end" }}>
-            <Box sx={{ width: 36, height: 36, flexShrink: 0 }} aria-hidden>
-              <RobotFigure alt="" state="normal" size="S" grounding="shadow" />
-            </Box>
-            <Box sx={{ bgcolor: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "16px 16px 16px 4px", px: 1.5, py: 1 }}>
-              <Typography sx={{ fontSize: 14, color: TEXT_BLACK }}>{ALDO_INTRO}</Typography>
-            </Box>
-          </Box>
+          <AldoMessage maxWidth="100%">{ALDO_INTRO}</AldoMessage>
 
           {loadingHistory ? (
             <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
@@ -268,67 +252,26 @@ export function AiConsultationPanel({
           ) : null}
 
           {messages.map((message) =>
-            message.role === "assistant" ? (
-              <Box key={message.id} sx={{ display: "flex", gap: 1, alignItems: "flex-end" }}>
-                <Box sx={{ width: 36, height: 36, flexShrink: 0 }} aria-hidden>
-                  <RobotFigure alt="" state="normal" size="S" grounding="shadow" />
-                </Box>
-                <Box sx={{ bgcolor: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "16px 16px 16px 4px", px: 1.5, py: 1, maxWidth: "85%" }}>
-                  <Typography sx={{ fontSize: 14, color: TEXT_BLACK, whiteSpace: "pre-wrap" }}>{message.text}</Typography>
-                </Box>
-              </Box>
-            ) : (
-              <Box key={message.id} sx={{ display: "flex", justifyContent: "flex-end" }}>
-                <Box sx={{ bgcolor: "#2563eb", borderRadius: "16px 16px 4px 16px", px: 1.5, py: 1, maxWidth: "85%" }}>
-                  <Typography sx={{ fontSize: 14, color: "#ffffff", whiteSpace: "pre-wrap" }}>{message.text}</Typography>
-                </Box>
-              </Box>
-            )
+            message.role === "assistant"
+              ? <AldoMessage key={message.id}>{message.text}</AldoMessage>
+              : <LearnerMessage key={message.id}>{message.text}</LearnerMessage>
           )}
 
-          {sending ? (
-            <Box sx={{ display: "flex", gap: 1, alignItems: "flex-end" }} role="status">
-              <Box sx={{ width: 36, height: 36, flexShrink: 0 }} aria-hidden>
-                <RobotFigure alt="" state="thinking" size="S" grounding="shadow" />
-              </Box>
-              <Box sx={{ bgcolor: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "16px 16px 16px 4px", px: 1.5, py: 1, display: "flex", alignItems: "center", gap: 1 }}>
-                <CircularProgress size={16} sx={{ color: ACTION_BLUE }} />
-                <Typography sx={{ fontSize: 14, color: TEXT_BLACK }}>アルドが考え中です。</Typography>
-              </Box>
-            </Box>
-          ) : null}
+          {sending ? <AldoThinking label="アルドが考え中です。" /> : null}
         </Box>
 
         <Box sx={{ flexShrink: 0, borderTop: "1px solid #e5e7eb", px: 2, py: 1.5, bgcolor: "#ffffff" }}>
           {error ? (
             <Alert severity="error" sx={{ mb: 1, fontSize: 14 }}>{error}</Alert>
           ) : null}
-          <Box sx={{ display: "flex", gap: 1, alignItems: "flex-end" }}>
-            <TextField
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey && !(event.nativeEvent as { isComposing?: boolean }).isComposing) {
-                  event.preventDefault();
-                  void send();
-                }
-              }}
-              placeholder="どこで手が止まっているか書いてみて"
-              multiline
-              maxRows={4}
-              fullWidth
-              inputProps={{ style: { fontSize: 14 }, "aria-label": "相談内容" }}
-            />
-            <Button
-              variant="contained"
-              onClick={() => void send()}
-              disabled={sending || !input.trim()}
-              endIcon={<SendRoundedIcon />}
-              sx={{ bgcolor: ACTION_BLUE, fontSize: 14, fontWeight: 800, flexShrink: 0, "&:hover": { bgcolor: "#1d4ed8" } }}
-            >
-              送る
-            </Button>
-          </Box>
+          <AldoComposer
+            value={input}
+            onChange={setInput}
+            onSend={() => void send()}
+            disabled={sending}
+            placeholder="どこで手が止まっているか書いてみて"
+            ariaLabel="相談内容"
+          />
           <Typography sx={{ fontSize: 14, color: TEXT_BLACK, mt: 1 }}>
             アルドは答えやプログラムそのものは出せません。考え方の整理をお手伝いします。
           </Typography>

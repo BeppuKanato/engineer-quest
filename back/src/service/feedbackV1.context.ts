@@ -13,6 +13,9 @@ import type { BigGoalParams } from "./bigGoal.types";
 import type { Action, BigGoalInput, Input, Target } from "./feedbackV1.engine";
 import { currentMaterialUnit, enrichLearningMaterials, phaseLearningDescription,record, relatedCourseIds, selectRelatedEvidence } from "./feedbackMaterials";
 import { buildFeedbackAiConsultations } from "./feedbackConsultationInput";
+import { buildFeedbackExplanations } from "./explanationResponse.service";
+import { sceneGuidance } from "./feedbackGuidance";
+import { ensurePracticeSet, masteredPracticeKeys, selectPracticeQuestions } from "./practiceSet.service";
 
 /**
  * 分析段へ渡す大目標ブロックを組み立てる（Issue #368、実装仕様6.1）。
@@ -20,6 +23,12 @@ import { buildFeedbackAiConsultations } from "./feedbackConsultationInput";
  * 進捗は生成時点の実態データからコード側で計算し直す（部分充足の内訳）。
  * 大目標が無い学習者では null とし、従来どおり目標ブロックなしで生成する。
  */
+/** Objective and level policy of the scene; empty for units without guidance. */
+const guidanceFields = (courseId: string, phaseKey: string | null) => {
+  const guidance = sceneGuidance(courseId, phaseKey);
+  return guidance ? { objective: guidance.objective, allowedLevels: guidance.allowedLevels, levelRationale: guidance.levelRationale, guidanceVersion: guidance.version } : {};
+};
+
 async function buildBigGoalInput(userId: string, completedAt: Date | null): Promise<BigGoalInput | null> {
   // 目標の達成処理はフィードバックより先に実行される。
   // そのため現在のACTIVEが消えていても、同じ完了イベントで閉じた目標を参照する。
@@ -90,13 +99,27 @@ const definitions = [
   ["作ったものを共有する", "成果の説明・知識や工夫の共有", "共有可能な保存コードまたは提出作品がある"],
   ["他の人の投稿へ返信する", "他者への支援・説明を通じた理解の整理", "他者の公開・返信可能投稿がある"],
   ["次のフェーズへ進む", "学習の継続", "現在のフェーズの次のフェーズがある"],
+  // 2026-12-04（所有者指示）: 問題集。中身はコードで選び（practiceSet.service.ts）、LLM は作らない。
+  ["間違えた問題で練習する", "つまずいた問題の解き直しによる理解の確認", "この単元で初回に間違えた問題、またはアルドに「分からない」と答えた概念の問題がある"],
 ];
 export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission" | "create" | "phase" | "unit", eventId: string, frozenExperiment?: Input["experimentV2"]) {
-  const user = await prisma.user.findUnique({ where: { firebaseUid }, include: { hexadResponse: true, experimentAssignments: { where: { experimentKey: HEXAD_FEEDBACK_EXPERIMENT_KEY } } } });
+  const user = await prisma.user.findUnique({ where: { firebaseUid }, include: { hexadResponse: true, experimentAssignments: { where: { experimentKey: HEXAD_FEEDBACK_EXPERIMENT_KEY } }, experimentUnitAssignments: { where: { experimentKey: HEXAD_FEEDBACK_EXPERIMENT_KEY } } } });
   if (!user) throw new AppError(404, "USER_NOT_FOUND", "User not found");
   const assignment = user.experimentAssignments[0];
   if (!assignment) throw new AppError(409, "EXPERIMENT_ASSIGNMENT_REQUIRED", "Experiment assignment required");
-  if (assignment.condition !== "STANDARD" && !user.hexadResponse) throw new AppError(409, "HEXAD_RESPONSE_REQUIRED", "HEXAD required");
+  // Per-unit condition (2026-12-04, owner instruction): for phase/unit events a
+  // unit row overrides the person-level condition, so one learner can receive
+  // different conditions in different units. Units without a row keep the
+  // person-level condition. Unit rows are limited to STANDARD / ROULETTE.
+  const eventCourseId = kind === "unit" ? eventId : kind === "phase" ? eventId.split(":")[0] : null;
+  const unitAssignment = eventCourseId
+    ? (user.experimentUnitAssignments ?? []).find(a => a.courseId === eventCourseId)
+    : undefined;
+  if (unitAssignment && unitAssignment.condition !== "STANDARD" && unitAssignment.condition !== "ROULETTE") {
+    throw new Error("UNIT_CONDITION_NOT_SUPPORTED");
+  }
+  const effectiveCondition = unitAssignment?.condition ?? assignment.condition;
+  if (effectiveCondition !== "STANDARD" && !user.hexadResponse) throw new AppError(409, "HEXAD_RESPONSE_REQUIRED", "HEXAD required");
   const cutoff = new Date();
   let learning: unknown;
   let stageGoals: Input["stageGoals"] = null;
@@ -126,7 +149,7 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     if (kind === "unit") {
       if (!unitRow || unitRow.status !== "COMPLETED") throw new AppError(404, "EVENT_NOT_FOUND", "Completion event not found");
       completionAt = unitRow.completedAt;
-      stageGoals = { current: { phaseKey: null, goal: "単元で確認できた内容を振り返り、次の学習方法を選ぶ" }, next: null };
+      stageGoals = { current: { phaseKey: null, goal: "単元で確認できた内容を振り返り、次の学習方法を選ぶ", ...guidanceFields(courseId, null) }, next: null };
       learning = { id: `unit-event:${courseId}`, unit: { id: course.id, title: course.title, status: unitRow.status }, conceptSnapshot, sequence: phaseSequence, phases };
     } else {
       const [, phaseKey, nextPhaseKey] = eventId.split(":");
@@ -140,7 +163,7 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
       if (nextPhaseKey && nextPhaseKey !== allowedNext) throw new AppError(400, "INVALID_NEXT_PHASE", "Invalid next phase");
       const currentStage = unitDefinition?.phases[phaseIndex];
       const nextStage = unitDefinition?.phases[phaseIndex+1];
-      stageGoals = currentStage ? { current: {phaseKey,goal:currentStage.formalName}, next: nextStage ? {phaseKey:nextStage.id,goal:nextStage.formalName} : null } : null;
+      stageGoals = currentStage ? { current: {phaseKey,goal:currentStage.formalName,...guidanceFields(courseId, phaseKey)}, next: nextStage ? {phaseKey:nextStage.id,goal:nextStage.formalName} : null } : null;
       learning = { id: `phase-event:${courseId}:${phaseKey}`, unit: { id: course.id, title: course.title, status: unitRow?.status ?? "IN_PROGRESS" }, conceptSnapshot, sequence: phaseSequence, phases, currentPhase: { id: phaseKey, stageNumber: unitDefinition?.phases.find(p=>p.id===phaseKey)?.phase ?? null, stageGoal: unitDefinition?.phases.find(p=>p.id===phaseKey)?.formalName ?? null, nextStage: unitDefinition?.phases[phaseIndex+1]?.formalName ?? null, summary: current.summary ?? null } };
     }
   } else {
@@ -223,10 +246,33 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     if (p.userId !== user.id) add(22, p.id, `/quest-board/${encodeURIComponent(p.id)}#reply`,p.title,p.body);
   }
   for (const [id, category] of [[18, "QUESTION"], [19, "ERROR_HELP"], [20, "MEMO"]] as const) add(id, category, `/quest-board/new?category=${category}`);
+  // 問題集（2026-12-04）: フィードバックの対象（フェーズ／単元の完了1回）ごとに
+  // 1つ。完了時刻を含めた sourceKey で固定し、作り直しでも同じ問題集を出す。
+  if ((kind === "phase" || kind === "unit") && completionAt) {
+    const courseId = kind === "unit" ? eventId : eventId.split(":")[0];
+    const currentPhaseKey = kind === "phase" ? eventId.split(":")[1] : null;
+    const unitPhases = conceptDefinitions.find(u => u.courseId === courseId)?.phases.map(p => p.id) ?? [];
+    const reachedPhaseKeys = currentPhaseKey ? unitPhases.slice(0, unitPhases.indexOf(currentPhaseKey) + 1) : unitPhases;
+    const sourceKey = `${kind}:${courseId}${currentPhaseKey ? `:${currentPhaseKey}` : ""}:${completionAt.toISOString()}`;
+    const [explanationRows, masteredKeys] = await Promise.all([
+      prisma.explanationResponse.findMany({ where: { userId: user.id, courseId, createdAt: { lte: cutoff } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { promptId: true, status: true } }),
+      masteredPracticeKeys(user.id, courseId),
+    ]);
+    const phaseRowsForPractice = allPhaseRows.filter(p => p.courseId === courseId);
+    const practice = await ensurePracticeSet(user.id, courseId, sourceKey, () => selectPracticeQuestions({
+      courseId, reachedPhaseKeys, currentPhaseKey, phaseRows: phaseRowsForPractice, explanationRows, masteredKeys,
+    }));
+    if (practice) {
+      const labels = conceptDefinitions.find(u => u.courseId === courseId)?.concepts.flatMap(c => c.questions) ?? [];
+      const items = [...practice.items].sort((a, b) => a.position - b.position);
+      add(24, `practice-set:${practice.id}`, `/practice/${encodeURIComponent(practice.id)}`, `解き直しの問題集（${items.length}問）`,
+        items.map(item => `${labels.find(q => q.phaseKey === item.phaseKey && q.questionId === item.questionId)?.questionLabel ?? item.questionId}（${item.reason === "FIRST_MISS" ? "初回で間違えた問題" : "「分からない」と答えた考え方の問題"}）`).join("、"));
+    }
+  }
   const allActions: Action[] = definitions.map(([label, purpose, condition], i) => ({ id: i + 1, label, purpose, condition, targetIds: targets[i + 1].map(t => t.id) })).filter(a => a.targetIds.length);
   // Phase-result feedback recommends only inside the learning flow: proceed,
   // review a completed phase of this unit, or review with an acquired card.
-  const actions = kind === "phase" ? allActions.filter(a => [23, 4, 9].includes(a.id)) : allActions;
+  const actions = kind === "phase" ? allActions.filter(a => [23, 4, 9, 24].includes(a.id)) : allActions;
   const h = user.hexadResponse;
   const scores: HexadScores | null = h ? {
     Philanthropist: h.philanthropistScore, Socialiser: h.socialiserScore,
@@ -234,18 +280,18 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     Disruptor: h.disruptorScore, Player: h.playerScore,
   } : null;
   // Preserve legacy PERSONALIZED inputs for already assigned / persisted rows.
-  const hexad: Input["hexad"] = assignment.condition === "PERSONALIZED" && h && scores
+  const hexad: Input["hexad"] = effectiveCondition === "PERSONALIZED" && h && scores
     ? { questionnaireVersion: h.questionnaireVersion, scoreRange: [4, 28], scores } : null;
   let experimentV2: Input["experimentV2"];
   if (frozenExperiment) {
-    if (frozenExperiment.condition !== assignment.condition) throw new Error("EXPERIMENT_CONDITION_CHANGED");
+    if (frozenExperiment.condition !== effectiveCondition) throw new Error("EXPERIMENT_CONDITION_CHANGED");
     experimentV2 = frozenExperiment;
-  } else if (assignment.condition === "STANDARD") {
+  } else if (effectiveCondition === "STANDARD") {
     experimentV2 = resolveHexadCondition("STANDARD", null);
-  } else if (assignment.condition === "TOP_1" || assignment.condition === "ROULETTE" || assignment.condition === "MULTI") {
+  } else if (effectiveCondition === "TOP_1" || effectiveCondition === "ROULETTE" || effectiveCondition === "MULTI") {
     if (!scores) throw new AppError(409, "HEXAD_RESPONSE_REQUIRED", "HEXAD required");
     let fixedTop1 = assignment.top1Type as HexadType | null;
-    if (assignment.condition === "TOP_1" && !fixedTop1) {
+    if (effectiveCondition === "TOP_1" && !fixedTop1) {
       const proposed = selectTop1(scores);
       // Concurrent first generation requests must share the SAME persisted tie resolution.
       await prisma.experimentAssignment.updateMany({
@@ -256,7 +302,7 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
       fixedTop1 = stored?.top1Type as HexadType | null ?? null;
       if (!fixedTop1) throw new Error("TOP1_CHOICE_NOT_STORED");
     }
-    experimentV2 = resolveHexadCondition(assignment.condition, scores, fixedTop1);
+    experimentV2 = resolveHexadCondition(effectiveCondition, scores, fixedTop1);
   }
   const historyView = history.map(h => {
     const result = h.result as unknown as { selection?: { actionId: number; targetId: string | null; purpose: string; reason: string; candidates?: { actionId: number | null; targetId: string | null; capabilityId?: string | null; purpose: string; reason: string }[] }; validation?: { actionHref: string | null } } | null;
@@ -290,12 +336,17 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     // 場合はフィールド自体を付けず、入力は従来と完全に同一になる。
     const consultationRows=await prisma.aiConsultation.findMany({where:{userId:user.id,courseId,createdAt:{lte:cutoff}},orderBy:[{createdAt:"asc"},{id:"asc"}],select:{phaseKey:true,userMessage:true,assistantMessage:true,blocked:true,createdAt:true}});
     const aiConsultations=buildFeedbackAiConsultations(consultationRows);
-    learning={...record(learning),...(aiConsultations?{aiConsultations}:{}),relatedConceptHistory:related,relatedHistoryStatus:related.length?"observed":"no-related-answer-evidence",
+    // アルドへの説明（2026-12-04、オーナー指示）: このフェーズの場面でたずねた
+    // 問いへの最新の応答だけを渡す。単元末は問いを出さず、実装の記録を読む。
+    // 何もたずねていなければフィールド自体を付けない。
+    const currentPhaseKey=kind==="phase"?eventId.split(":")[1]:null;
+    const explanations=currentPhaseKey?buildFeedbackExplanations(currentPhaseKey,await prisma.explanationResponse.findMany({where:{userId:user.id,courseId,askedPhaseKey:currentPhaseKey,createdAt:{lte:cutoff}},orderBy:[{createdAt:"asc"},{id:"asc"}],select:{id:true,promptId:true,askedPhaseKey:true,status:true,text:true,createdAt:true}})):undefined;
+    learning={...record(learning),...(aiConsultations?{aiConsultations}:{}),...(explanations?{explanations}:{}),relatedConceptHistory:related,relatedHistoryStatus:related.length?"observed":"no-related-answer-evidence",
       referencePosts:kind==="unit"?unitPosts.map(p=>({id:p.id,courseId:p.courseId,title:p.title,body:p.body,code:p.code,
         comments:p.comments.map(c=>({body:c.body})),role:"参考資料。本人の理解の証拠ではない。"})):[],
       referencePostsStatus:kind!=="unit"?"excluded-during-unit":unitPosts.length?"available":"no-public-posts",
       capturedAt:cutoff.toISOString()};
   }
   const input = prepareEvidenceInput({ learning, targets, actions, hexad, state, bigGoal, stageGoals, experimentV2 });
-  return { input, userId: user.id, condition: assignment.condition };
+  return { input, userId: user.id, condition: effectiveCondition };
 }

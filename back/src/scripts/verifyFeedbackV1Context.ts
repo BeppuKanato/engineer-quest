@@ -1,4 +1,5 @@
 /** 所有者限定クエリと両実験条件の共通入力をメモリfixtureで検証する。 */
+import { sceneGuidance } from "../service/feedbackGuidance";
 import assert from "node:assert/strict";
 import { prisma } from "../lib/prisma";
 import { buildFeedbackV1Context } from "../service/feedbackV1.context";
@@ -29,7 +30,7 @@ async function main() {
     return [{id:"answer",courseId,phaseKey:"bfs-check",targetId:"take-next",sessionId:"tab",eventType:"answer_attempt",clientTimestamp:new Date(1000),serverTimestamp:new Date(1000),
       payload:{correct:false,attempt:1,assessmentId:"bfs-check",assessmentSessionId:"s",assessmentStartedAt:1}}];
   }};
-  for (const name of ["createQuest","knowledgeCard","achievement","questPost","feedbackV1","createQuestFeedback","aiConsultation"]) db[name]={findMany:async()=>[]};
+  for (const name of ["createQuest","knowledgeCard","achievement","questPost","feedbackV1","createQuestFeedback","aiConsultation","explanationResponse"]) db[name]={findMany:async()=>[]}; db.practiceSet={findUnique:async()=>null,create:async()=>{throw new Error("no practice set expected");}}; db.practiceSetItem={findMany:async()=>[]};
   let postQueries=0;
   db.questPost={findMany:async({where}:{where:{visibility:string;courseId:string;createdAt:{lte:Date}}})=>{
     postQueries++;assert.equal(where.visibility,"PUBLIC");assert.equal(where.courseId,courseId);assert(where.createdAt.lte instanceof Date);
@@ -72,7 +73,7 @@ async function main() {
   const analysis:Analysis={currentState:"回答を記録しました",conceptClaims:[],understood:[],needsImprovement:[],uncertain:[],evidence:[{sourceId:"answer",fact:"記録",inference:false}]};
   const prompt=selectionPrompt(standard.input,analysis);
   const selectionInput=JSON.parse(prompt.slice(prompt.lastIndexOf("\n")+1));
-  assert.deepEqual(selectionInput.stageGoals,{current:{phaseKey:"bfs-check",goal:"動きの確認問題"},next:{phaseKey:"bfs-code-mapping",goal:"動きとコードの対応"}});
+  assert.deepEqual(selectionInput.stageGoals,{current:{phaseKey:"bfs-check",goal:"動きの確認問題",...(()=>{const g=sceneGuidance("course-algorithm-breadth-first-search-v1","bfs-check")!;return {objective:g.objective,allowedLevels:g.allowedLevels,levelRationale:g.levelRationale,guidanceVersion:g.version};})()},next:{phaseKey:"bfs-code-mapping",goal:"動きとコードの対応"}});
   assert.equal(analysisPrompt(standard.input),analysisPrompt({...standard.input,stageGoals:null}),"selection-only structure does not change analysis input");
   const learning=standard.input.learning as {conceptSnapshot:{concepts:{state:string}[]}};
   assert.equal(learning.conceptSnapshot.concepts[0].state,"needs_check");

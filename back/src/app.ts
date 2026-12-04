@@ -4,6 +4,8 @@ import feedbackV1Router from "./router/feedbackV1.router";
 import feedbackV1TaskRouter from "./router/feedbackV1Task.router";
 import learningRouter from "./router/learning.router";
 import aiConsultationRouter from "./router/aiConsultation.router";
+import explanationResponseRouter from "./router/explanationResponse.router";
+import practiceSetRouter from "./router/practiceSet.router";
 import developmentMissionRouter from "./router/developmentMission.router";
 import express from 'express';
 import { Request, Response } from 'express';
@@ -63,6 +65,8 @@ app.use('/internal/feedback', feedbackV1TaskRouter);
 app.use('/api/feedback-v1', feedbackV1Router);
 app.use('/api/learning', learningRouter);
 app.use('/api/ai-consultations', aiConsultationRouter);
+app.use('/api/explanations', explanationResponseRouter);
+app.use('/api/practice-sets', practiceSetRouter);
 app.use('/api/development-missions', developmentMissionRouter);
 app.use('/api/big-goals', bigGoalRouter);
 app.use(errorHandler)

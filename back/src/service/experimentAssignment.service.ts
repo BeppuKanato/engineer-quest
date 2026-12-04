@@ -136,3 +136,78 @@ export const setFeedbackAssignmentSlot = async (
   );
   return slot;
 };
+
+/** Conditions a unit row may hold (the unit-level experiment compares these two). */
+export const UNIT_ASSIGNMENT_CONDITIONS = [
+  FeedbackCondition.STANDARD,
+  FeedbackCondition.ROULETTE,
+] as const;
+export type UnitAssignmentCondition = typeof UNIT_ASSIGNMENT_CONDITIONS[number];
+export const isUnitAssignmentCondition = (value: unknown): value is UnitAssignmentCondition =>
+  UNIT_ASSIGNMENT_CONDITIONS.includes(value as UnitAssignmentCondition);
+
+/**
+ * Feedback rows already generated for this learner's phases or unit of one
+ * course. Event keys are `phase:<phase progress id>:...` and
+ * `unit:<unit progress id>:...` (see feedbackV1.service resolveEventKey).
+ */
+export const countUnitFeedback = async (
+  tx: Prisma.TransactionClient,
+  userId: string,
+  courseId: string
+) => {
+  const [phaseRows, unitRow] = await Promise.all([
+    tx.phaseLearningProgress.findMany({ where: { userId, courseId }, select: { id: true } }),
+    tx.unitLearningProgress.findUnique({ where: { userId_courseId: { userId, courseId } }, select: { id: true } }),
+  ]);
+  const prefixes = [
+    ...phaseRows.map((row) => `phase:${row.id}:`),
+    ...(unitRow ? [`unit:${unitRow.id}:`] : []),
+  ];
+  if (!prefixes.length) return 0;
+  return tx.feedbackV1.count({
+    where: { userId, OR: prefixes.map((prefix) => ({ eventKey: { startsWith: prefix } })) },
+  });
+};
+
+/**
+ * Set one unit's condition for one learner (operator use; 2026-12-04 owner
+ * instruction). Refused once feedback exists for that unit, so a learner
+ * never sees two conditions inside one unit. ROULETTE needs a HEXAD response.
+ */
+export const setUnitExperimentCondition = async (
+  userId: string,
+  courseId: string,
+  condition: UnitAssignmentCondition
+) =>
+  prisma.$transaction(
+    async (tx) => {
+      const [user, course, feedbackCount] = await Promise.all([
+        tx.user.findUnique({ where: { id: userId }, select: { id: true, hexadResponse: { select: { id: true } } } }),
+        tx.course.findUnique({ where: { id: courseId }, select: { id: true } }),
+        countUnitFeedback(tx, userId, courseId),
+      ]);
+      if (!user) throw new AppError(404, "USER_NOT_FOUND", "User not found");
+      if (!course) throw new AppError(404, "COURSE_NOT_FOUND", "Course not found");
+      if (feedbackCount > 0) {
+        throw new AppError(409, "UNIT_FEEDBACK_ALREADY_EXISTS", "Feedback already exists for this unit");
+      }
+      if (condition !== FeedbackCondition.STANDARD && !user.hexadResponse) {
+        throw new AppError(409, "HEXAD_RESPONSE_REQUIRED", "HEXAD required");
+      }
+      await ensureHexadFeedbackExperimentAssignment(tx, userId);
+      return tx.experimentUnitAssignment.upsert({
+        where: { userId_experimentKey_courseId: { userId, experimentKey: HEXAD_FEEDBACK_EXPERIMENT_KEY, courseId } },
+        update: { condition, assignedAt: new Date() },
+        create: { userId, experimentKey: HEXAD_FEEDBACK_EXPERIMENT_KEY, courseId, condition },
+      });
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+  );
+
+export const listUnitExperimentConditions = (userId: string) =>
+  prisma.experimentUnitAssignment.findMany({
+    where: { userId, experimentKey: HEXAD_FEEDBACK_EXPERIMENT_KEY },
+    orderBy: { courseId: "asc" },
+    select: { courseId: true, condition: true, assignedAt: true },
+  });

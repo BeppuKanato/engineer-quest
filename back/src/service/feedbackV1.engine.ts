@@ -25,7 +25,7 @@ const adjustmentSchema = z.object({
 });
 export const candidateSchema = z.object({
   nextStep: text, actionLabel: text,
-  actionId: z.number().int().min(1).max(23).nullable(), targetId: z.string().nullable(),
+  actionId: z.number().int().min(1).max(24).nullable(), targetId: z.string().nullable(),
   capabilityId: z.string().nullable(), purpose: text, reason: text,
   personalizationAdjustment: adjustmentSchema.nullable(),
 });
@@ -69,7 +69,7 @@ export const learningCapabilities = [
 // Keep the stored-result schema above compatible with older saved outputs.
 export function selectionGenerationSchema(personalized: boolean) {
   const navigationIds = {
-    actionId: z.number().int().min(1).max(23),
+    actionId: z.number().int().min(1).max(24),
     targetId: text,
   };
   const offlineIds = { actionId: z.null(), targetId: z.null() };
@@ -127,7 +127,7 @@ export type Input = {
   learning: unknown; state: unknown; actions: Action[]; targets: Record<number, Target[]>;
   hexad: null | { questionnaireVersion: string; scoreRange: [number, number]; scores: Record<string, number> };
   bigGoal: BigGoalInput | null;
-  stageGoals?: { current: { phaseKey: string | null; goal: string }; next: { phaseKey: string; goal: string } | null } | null;
+  stageGoals?: { current: { phaseKey: string | null; goal: string; objective?: string; allowedLevels?: { primary: "FT" | "FP" | "FR"; secondary: "FT" | "FP" | "FR" }; levelRationale?: string; guidanceVersion?: string }; next: { phaseKey: string; goal: string } | null } | null;
   /** V2 experiment context is serialized separately from educational input. */
   experimentV2?: HexadDecision;
 };
