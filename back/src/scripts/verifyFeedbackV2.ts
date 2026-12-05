@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v31");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v32");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -143,6 +143,16 @@ const withRealUnowned = {...input,rewardContext:{status:"provided" as const,veri
 ]}};
 assert.throws(() => validateStage2(withRealUnowned,{...composed,inviteText:"実績をすぐに獲得できます。"}), /V2_INVITE_TEXT_REWARD_GUARANTEE/);
 assert.doesNotThrow(() => validateStage2(withRealUnowned,{...composed,inviteText:"どの条件を満たすと実績を得られるか確かめよう。"}));
+for (const field of ["meaningText","inviteText"] as const) {
+  const arm = {...input,condition:"STANDARD" as const,hexadContext:null};
+  const learnerVisible = {...composed,hexadAudit:null,[field]:"手元のスタックの知識カードが役立ちます。"};
+  assert.throws(() => validateStage2(arm,learnerVisible), /TEXT_UNVERIFIED_REWARD_REFERENCE/);
+  assert.throws(() => validateStage2(input,{...learnerVisible,hexadAudit:{appliedTypes:[],rationale:"",slots:{meaning:[],invite:[]}}}), /TEXT_UNVERIFIED_REWARD_REFERENCE/);
+}
+assert.throws(() => validateStage2(ownedCardOnly,{...composed,inviteText:"手元のスタックの知識カードが役立ちます。"}), /TEXT_UNVERIFIED_REWARD_REFERENCE/);
+assert.throws(() => validateStage2(withRealUnowned,{...composed,inviteText:"実績「実装の証・特別版」の条件を確かめよう。"}), /TEXT_UNVERIFIED_REWARD_REFERENCE/);
+assert.doesNotThrow(() => validateStage2(withRealUnowned,{...composed,inviteText:"実績「実装の証」の条件を確かめよう。"}));
+assert.doesNotThrow(() => validateStage2(ownedCardOnly,{...composed,inviteText:"幅優先探索の知識カードを振り返ろう。"}));
 assert.throws(() => validateStage2(input,{...composed,inviteText:"あ".repeat(41)}), /V2_INVITE_TEXT_OVER_40_CHARS/);
 const common = commonFeedbackSchema.parse(composed);
 assert(!("meaningText" in common) && !("inviteText" in common) && !("hexadAudit" in common));
@@ -249,7 +259,7 @@ for (const prompt of [standardFrame, typedFrame]) {
   assert(prompt.includes("スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」"));
 }
 assert.throws(()=>validateStage2(standardFacts,composed),/V2_STANDARD_HEXAD_LEAK/);
-assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v23");
+assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v24");
 const soloCondition = (type: "Socialiser" | "Philanthropist" | "FreeSpirit") =>
   ({...standard, experimentV2:resolveHexadCondition("TOP_1",{...scores,[type]:28},type)});
 const soloFrame = async (type: "Socialiser" | "Philanthropist" | "FreeSpirit", meaningText: string, inviteText: string) =>
@@ -269,6 +279,18 @@ const helpTransfer = await soloFrame("Philanthropist",
 assert.deepEqual(socialTransfer.composedFeedback.hexadAudit?.slots,{meaning:["Socialiser"],invite:["Socialiser"]});
 assert.deepEqual(helpTransfer.composedFeedback.hexadAudit?.slots,{meaning:["Philanthropist"],invite:["Philanthropist"]});
 assert.deepEqual(socialTransfer.composedFeedback.recommendations,helpTransfer.composedFeedback.recommendations);
+const phantomCard = "手元のスタックの知識カードが役立ちます。";
+const playerWithoutCard = await generateFeedbackV2({...standard,experimentV2:resolveHexadCondition("TOP_1",{...scores,Player:28},"Player")}, async stage => ({
+  output: stage === "support" ? plan : stage === "compose" ? common : {
+    meaningText:phantomCard,inviteText:phantomCard,
+    hexadAudit:{appliedTypes:[],rationale:"適応なし",slots:{meaning:[],invite:[]}},
+  },
+  model:"scripted",responseId:"empty-audit-reward-regression",usage:null,
+}));
+assert.notEqual(playerWithoutCard.composedFeedback.meaningText,phantomCard);
+assert.notEqual(playerWithoutCard.composedFeedback.inviteText,phantomCard);
+assert(playerWithoutCard.adaptationLimits.includes("MEANING_TEXT_UNVERIFIED_REWARD_REFERENCE"));
+assert(playerWithoutCard.adaptationLimits.includes("INVITE_TEXT_UNVERIFIED_REWARD_REFERENCE"));
 const badFreeSpirit = await soloFrame("FreeSpirit",
   "現在のノードに1を足す考え方が役立ちます。","書き始め方を選んで確かめられます。");
 assert.deepEqual(badFreeSpirit.composedFeedback.hexadAudit?.appliedTypes,[]);
@@ -279,6 +301,7 @@ for (const prompt of [standardFrame, typedFrame]) {
   assert(prompt.includes("現在のノードそのものではなくその距離"));
   assert(prompt.includes("学習者が共通本文か共通通知で既に知れる事実だけ"));
   assert(prompt.includes("相手の存在や反応を仮定せず"));
+  assert(prompt.includes("improvementに残った疑問や、推薦先でこれから行う確認を解決済みと書かない"));
 }
 
 const multi: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("MULTI",scores)};
@@ -345,7 +368,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v31 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v32 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });

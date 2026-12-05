@@ -99,7 +99,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // See docs/feedback-unit-route-2026-12-04.md.
 // v28 (2026-12-05): canonical route progress in the shared current-state line.
 // v31: ground value transfer in shared learning facts (not feature IDs).
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v31";
+// v32: frame-only checks for unsupported reward references and completed-learning claims.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v32";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -650,7 +651,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
   return [
     ...stage2Persona(input.condition),
     "最終段階。commonFeedbackは完成済みの文章であり、書き換えない。この文章に添える意味づけ（meaningText）と誘い（inviteText）の2つだけを作成する。",
-    "meaningText：称賛（praise）の直後に置く一文（80字以内）。commonFeedbackに書かれた、今回終えた学習の価値を伝える。",
+    "meaningText：称賛（praise）の直後に置く一文（80字以内）。過去にできた・分かった・確かめたと言えるのは、commonFeedbackの称賛または強みに明記された事実だけ。improvementに残った疑問や、推薦先でこれから行う確認を解決済みと書かない。完了が確かな部分から始め、その先の価値は可能性として示す。",
     "称賛から意味づけへは、今回の具体的な行動や判断を短く受けて、それが何に役立つかを伝える。称賛や強みを言い換えただけの文、新しい話題の付け足し、どの場面にも使える抽象的な文にしない。",
     "inviteText：推薦する行動の見出しになる一文（40字以内）。行動の中身はnextStepTextが担うので、その行動で何が分かる、確かめられる、試せるのかを具体的に伝える。行動や目標を繰り返すだけの指示にしない（例：「図の動きとコードを結びつけましょう」ではなく、事実が合えば「図で追えた順番が、コードのどこで決まるか分かります」）。",
     "価値は、framingまたはhexadContextの方向に沿い、今回の学習や承認済みの行動で確かめられる具体的な技能・考え方に結びつける。その場で可能な操作や実際に起きたことと、将来にもつながりうる価値とを区別し、後者を操作や成果として断定しない。",
@@ -660,13 +661,13 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     "学んだ具体的な考え方が別の場面でも役立ちうることは、今そこに人や機能があるという事実ではない。元の技能と使い道に自然なつながりがある場合だけ、可能性として価値を示す。根拠が弱ければ無理に適応せず、同じ長さの自然で具体的な学習上の価値を伝え、該当スロットの監査を空にする。",
     "一人で学ぶ場面でも、今回の技能が誰かのつまずきを解く手がかりになりうることや、異なる考えを理解するよりどころになりうることは、その技能に結びつく限り価値として扱える。実際に教えた・交流したと書かず、相手の存在や反応を仮定せず、共有・会話を新しい行動として求めない。アルドは人ではない。",
     "新しい手順、条件、実績名、機能、人の存在など行動判断に必要な情報をスロットで初めて伝えない。必要な事実はcommonFeedbackかsharedActionNoticesにあり、ここでは新しい情報ではなく、その価値を伝える。",
-    "XP・報酬ポイント・レベルには言及しない。獲得済みのカードを新しい獲得として書かない。AI相談を他者交流やノーヒント支援と書かない。投稿への反応や他者に役立ったことを約束しない。",
+    "XP・報酬ポイント・レベルには言及しない。知識カード・実績の名、所持、利用、獲得は、共通通知にある同じ対象と状態だけを使う。関連しそうなカードを作らない。獲得済みのカードを新しい獲得として書かない。AI相談を他者交流やノーヒント支援と書かない。投稿への反応や他者に役立ったことを約束しない。",
 
     "どの単元にもそのまま付けられる決まり文句を避け、commonFeedbackにある具体的な場面・処理・考え方に結びつける。2つの文で同じことを繰り返さない。同じタイプでも、場面ごとのつまずきや判断の違いを中心に据え、型で決まった語尾や価値の例を別場面に使い回さない。",
     "学習の記録から分からない難しさ、努力、考え方（暗記かどうかなど）を断定しない。存在しない機能・報酬・他者を作らず、新しい課題や手順を加えない。commonFeedbackと矛盾させない。",
     ...(personalized ? [
       "hexadContextで与えられたタイプの価値だけを使う。学習者がその価値観を持つとは断定しない。",
-      "各スロットを別々に読み、タイプ名・得点・監査を隠しても、具体的な動機づけの違いが文だけで分かるか確かめる。普通の学習上の利点と言い換え程度の差しかないなら、学習上の利点を自然に伝えて監査を空にする。誘いの根拠を、意味づけにも使えるとはみなさない。",
+      "各スロットを別々に読み、タイプ名・得点・監査を隠しても、具体的な動機づけの違いが文だけで分かるか確かめる。普通の学習上の利点と言い換え程度の差しかないなら、学習上の利点を自然に伝えて監査を空にする。誘いの根拠を、意味づけにも使えるとはみなさない。二欄で同じ利益を言い換えただけなら、二つの独立した適応として監査しない。",
       "hexadAudit.appliedTypesには実際に反映したタイプを、hexadAudit.slotsには意味づけ（meaning）と誘い（invite）それぞれに反映したタイプを記録する。appliedTypesは両者の和集合と一致させる。単一タイプ条件では指定されたタイプ以外を記録しない。適応が難しいスロットは空配列とし、rationaleに理由を書く。MULTIでも同じ。",
     ] : ["hexadAuditはnullとする。"]),
     JSON.stringify({
@@ -713,6 +714,24 @@ function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeo
   const mentionsCardAcquisition = /知識カード.{0,14}(?:獲得でき|手に入|増え|得ら)|(?:新たに|新しい).{0,8}知識カード.{0,14}(?:獲得|得)/u.test(compact);
   if (mentionsCardAcquisition || (claimsAcquisition && (!rewards.length || !rewards.some(r => !r.acquired))))
     return `${prefix}_TEXT_UNVERIFIED_REWARD`;
+  // The same verified rows generate learner-visible notices in BOTH arms.
+  // A verified category does not authorize a new title: names adjacent to a
+  // reward kind and qualified card/reward phrases must use the exact known name.
+  const knownNames = rewards.map(r => r.rewardName.normalize("NFKC").trim())
+    .filter(Boolean).sort((a,b) => b.length - a.length);
+  const cardReference = /知識カード/u.test(compact);
+  const otherRewardReference = /実績|バッジ|報酬|獲得物/u.test(compact);
+  const refIsVerified = (!cardReference || rewards.some(r => r.conditionCode === "OWNED_CARD"))
+    && (!otherRewardReference || rewards.some(r => r.conditionCode !== "OWNED_CARD"));
+  const unrecognized = knownNames.reduce((value, name) => value.replaceAll(name, "\u0000"), compact);
+  const namedReward = /(?:知識カード|実績|バッジ|報酬|獲得物)(?:の)?[「『]([^」』]+)[」』]|[「『]([^」』]+)[」』](?:の)?(?:知識カード|実績|バッジ|報酬|獲得物)/gu;
+  const newName = [...compact.matchAll(namedReward)].some(m => !knownNames.includes((m[1] ?? m[2]).trim()));
+  const newQualifiedCard = /([\p{L}\p{N}ー]{1,32})の知識カード/gu;
+  const unexpectedQualifier = [...unrecognized.matchAll(newQualifiedCard)].some(match => !["手元", "既存", "獲得済み", "所持済み"].includes(match[1]));
+  const unsupportedPossession = /(?:手元|獲得済み|すでに持っている).{0,10}(?:実績|バッジ|報酬|獲得物)/u.test(compact)
+    && !rewards.some(r => r.acquired && r.conditionCode !== "OWNED_CARD");
+  if (!refIsVerified || newName || unexpectedQualifier || unsupportedPossession)
+    return `${prefix}_TEXT_UNVERIFIED_REWARD_REFERENCE`;
   if (claimsAcquisition && (
     slot === "meaning" || !/条件(?:を(?:満た|確認)|の先)|達成す(?:れば|ると)|クリアす(?:れば|ると)/u.test(compact)
     || /(?:すぐ|必ず|今回の(?:閲覧|設定)だけ)/u.test(compact)))
