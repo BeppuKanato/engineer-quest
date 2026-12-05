@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v37");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v38");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -111,6 +111,7 @@ assert(!commonPrompt.includes("reasonTextは2文で書く") && commonPrompt.incl
   "reasonText carries the record-based reason only (v21)");
 assert(commonPrompt.includes("新しい機能・報酬・他者の存在を作らない"));
 assert(commonPrompt.includes("同じ設問の図・コード・解説で関係が確認できる場合だけ"));
+assert(commonPrompt.includes("先に入れたものを先に取り出す（FIFO）"));
 const temporalEvidenceRule = "初回・再試行・直近のどの記録かを区別する";
 assert(stage1Prompt(base, candidates).includes(temporalEvidenceRule));
 assert(stage1Prompt(base, candidates).includes("全体のやり直しは、範囲を絞った確認より適する根拠がある場合だけ"));
@@ -260,7 +261,7 @@ for (const prompt of [standardFrame, typedFrame]) {
   assert(prompt.includes("スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」"));
 }
 assert.throws(()=>validateStage2(standardFacts,composed),/V2_STANDARD_HEXAD_LEAK/);
-assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v27");
+assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v28");
 const soloCondition = (type: "Socialiser" | "Philanthropist" | "FreeSpirit") =>
   ({...standard, experimentV2:resolveHexadCondition("TOP_1",{...scores,[type]:28},type)});
 const soloFrame = async (type: "Socialiser" | "Philanthropist" | "FreeSpirit", meaningText: string, inviteText: string) =>
@@ -276,7 +277,7 @@ const socialTransfer = await soloFrame("Socialiser",
   "残す側の判断は、異なる着眼点を比べるよりどころになります。");
 const helpTransfer = await soloFrame("Philanthropist",
   "比較の着眼点は、残す側に迷う人の手がかりになります。",
-  "残す側を決める根拠は、同じ疑問を解く助けになります。");
+  "残す側を決める根拠は、同じ疑問で迷う人の助けになります。");
 assert.deepEqual(socialTransfer.composedFeedback.hexadAudit?.slots,{meaning:["Socialiser"],invite:["Socialiser"]});
 assert.deepEqual(helpTransfer.composedFeedback.hexadAudit?.slots,{meaning:["Philanthropist"],invite:["Philanthropist"]});
 assert.deepEqual(socialTransfer.composedFeedback.recommendations,helpTransfer.composedFeedback.recommendations);
@@ -413,8 +414,23 @@ const badPhil = {...goodPhil,meaningText:"隣の情報がないときの処理�
 await assert.rejects(()=>practiceFrame(philInput,badPhil,collectIssues),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
 assert(activeIssues.includes("MEANING_TEXT_UNRESOLVED_TOPIC_ASSERTED_AS_LEARNED"));
 assert.equal((await practiceFrame(philInput,goodPhil)).composedFeedback.inviteText,goodPhil.inviteText);
-const validAdjacentMeaning = "コードの流れを整理できたことは、隣の情報がないときの処理を次に見直す土台になります。";
+const validAdjacentMeaning = "コードの流れを整理できた視点は、隣の情報がない処理で迷う人が後で見直す土台になります。";
 assert.equal((await practiceFrame(philInput,{...goodPhil,meaningText:validAdjacentMeaning})).composedFeedback.meaningText,validAdjacentMeaning);
+const genericPhilInvite = "隣がないときの進み方が、同じ疑問を解く手がかりになります。";
+const philRetryPrompts:string[] = [];
+const retriedPhil = await generateFeedbackV2(philInput,async(stage,prompt)=>{
+  if(stage==="frame") philRetryPrompts.push(prompt);
+  return {output:stage==="support" ? practicePlan : stage==="compose" ? practiceCommon
+    : philRetryPrompts.length===1 ? {...goodPhil,inviteText:genericPhilInvite}
+    : {...goodPhil,meaningText:"処理で迷う人が、別の資料を読む助けになります。"},
+    model:"scripted",responseId:"v38-phil-retry",usage:null};
+});
+assert.equal(retriedPhil.composedFeedback.meaningText,goodPhil.meaningText);
+assert.equal(retriedPhil.composedFeedback.inviteText,goodPhil.inviteText);
+assert.equal(philRetryPrompts.length,2);
+assert(philRetryPrompts[1].includes("INVITE_PHILANTHROPIST_BENEFICIARY_REQUIRED"));
+assert(!philRetryPrompts[1].includes("MEANING_PHILANTHROPIST_BENEFICIARY_REQUIRED"));
+assert.equal(philRetryPrompts[0].split("\n").at(-1),philRetryPrompts[1].split("\n").at(-1));
 const neutralOnBadFact = await practiceFrame(practiceStandard,{...badPhil,hexadAudit:null});
 assert.notEqual(neutralOnBadFact.composedFeedback.meaningText,badPhil.meaningText);
 const quotedEvidence = "「キューから次に取り出すのはどれ？」を自分で判断できたのは、順番を追う力がついた証です。";
@@ -545,7 +561,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v37 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v38 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });

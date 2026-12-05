@@ -193,8 +193,12 @@ function scriptCall(scene: Scene): V2LlmCall {
   return async stage=>{
     const profile=stage==="frame" ? ["STANDARD",...HEXAD_TYPES][frame++] : null;
     const output=stage==="support" ? support : stage==="compose" ? compose : {
-      meaningText:profile==="Player" ? "集めた知識カードで探索の手順を振り返れるようになりました。" : "探索の手順を振り返る手がかりになりました。",
-      inviteText:profile==="Player" ? "手元の知識カードで探索の順序を確かめよう。" : "次の場面で探索の順序を確かめよう。",
+      meaningText:profile==="Player" ? "集めた知識カードで探索の手順を振り返れるようになりました。"
+        : profile==="Philanthropist" ? "確認した探索の順序は、取り出し順に迷う人の助けにもなります。"
+        : "探索の手順を振り返る手がかりになりました。",
+      inviteText:profile==="Player" ? "手元の知識カードで探索の順序を確かめよう。"
+        : profile==="Philanthropist" ? "探索の順序が分かれば、同じところで迷う人の助けになります。"
+        : "次の場面で探索の順序を確かめよう。",
       hexadAudit:profile==="STANDARD" || !profile ? null : {appliedTypes:[profile],rationale:"構造だけを確認する自動テスト用の値です。",slots:{meaning:[profile],invite:[profile]}},
     };
     return {output,model:"SCRIPTED_FIXTURE",responseId:`${scene.caseId}-${stage}-${profile??""}`,usage:null};

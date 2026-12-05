@@ -105,7 +105,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v35: reject non-prose and standalone quoted questions in framing only.
 // v36: verified contextual reward and observed-strength framing.
 // v37: make the verified reward reference explicit in Player invitations.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v37";
+// v38: distinguish helping a future learner from generic learning utility.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v38";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -674,6 +675,7 @@ export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
     "nextGoalText：改善（なければ強み）の先にある到達点として、次にできるようになることを一文で示す。画面や教材への移動、手順、理由は書かない。",
     "recommendations：nextStepTextは具体的な行動から書き始める。最初の一文で、何を開き・何を解き・何を確かめるのかが分かる形にし、目標や現在地の言い換え、前置きから始めない。行動の後に、取り組みで注目する点（着眼点）を続ける。reasonTextには、その行動がなぜ役立つかを、改善（なければ強み）の内容と学習記録を受けて書く（例：強みで確認した規則を広げるため、改善で崩れた箇所を確かめ直すため）。reasonText全体は120字以内を目安とする。目標や手順をそのまま言い換えただけの理由にしない。",
     "【教材の正確さ】",
+    "幅優先探索のキューから取り出す操作は、先に入れたものを先に取り出す（FIFO）。近い場所から広がるのは結果であって、取り出すたびに距離を比較して選ぶ規則とは書かない。隣接リストのキーが未登録という設問の条件は、グラフ上に隣接する場所がないという主張に置き換えない。",
     "前のノードや操作の起点は、その回答と同じ設問の図・コード・解説で関係が確認できる場合だけ明記する。別の設問・回答・例をつなぎ合わせて出発点や辺を推測しない。確認できなければ、正しい規則と学習者が選んだ対象を伝え、起点は書かない。",
     "図やコードの処理は、何をいつ行うかを区別する。候補に入れることと取り出して調べることは別の操作。まだ調べていない場所を次に取り出すなら「スタックに残っていた場所を取り出す」と書き、前に調べた場所に移ったかのように「戻る」と書かない。DFSの隣を逆順で積む処理は、積む順とあとで末尾から取り出す順の関係として説明し、reversed(...)とstack.pop()の呼び出し順を入れ替える話にしない。",
     "単元終了ではappContext.finalImplementationTestがあれば、最後に実行したテストのうち確認できた件数と通過件数として扱う。全件通過なら成果を称賛する。この値は全試行や未実行の入力には当てはまらない。nullなら完了とテストの内訳を混同しない。以前の誤答は時点を明示し、通過だけからコードの修正箇所や理解の定着を断定しない。初回の失敗と再試行の結果が両方観測できる場合は、その違いを伝えてよい。",
@@ -723,6 +725,9 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
       "hexadAudit.appliedTypesには実際に反映したタイプを、hexadAudit.slotsには意味づけ（meaning）と誘い（invite）それぞれに反映したタイプを記録する。appliedTypesは両者の和集合と一致させる。",
       ...(required ? [
         "指定された同じ一タイプの具体的な価値を両方の文に必ず示し、両方の監査スロットにそのタイプだけを記録する。事実を増やさずに、その価値が読める表現を探す。表現の多少のぎこちなさより、価値の違いが読み手に伝わることと事実が正確であることを優先する。",
+        ...(required === "Philanthropist" ? [
+          "Philanthropistの各欄を単独で読んでも、何の学習上の判断が、同じ点で困る別の学習者などの理解をどう助けうるかが分かるようにする。「疑問を解く手がかり」だけでは誰のためか不明なので、援助を受けうる人を文の中で示す。実際の相手の存在・交流・助けた結果は断定しない。",
+        ] : []),
         ...(playerRewards.length ? [
           "Playerの両欄には、下記の確認済み対象を指す表で指定した語（literal）またはかぎ括弧つきの実際の名称（exactTitle）を、文章の中に必ず入れる。IDやタイプ名は表示文に書かない。同じ報酬を指す語は両欄に繰り返してよい。重ねないのは価値づけの中身であって、報酬名ではない。「手応え」や「準備」だけでは報酬への言及にならない。",
           "使用できる報酬：" + JSON.stringify(playerRewards),
@@ -734,6 +739,9 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
           "前回の検証項目：" + repair.issues.join("、") + "。指摘された欄を、指定タイプの動機づけを保ったまま直す。文が長い・複数ある場合は、価値の中心を残して一文にまとめる。括弧や引用の内側の句読点は外側の文を終えない。根拠のない情報は削り、共通本文・推薦・条件は変えない。",
           ...(repair.issues.some(i => i.endsWith("_PLAYER_REWARD_REFERENCE_REQUIRED")) ? [
             "PLAYER_REWARD_REFERENCE_REQUIREDの欄は、上のIDで示した確認済みの同じ報酬に言及する語（literalまたはexactTitle）が文章に無かった。その欄に指定語を加え、事実を変えず、実績に備えるための具体的な価値を一文で示す。",
+          ] : []),
+          ...(repair.issues.some(i => i.endsWith("_PHILANTHROPIST_BENEFICIARY_REQUIRED")) ? [
+            "PHILANTHROPIST_BENEFICIARY_REQUIREDの欄は、誰の理解の役に立つ可能性があるかが文中に無かった。元の学習内容を変えず、助けになりうる相手を短く示す。交流・共有を新たな行動として求めない。",
           ] : []),
           "すでに適合した欄はそのまま返す：" + JSON.stringify(repair.keep),
         ] : []),
@@ -906,6 +914,11 @@ function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedb
       if (assertsUnresolved)
         return `${prefix}_TEXT_UNRESOLVED_TOPIC_ASSERTED_AS_LEARNED`;
     }
+    // Intended as a lexical presence check, not verification of a peer
+    // or proof of motivational quality. A hypothetical beneficiary counts.
+    if (requiredFrameType(input) === "Philanthropist"
+        && !/(?:誰か|他(?:の人|者|の学習者)|別の学習者|相手|仲間|初学者|学び始めた人|同級生|後輩|(?:迷|困|つまず|悩|見失|学んでい|学習してい|間違えた|取り組む|分からない|わからない)[^。！？、]{0,10}人)/u.test(compact))
+      return `${prefix}_PHILANTHROPIST_BENEFICIARY_REQUIRED`;
     if (requiredFrameType(input) === "Player") {
       const context = input.rewardContext;
       const rewards = [...context.verifiedActionLinkedRewards, ...(context.verifiedContextReward ? [context.verifiedContextReward] : [])];
