@@ -2,6 +2,7 @@
  * Stage 1 has NO HEXAD; Stage 2 uses the frozen diagnosis and approved candidates
  * for the common text, then a separate call writes the two framed slots.
  */
+import { createHash } from "node:crypto";
 import OpenAI from "openai";
 import { z } from "zod";
 import { zodTextFormat } from "openai/helpers/zod";
@@ -299,6 +300,12 @@ export function stage1Prompt(input: FeedbackV2Input, candidates: ResolvedCandida
         ({candidateId,actionLabel,targetName,learningContent,executionDescription})),
     }),
   ].join("\n");
+}
+
+/** Cached support/common outputs belong to the entire original problem and
+ * candidate registry, not just a positional ID like C1. */
+export function feedbackPlanningKey(input: FeedbackV2Input): string {
+  return createHash("sha256").update(stage1Prompt(input, availableFeedbackCandidates(input))).digest("hex");
 }
 
 export function validateStage1(input: FeedbackV2Input, output: SupportPlanResult, candidates: ResolvedCandidate[]) {
@@ -754,6 +761,7 @@ export async function generateFeedbackV2(
   const input = prepareEvidenceInput(savedInput) as FeedbackV2Input;
   if (!input.experimentV2) throw new Error("V2_EXPERIMENT_CONTEXT_REQUIRED");
   const candidates = availableFeedbackCandidates(input);
+  const planningKey = feedbackPlanningKey(input);
   const run = async (stage: V2LlmStage, prompt: string, schema: ZodTypeAny) => {
     const started = Date.now();
     try {
@@ -787,7 +795,7 @@ export async function generateFeedbackV2(
     await log({
       stage: "support-plan-validated",
       promptVersion: FEEDBACK_V2_STAGE1_PROMPT_VERSION,
-      plan: { schemaVersion, supportPlan, approvedCandidates },
+      planningKey, plan: { schemaVersion, supportPlan, approvedCandidates },
       discardedEvidenceIds: supported.discardedEvidenceIds,
     });
   }
@@ -799,7 +807,7 @@ export async function generateFeedbackV2(
   // Validate the common text as a STANDARD result BEFORE it can be frozen.
   validateStage2({ ...compositionInput, condition: "STANDARD", hexadContext: null },
     { ...common, meaningText: "-", inviteText: "-", hexadAudit: null });
-  await log(validatedCommon ? { stage: "common-text-reused", promptVersion: FEEDBACK_V2_PROMPT_VERSION } : { stage: "common-text-validated", promptVersion: FEEDBACK_V2_PROMPT_VERSION, common });
+  await log(validatedCommon ? { stage: "common-text-reused", promptVersion: FEEDBACK_V2_PROMPT_VERSION } : { stage: "common-text-validated", promptVersion: FEEDBACK_V2_PROMPT_VERSION, planningKey, common });
   const rawSlots = framedSlotsSchema.parse(await run("frame", framePrompt(compositionInput, common), framedSlotsSchema));
   const { slots, limits } = repairFrame(compositionInput, common, rawSlots);
   const composed = validateStage2(compositionInput, composedFeedbackSchema.parse({ ...common, ...slots }));

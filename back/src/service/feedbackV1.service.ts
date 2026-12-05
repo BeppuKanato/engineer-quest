@@ -3,13 +3,13 @@ import { prisma } from "../lib/prisma";
 import { AppError } from "../error/appError";
 import { buildFeedbackV1Context } from "./feedbackV1.context";
 import { generate, validateSelection, type Input } from "./feedbackV1.engine";
-import { generateFeedbackV2, supportPlanSchema, commonFeedbackSchema, FEEDBACK_V2_STAGE1_PROMPT_VERSION, FEEDBACK_V2_PROMPT_VERSION, type CommonFeedback, type FeedbackV2Input, type SupportPlanResult } from "./feedbackV2.engine";
+import { generateFeedbackV2, feedbackPlanningKey, supportPlanSchema, commonFeedbackSchema, FEEDBACK_V2_STAGE1_PROMPT_VERSION, FEEDBACK_V2_PROMPT_VERSION, type CommonFeedback, type FeedbackV2Input, type SupportPlanResult } from "./feedbackV2.engine";
 import { enqueueFeedbackTask, tasksEnabled, type FeedbackTaskPayload } from "./feedbackV1.tasks";
 const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v));
 /** Only a fully validated plan from this same feedback event and prompt version
  * may be reused. The saved input remains frozen across attempts.
  */
-async function reusableStage1(feedbackId: string): Promise<SupportPlanResult | undefined> {
+async function reusableStage1(feedbackId: string, planningKey: string): Promise<SupportPlanResult | undefined> {
   const record = await prisma.feedbackV1Call.findFirst({
     where: {
       feedbackId,
@@ -23,18 +23,18 @@ async function reusableStage1(feedbackId: string): Promise<SupportPlanResult | u
   const audit = entry as Record<string, unknown>;
   // The validated-plan log entry carries the Stage 1 prompt version (the
   // engine logs each stage under its own version since the v19 integration).
-  if (audit.promptVersion !== FEEDBACK_V2_STAGE1_PROMPT_VERSION) return undefined;
+  if (audit.promptVersion !== FEEDBACK_V2_STAGE1_PROMPT_VERSION || audit.planningKey !== planningKey) return undefined;
   const parsed = supportPlanSchema.safeParse(audit.plan);
   return parsed.success ? parsed.data : undefined;
 }
-async function reusableCommon(feedbackId: string): Promise<CommonFeedback | undefined> {
+async function reusableCommon(feedbackId: string, planningKey: string): Promise<CommonFeedback | undefined> {
   const record = await prisma.feedbackV1Call.findFirst({
     where: { feedbackId, data: { path: ["stage"], equals: "common-text-validated" } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { data: true },
   });
   const entry = record?.data;
-  if (!entry || typeof entry !== "object" || Array.isArray(entry) || entry.promptVersion !== FEEDBACK_V2_PROMPT_VERSION) return undefined;
+  if (!entry || typeof entry !== "object" || Array.isArray(entry) || entry.promptVersion !== FEEDBACK_V2_PROMPT_VERSION || entry.planningKey !== planningKey) return undefined;
   const parsed = commonFeedbackSchema.safeParse(entry.common);
   return parsed.success ? parsed.data : undefined;
 }
@@ -45,15 +45,28 @@ const generateForExperiment = async (
   feedbackId?: string,
 ) => {
   if (generator === generate && input.experimentV2) {
-    const previous = feedbackId ? await reusableStage1(feedbackId) : undefined;
-    return generateFeedbackV2(input as FeedbackV2Input, undefined, log, previous, previous && feedbackId ? await reusableCommon(feedbackId) : undefined);
+    const v2Input = input as FeedbackV2Input;
+    const key = feedbackPlanningKey(v2Input);
+    const previous = feedbackId ? await reusableStage1(feedbackId, key) : undefined;
+    return generateFeedbackV2(v2Input, undefined, log, previous, previous && feedbackId ? await reusableCommon(feedbackId, key) : undefined);
   }
   return generator(input, undefined, log);
 };
-function validateGeneratedSelection(input: Input, result: Awaited<ReturnType<typeof generateForExperiment>>) {
+function validateGeneratedSelection(input: Input, result: Awaited<ReturnType<typeof generateForExperiment>>, original?: Input) {
   const validation = validateSelection(input, result.selection);
   const composed = (result as { composedFeedback?: { recommendations: { candidateId: string }[] } }).composedFeedback;
   if (composed) {
+    if (original) {
+      for (const c of result.selection.candidates ?? [result.selection]) {
+        if (!c.actionId) continue;
+        const before = original.targets[c.actionId]?.find(t => t.id === c.targetId);
+        const after = input.targets[c.actionId]?.find(t => t.id === c.targetId);
+        if (before?.name !== after?.name || before?.learningContent !== after?.learningContent
+          || JSON.stringify(before?.facts?.achievement, ["conditionText","conditionCode","courseId","phaseKey","conditionUnitIds","acquired"]) !==
+            JSON.stringify(after?.facts?.achievement, ["conditionText","conditionCode","courseId","phaseKey","conditionUnitIds","acquired"]))
+          throw new Error("TARGET_NOT_AVAILABLE: recommendation facts changed");
+      }
+    }
     // Keep short, code-issued candidate IDs in the UI even after refreshing URL availability.
     composed.recommendations.forEach((candidate, i) => {
       if (validation.candidates[i]) validation.candidates[i].candidateId = candidate.candidateId;
@@ -189,7 +202,7 @@ export async function feedbackV1(firebaseUid: string, kind: FeedbackV1Kind, even
         }, id);
         // Recheck access and execution constraints after generation; never trust a model URL.
         const fresh = await buildFeedbackV1Context(firebaseUid, kind, eventId, context.input.experimentV2);
-        result.validation = validateGeneratedSelection({ ...fresh.input, hexad: context.input.hexad }, result);
+        result.validation = validateGeneratedSelection({ ...fresh.input, hexad: context.input.hexad }, result, context.input);
         await prisma.feedbackV1.update({ where: { id, status: "GENERATING" }, data: { status: "COMPLETED", result: json(result), generatedAt: new Date() } });
       } catch (error) {
         await prisma.feedbackV1.update({ where: { id }, data: { status: "FAILED", failureCode: error instanceof Error ? error.message : "GENERATION_FAILED" } });
@@ -263,10 +276,11 @@ export async function processFeedbackV1Task(
     // with a refreshed context instead of failing the row: the new attempt
     // recommends against current targets. A second TARGET_NOT_AVAILABLE
     // failure keeps the existing terminal outcome (see the catch below).
-    let result = await generateForExperiment(savedInput, generator, logCall, row.id);
+    let generationInput = savedInput;
+    let result = await generateForExperiment(generationInput, generator, logCall, row.id);
     const validateAgainstFresh = async () => {
       const fresh = await buildFeedbackV1Context(row.user.firebaseUid, payload.kind, payload.eventId, savedInput.experimentV2);
-      return validateGeneratedSelection({ ...fresh.input, hexad: savedInput.hexad }, result);
+      return validateGeneratedSelection({ ...fresh.input, hexad: savedInput.hexad }, result, generationInput);
     };
     try {
       result.validation = await validateAgainstFresh();
@@ -277,8 +291,8 @@ export async function processFeedbackV1Task(
         previousFailureCode: "TARGET_NOT_AVAILABLE",
       }) } });
       const refreshed = await buildFeedbackV1Context(row.user.firebaseUid, payload.kind, payload.eventId, savedInput.experimentV2);
-      const refreshedInput: Input = { ...refreshed.input, hexad: savedInput.hexad };
-      result = await generateForExperiment(refreshedInput, generator, logCall, row.id);
+      generationInput = { ...refreshed.input, hexad: savedInput.hexad };
+      result = await generateForExperiment(generationInput, generator, logCall, row.id);
       result.validation = await validateAgainstFresh();
     }
     const updated = await prisma.feedbackV1.updateMany({

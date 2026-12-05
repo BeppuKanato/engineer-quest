@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { resolveHexadCondition, type HexadScores } from "../service/feedbackHexadConditions";
 import {
-  availableFeedbackCandidates, stage1Prompt, stage2Input, stage2Prompt,
+  availableFeedbackCandidates, feedbackPlanningKey, stage1Prompt, stage2Input, stage2Prompt,
   validateStage1, validateStage2, framePrompt, commonFeedbackSchema, generateFeedbackV2, supportPlanSchema, composedFeedbackSchema, adaptationLimits,
   FEEDBACK_V2_PROMPT_VERSION, FEEDBACK_V2_STAGE1_PROMPT_VERSION,
   type FeedbackV2Input, type SupportPlanResult, type ComposedFeedbackResult,
@@ -214,6 +214,8 @@ const standard: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("STA
 const standardFacts=stage2Input(standard,validateStage1(standard,plan,candidates),candidates);
 assert.equal(standardFacts.hexadContext,null);
 assert.equal(stage2Prompt(standardFacts), commonPrompt, "compose prompt must be identical across conditions");
+assert.equal(feedbackPlanningKey(base), feedbackPlanningKey(standard), "cache key cannot depend on profile");
+assert.notEqual(feedbackPlanningKey(base), feedbackPlanningKey({ ...base, targets: {4:[{id:"different",href:"/other"}]} }), "same positional candidate ID cannot carry stale target");
 const standardFrame = framePrompt(standardFacts, common);
 assert(standardFrame.includes("すべての学習者に共通の価値づけ"));
 assert(!standardFrame.includes("【特性に合わせた調整】") && !standardFrame.includes("Achiever"));
