@@ -110,7 +110,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v40: check interpersonal framing and give targeted short-invite correction.
 // v41: shorter invitations and reject newly introduced directional details.
 // v42: matched 40/80-character invitation profiles; keep 40 until the pilot is reviewed.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v42";
+// v43: require reward-directed meaning when the separate contextual reward is verified.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v43";
 export type InviteMaxChars = 40 | 80;
 export type FeedbackV2Options = { inviteMaxChars?: InviteMaxChars };
 export const DEFAULT_INVITE_MAX_CHARS: InviteMaxChars = 40;
@@ -704,7 +705,8 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
   const personalized = input.hexadContext !== null;
   const required = requiredFrameType(input);
   const targetLength = inviteMaxChars === 40 ? "24〜32" : "45〜65";
-  const futureReward = !!input.rewardContext.verifiedContextReward || input.rewardContext.verifiedActionLinkedRewards.some(r => !r.acquired);
+  const contextReward = input.rewardContext.verifiedContextReward;
+  const futureReward = !!contextReward || input.rewardContext.verifiedActionLinkedRewards.some(r => !r.acquired);
   return [
     ...stage2Persona(input.condition),
     "最終段階。commonFeedbackは完成済みの文章であり、書き換えない。この文章に添える意味づけ（meaningText）と誘い（inviteText）の2つだけを作成する。",
@@ -716,7 +718,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     "誘いは、推薦理由や次の目標をそのまま言い換えず、すでに伝えた情報から、その一歩で得られる価値を具体的に一つ示す。複数の取り組みの一部に触れる場合は、推薦全体がその一部だけであるように見せない。",
     "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧とexpectedPracticeにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧にあっても、学習者が共通本文か共通通知で既に知れる事実だけを使う。自分の着眼点を持つ価値と、教材のモードや手順を選べるという機能の事実を区別する。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、expectedPracticeにあることだけを使う。",
     "意味づけで他者への貢献を述べる場合も、すでにできた基礎は称賛・強みで観測された判断に限る。改善欄にあるつまずきに対し、本人が確かめた・説明できた・教えられるなどと先回りしない。誘いでは、次に理解が深まれば同じ点につまずく人への手がかりにもなりうる、と可能性を示せる。",
-    "verifiedContextRewardは、推薦の問題集と別の最終ミッションの実績である。両条件に同じ条件が表示される。問題集では獲得できず、実績の条件でもない。既に報酬を獲得したとは書かない。この実績は任意の価値づけ材料であり、言及は必須ではない。実績に触れるなら、終えた学習とこれからの解き直しをそれぞれ別の準備として価値づけられる場合だけそう書く。準備は実績条件の達成や一部達成、獲得数の増加ではない。最終ミッションに進むよう追加指示しない。",
+    "verifiedContextRewardは、推薦の問題集と別の最終ミッションの実績である。両条件に同じ条件が表示される。問題集では獲得できず、実績の条件でもない。既に報酬を獲得したとは書かない。この実績は追加の推薦ではない。実績に触れるなら、終えた学習とこれからの解き直しをそれぞれ別の準備として価値づけられる場合だけそう書く。準備は実績条件の達成や一部達成、獲得数の増加ではない。最終ミッションに進むよう追加指示しない。",
     "学んだ具体的な考え方が別の場面でも役立ちうることは、今そこに人や機能があるという事実ではない。元の技能と使い道に自然なつながりがある場合だけ、可能性として価値を示す。元の技能を土台にできる具体的な価値を探し、根拠のない事実を足さない。",
     "一人で学ぶ場面でも、今回の技能が誰かのつまずきを解く手がかりになりうることや、異なる考えを理解するよりどころになりうることは、その技能に結びつく限り価値として扱える。実際に教えた・交流したと書かず、相手の存在や反応を仮定せず、共有・会話を新しい行動として求めない。アルドは人ではない。",
     "ゲーム要素は価値づけに使える任意の材料であり、その有無や名称を書いたかどうかで適応を決めない。承認済みの行動と実際に使える機能の情報は両群共通である。共通の通知・本文に明示された関連する情報以外を、特定の条件だけに追加しない。",
@@ -741,6 +743,9 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
           ] : [
             "共通で確認できる未獲得報酬がなければ、目指せる報酬を作らない。所持済みの対象の再利用か、記録された具体的な判断を持ち越す価値で、一般的な学習上の利点と区別できる表現を探す。",
           ]),
+          ...(contextReward ? [
+            "この問題集には報酬はないが、共通で明示された別ミッションの報酬がある。この条件の二欄では、その報酬を本人が目指す価値をそれぞれ独立した文として必ず伝える。報酬は実際の名前でも、共通通知の対象だと分かる自然な呼び方でもよい。単に次のミッションの名前や実装への準備を言うだけでは足りない。終えた学びと次の解き直しが、その別の報酬に向けて何の準備になるかをそれぞれ伝え、実績の条件・獲得・進捗が解き直しで変わるとは書かない。",
+          ] : []),
         ] : []),
         ...(required === "Socialiser" ? [
           "Socialiserでは、同じ場面を見た別の学習者がどこを手がかりにするか、自分との違いをどう読み取れるかという対等な相互理解を各欄に出す。単なる別解の発見や、相手を助ける一方向の価値ではない。各欄を単独で読んで、別の学習者など誰の視点なのかが分かるようにする。「別の見方」「別の着眼点」だけだと本人の別解とも読める。会話・投稿の存在が共通で確認されない場面では、他の人の見方に出会ったときの可能性として示す。",
@@ -755,6 +760,9 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
           ] : []),
           ...(repair.issues.some(i => i.endsWith("_SOCIALISER_PEER_PERSPECTIVE_REQUIRED")) ? [
             "SOCIALISER_PEER_PERSPECTIVE_REQUIREDの欄には、別の学習者の視点・判断と自分の理解の関係が見えなかった。誰の見方かを示して対等な比較・相互理解に結び、実際に会話や交流をした、または行うよう求める文にはしない。",
+          ] : []),
+          ...(contextReward && repair.issues.some(i => i.endsWith("_PLAYER_CONTEXTUAL_REWARD_GOAL_REQUIRED")) ? [
+            "PLAYER_CONTEXTUAL_REWARD_GOAL_REQUIREDの欄は、実装の準備だけが見えて、共通通知にある別の報酬そのものを目指す価値がなかった。その報酬への準備として具体的な価値を一つ伝える。共有済みの対象：" + JSON.stringify(contextReward.rewardName) + "。実績の条件や推薦先は変えない。",
           ] : []),
           ...(repair.issues.some(i => i.endsWith("_TEXT_GENERIC_MOTIVE")) ? [
             "TEXT_GENERIC_MOTIVEの欄は、今回の判断や処理を受けず一般的な手応え・確認にとどまっていた。記録にある具体的な対象を使い、タイプに固有の価値を言葉にする。機能名や決まり文句を足すだけで直したと判断しない。",
@@ -956,6 +964,16 @@ function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedb
     // Wording outside these examples is not proof of a particular motive.
     if (requiredFrameType(input) && /^(?:今回の手応えが次の確認につながります|応用問題をやり切った経験が、次の課題にも進んでみようと思える手応えにつながります|[0-9一二三]+つの処理を確かめて、次の実装への手応えに|できたところを確かめられます|今回の取り組みが(?:次の|今後の)(?:学習|確認|復習)に役立ちます|次の取り組みで理解を深められます|自分のペースで学びを進められます)[。.!！]?$/u.test(compact))
       return `${prefix}_TEXT_GENERIC_MOTIVE`;
+    const contextReward = input.rewardContext.verifiedContextReward;
+    if (requiredFrameType(input) === "Player" && contextReward) {
+      // Only this verified separate reward context calls for a reward goal
+      // in both slots. Accept an unambiguous category description too;
+      // neither the exact title nor a word is required across all scenes.
+      const title = contextReward.rewardName.normalize("NFKC");
+      const recognizable = compact.includes(title) || /(?:実績|報酬|クリアの証|達成の証)/u.test(compact);
+      const towardsGoal = /(?:目指|めざ|狙|ねら|に向け|への準備|に備|に挑|を目標|を手にするため|獲得に備)/u.test(compact);
+      if (!recognizable || !towardsGoal) return `${prefix}_PLAYER_CONTEXTUAL_REWARD_GOAL_REQUIRED`;
+    }
     const grounding = frameGroundingIssue(text, visibleFacts, activity);
     return grounding ? `${prefix}_${grounding}` : null;
   }

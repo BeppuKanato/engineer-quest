@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v42");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v43");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -409,10 +409,9 @@ const portablePlayer = {
   inviteText:"空リストになる場面を見分ける基準を、次にも持ち帰れます。",hexadAudit:playerAudit,
 };
 const noRewardPractice = {...practiceInput,targets:{...practiceInput.targets,13:[]}};
-const [portableResult,noRewardStandard,portableWithOptionalReward] = await Promise.all([
+const [portableResult,noRewardStandard] = await Promise.all([
   practiceFrame(noRewardPractice,portablePlayer),
   practiceFrame({...noRewardPractice,experimentV2:standard.experimentV2},{...neutralPlayer,hexadAudit:null}),
-  practiceFrame(practiceInput,portablePlayer),
 ]);
 assert.equal(portableResult.selection.actionId,24);
 assert.equal(portableResult.composedFeedback.inviteText,portablePlayer.inviteText);
@@ -420,8 +419,9 @@ assert.deepEqual(portableResult.composedFeedback.hexadAudit?.slots,playerAudit.s
 assert.deepEqual(portableResult.selection,noRewardStandard.selection);
 assert.deepEqual(portableResult.actionNotices,[]);
 assert.deepEqual(noRewardStandard.actionNotices,[]);
-assert.deepEqual(portableWithOptionalReward.actionNotices,exactNotice);
-assert.equal(portableWithOptionalReward.composedFeedback.meaningText,portablePlayer.meaningText);
+await assert.rejects(()=>practiceFrame(practiceInput,portablePlayer,collectIssues),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+assert(activeIssues.includes("MEANING_PLAYER_CONTEXTUAL_REWARD_GOAL_REQUIRED"));
+assert(activeIssues.includes("INVITE_PLAYER_CONTEXTUAL_REWARD_GOAL_REQUIRED"));
 const knownNeutralPlayer = {...neutralPlayer,
   meaningText:"応用問題をやり切った経験が、次の課題にも進んでみようと思える手応えにつながります。",
   inviteText:"2つの処理を確かめて、次の実装への手応えに"};
@@ -541,6 +541,24 @@ assert.equal(corrected80.composedFeedback.meaningText,longerPlayer.meaningText);
 assert.equal(corrected80.composedFeedback.inviteText,longerInvite);
 assert(corrected80Prompts[1].includes("INVITE_TEXT_OVER_80_CHARS"));
 assert(corrected80Prompts[1].includes("45〜65字を目安"));
+const lessonPrepOnly = "解き直しで距離代入の規則を手元に残せば、「自分で実装」に向けた判断の準備になります。";
+const contextRetryPrompts:string[] = [];
+const contextualPlayer = await generateFeedbackV2(practiceInput,async(stage,prompt)=>{
+  if(stage==="frame") contextRetryPrompts.push(prompt);
+  return {output:stage==="support" ? practicePlan : stage==="compose" ? practiceCommon
+    : contextRetryPrompts.length===1 ? {...longerPlayer,inviteText:lessonPrepOnly}
+    : {...longerPlayer,meaningText:"先に合格した意味づけを維持する想定です。"},
+    model:"scripted",responseId:"v43-contextual-reward-goal",usage:null};
+},undefined,undefined,undefined,{inviteMaxChars:80});
+assert.equal(contextualPlayer.composedFeedback.meaningText,longerPlayer.meaningText);
+assert.equal(contextualPlayer.composedFeedback.inviteText,longerPlayer.inviteText);
+assert.equal(contextRetryPrompts.length,2);
+assert(contextRetryPrompts[1].includes("INVITE_PLAYER_CONTEXTUAL_REWARD_GOAL_REQUIRED"));
+assert(contextRetryPrompts[1].includes("最終ミッションクリア"));
+assert.equal(contextRetryPrompts[0].split("\n").at(-1),contextRetryPrompts[1].split("\n").at(-1));
+const contextualWithoutTitle = await capFramed(practiceInput,{
+  ...playerPrep,inviteText:"最終ミッションの達成の証を目指し、判断を見直せます。"},40);
+assert.equal(contextualWithoutTitle.composedFeedback.inviteText,"最終ミッションの達成の証を目指し、判断を見直せます。");
 const noRewardFacts = stage2Input(noRewardPractice,validateStage1(noRewardPractice,practicePlan,availableFeedbackCandidates(noRewardPractice)),
   availableFeedbackCandidates(noRewardPractice));
 const noRewardFramePrompt = framePrompt(noRewardFacts,practiceCommon);
@@ -738,7 +756,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v42 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v43 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
