@@ -34,6 +34,7 @@
     "verify:feedback-hexad": "ts-node src/scripts/verifyFeedbackHexadConditions.ts",
     "verify:feedback-v2": "ts-node src/scripts/verifyFeedbackV2.ts",
     "feedback:compare-exp2": "ts-node src/scripts/runFeedbackExperiment2Pair.ts",
+    "feedback:matrix-exp2": "ts-node src/scripts/runFeedbackExperiment2Matrix.ts",
     "feedback:generate": "ts-node src/scripts/runFeedbackGenerationExperiment.ts",
     "verify:feedback-generation-batch": "ts-node src/scripts/verifyFeedbackGenerationBatch.ts",
     "feedback:classify": "ts-node src/scripts/runHexadClassification.ts",

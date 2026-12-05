@@ -18,11 +18,18 @@ const caseList = z.array(z.object({
   fixture: z.object({ support: z.unknown(), compose: z.unknown(), standard: z.unknown(), roulette: z.unknown() }).optional(),
 })).min(1);
 
-export async function generateExperiment2Pair(input: FeedbackV2Input, scores: HexadScores, call: V2LlmCall) {
+export async function generateExperiment2Variants(
+  input: FeedbackV2Input,
+  variants: readonly { name: string; scores: HexadScores }[],
+  call: V2LlmCall,
+) {
   const standard = { ...input, hexad: null, experimentV2: resolveHexadCondition("STANDARD", null), recommendationPolicy: "fixed-plan" as const };
-  const roulette = { ...standard, experimentV2: resolveHexadCondition("ROULETTE", scores) };
-  assert.deepEqual(availableFeedbackCandidates(standard), availableFeedbackCandidates(roulette));
-  assert.equal(stage1Prompt(standard, availableFeedbackCandidates(standard)), stage1Prompt(roulette, availableFeedbackCandidates(roulette)));
+  const roulette = variants.map(v => ({ name: v.name, input: { ...standard, experimentV2: resolveHexadCondition("ROULETTE", v.scores) } }));
+  const candidates = availableFeedbackCandidates(standard);
+  for (const variant of roulette) {
+    assert.deepEqual(candidates, availableFeedbackCandidates(variant.input));
+    assert.equal(stage1Prompt(standard, candidates), stage1Prompt(variant.input, candidates));
+  }
   let plan: SupportPlanResult | undefined;
   let common: CommonFeedback | undefined;
   const calls: { stage: V2LlmStage; model: string; responseId: string }[] = [];
@@ -37,18 +44,28 @@ export async function generateExperiment2Pair(input: FeedbackV2Input, scores: He
     if (entry.stage === "common-text-validated") common = commonFeedbackSchema.parse(entry.common);
   });
   assert.ok(plan && common,"validated shared plan and text were not frozen");
-  const b = await generateFeedbackV2(roulette, tracked, async () => {}, plan, common);
-  assert.deepEqual(calls.map(c => c.stage), ["support","compose","frame","frame"]);
   assert.deepEqual(commonFeedbackSchema.parse(a.composedFeedback), common);
-  assert.deepEqual(commonFeedbackSchema.parse(b.composedFeedback), common);
-  assert.deepEqual(a.selection, b.selection);
-  assert.deepEqual(a.validation, b.validation);
-  assert.deepEqual(a.actionNotices, b.actionNotices);
-  return { selectedType: roulette.experimentV2.audit.selectedType, plan, common, calls,
+  const profiles = [];
+  for (const r of roulette) {
+    const b = await generateFeedbackV2(r.input, tracked, async () => {}, plan, common);
+    assert.deepEqual(commonFeedbackSchema.parse(b.composedFeedback), common);
+    assert.deepEqual(a.selection, b.selection);
+    assert.deepEqual(a.validation, b.validation);
+    assert.deepEqual(a.actionNotices, b.actionNotices);
+    profiles.push({ name: r.name, selectedType: r.input.experimentV2.audit.selectedType,
+      meaningText: b.composedFeedback.meaningText, inviteText: b.composedFeedback.inviteText,
+      audit: b.hexadAudit, adaptationLimits: b.adaptationLimits });
+  }
+  assert.deepEqual(calls.map(c => c.stage), ["support", "compose", ...Array.from({ length: 1 + variants.length }, () => "frame")]);
+  return { plan, common, calls, profiles,
     standard: { meaningText: a.composedFeedback.meaningText, inviteText: a.composedFeedback.inviteText, adaptationLimits: a.adaptationLimits },
-    roulette: { meaningText: b.composedFeedback.meaningText, inviteText: b.composedFeedback.inviteText,
-      audit: b.hexadAudit, adaptationLimits: b.adaptationLimits },
     recommendation: a.selection, validation: a.validation, sharedActionNotices: a.actionNotices };
+}
+
+export async function generateExperiment2Pair(input: FeedbackV2Input, scores: HexadScores, call: V2LlmCall) {
+  const { profiles, ...base } = await generateExperiment2Variants(input, [{ name: "ROULETTE", scores }], call);
+  const { name: _name, selectedType, ...roulette } = profiles[0];
+  return { selectedType, ...base, roulette };
 }
 
 async function main() {
