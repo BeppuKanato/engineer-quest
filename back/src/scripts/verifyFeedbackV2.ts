@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v34");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v35");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -325,6 +325,17 @@ for (const [meaningText,reason] of [
   ["根拠を確かめます。\n他も確かめます。", /MEANING_TEXT_LINE_BREAK/],
 ] as const) assert.throws(()=>validateStage2(input,{...composed,meaningText}),reason);
 
+for (const [field,prefix] of [["meaningText","MEANING"],["inviteText","INVITE"]] as const) {
+  for (const text of ["。！？","…","１２３","BFS","queue.pop()",'`queue.pop()`。']) {
+    assert.throws(()=>validateStage2(input,{...composed,[field]:text}),new RegExp(prefix+"_TEXT_NOT_PROSE"));
+  }
+  for (const text of ["「次はどれ？」","『次はどれ？』。","“どれ？”"]) {
+    assert.throws(()=>validateStage2(input,{...composed,[field]:text}),new RegExp(prefix+"_TEXT_BARE_QUOTED_QUESTION"));
+  }
+  for (const text of ["「次はどれ？」を見直せます。","「順番の確認」を振り返れます。",'`queue.pop()` の役割が分かります。']) {
+    assert.doesNotThrow(()=>validateStage2(input,{...composed,[field]:text}));
+  }
+}
 const correctionPrompts: string[] = [];
 const corrected = await generateFeedbackV2(playerInput, async(stage,prompt) => {
   if(stage === "frame") correctionPrompts.push(prompt);
@@ -431,7 +442,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v34 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v35 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });

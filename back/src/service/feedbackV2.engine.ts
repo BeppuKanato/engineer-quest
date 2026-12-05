@@ -102,7 +102,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v32: frame-only checks for unsupported reward references and completed-learning claims.
 // v33: require two framed slots in single-type experimental conditions.
 // v34: quote-aware framing validation and targeted same-type correction.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v34";
+// v35: reject non-prose and standalone quoted questions in framing only.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v35";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -725,6 +726,17 @@ function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeo
   if (!compact) return `${prefix}_TEXT_EMPTY`;
   if (!first) return `${prefix}_TEXT_MALFORMED_DELIMITERS`;
   if (remaining) return `${prefix}_TEXT_NOT_ONE_SENTENCE`;
+  // Strip inline code before testing for prose so lone code/identifiers do
+  // not pass just because they contain letters; ordinary inline code is fine.
+  const prose = compact.replace(/`[^`]*`/gu, "");
+  if (!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|\p{L}[\p{L}\p{M}'’-]*[ \t]+\p{L}/u.test(prose))
+    return `${prefix}_TEXT_NOT_PROSE`;
+  const bare = compact.replace(/[。.!]+$/u, "").trimEnd();
+  const close = FRAME_QUOTE_PAIRS.get(bare[0]);
+  if (close && ["「","『","“","‘",'"'].includes(bare[0]) && bare.endsWith(close)) {
+    const quoted = bare.slice(1,-1).trimEnd();
+    if (!quoted.includes(close) && /[?？][?!！？]*$/u.test(quoted)) return `${prefix}_TEXT_BARE_QUOTED_QUESTION`;
+  }
   if (retiredRewardText.test(compact)) return `${prefix}_TEXT_RETIRED_REWARD`;
   const rewards = input.rewardContext.verifiedActionLinkedRewards;
   const namedMaterial = "(?:実績|バッジ|知識カード|報酬|獲得物)";
@@ -998,8 +1010,9 @@ export async function generateFeedbackV2(
   const common = compositionInput.groundedCurrentState === null ? rawCommon
     : { ...rawCommon, currentState: compositionInput.groundedCurrentState };
   // Validate the common text as a STANDARD result BEFORE it can be frozen.
+  // Internal framing placeholders are never persisted or sent to the learner.
   validateStage2({ ...compositionInput, condition: "STANDARD", hexadContext: null },
-    { ...common, meaningText: "-", inviteText: "-", hexadAudit: null });
+    { ...common, meaningText: "今回の取り組みを振り返ります。", inviteText: "次の学習に進みます。", hexadAudit: null });
   await log(validatedCommon ? { stage: "common-text-reused", promptVersion: FEEDBACK_V2_PROMPT_VERSION } : { stage: "common-text-validated", promptVersion: FEEDBACK_V2_PROMPT_VERSION, planningKey, supportKey: feedbackSupportKey(supported), common });
   const required = requiredFrameType(compositionInput);
   const maxFrameAttempts = required ? 2 : 1;
