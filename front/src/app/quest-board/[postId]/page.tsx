@@ -1,6 +1,7 @@
 "use client";
 
-import { FeedbackDestination } from "@/app/component/feedbackV1";
+import { FeedbackDestination, recordFeedbackActionStarted } from "@/app/component/feedbackV1";
+import { ReturnToFeedbackUnit } from "../_components/ReturnToFeedbackUnit";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import CodeRoundedIcon from "@mui/icons-material/CodeRounded";
 import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
@@ -287,9 +288,10 @@ export default function QuestPostDetailPage() {
 
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "#f7f8fc" }}>
-      <AppHeader /><FeedbackDestination failed={!!errorMessage} ready={!isLoading && !!post && !errorMessage} />
+      <AppHeader /><FeedbackDestination failed={!!errorMessage || !!post?.isDeleted} ready={!isLoading && !!post && !post.isDeleted && !errorMessage} targetId={post?.id} />
       <Container maxWidth={false} sx={{ maxWidth: 1440, pt: { xs: 3, md: 4 } }}>
           <AppBreadcrumbs items={[{ label: "掲示板", href: "/quest-board" }, { label: post?.title ?? "投稿詳細" }]} />
+          <ReturnToFeedbackUnit />
         </Container>
       <Container maxWidth={false} sx={{ maxWidth: 960, pt: 3, pb: 5 }}>
         <Stack spacing={3}>
@@ -540,7 +542,7 @@ export default function QuestPostDetailPage() {
                         label={resolvable ? "回答を書く" : "コメントを書く"}
                         id="reply"
                         value={commentBody}
-                        onChange={(event) => setCommentBody(event.target.value)}
+                        onChange={(event) => { const value = event.target.value; setCommentBody(value); if (value.trim()) recordFeedbackActionStarted("board-reply-draft", { actionIds: [22], targetId: post.id }); }}
                         error={commentBody.trim().length > 0 && commentBody.trim().length < 2}
                         helperText={
                           commentBody.trim().length > 0

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { resolveHexadCondition, type HexadScores } from "../service/feedbackHexadConditions";
 import {
-  availableFeedbackCandidates, stage1Prompt, stage2Input, stage2Prompt,
+  availableFeedbackCandidates, feedbackActionNotices, feedbackPlanningKey, feedbackSupportKey, stage1Prompt, stage2Input, stage2Prompt,
   validateStage1, validateStage2, framePrompt, commonFeedbackSchema, generateFeedbackV2, supportPlanSchema, composedFeedbackSchema, adaptationLimits,
   FEEDBACK_V2_PROMPT_VERSION, FEEDBACK_V2_STAGE1_PROMPT_VERSION,
   type FeedbackV2Input, type SupportPlanResult, type ComposedFeedbackResult,
@@ -25,9 +25,9 @@ assert.equal(candidates[0].candidateId, "C1");
 assert(candidates.some(x => x.action.kind === "self_action"));
 assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not reach Stage1");
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
-assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-04-v12");
+assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-04-v13");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-04-v26");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-04-v27");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -122,6 +122,20 @@ const composed: ComposedFeedbackResult = {
     slots:{meaning:["Achiever"],invite:["Achiever"]}},
 };
 assert.equal(validateStage2(input, composed).recommendations[0].candidateId,"C1");
+assert.throws(() => validateStage2(input,{...composed,inviteText:"四択を見直そう。正解でXPを得られます。"}), /V2_INVITE_TEXT_NOT_ONE_SENTENCE/);
+assert.throws(() => validateStage2(input,{...composed,inviteText:"復習で経験値を稼げます。"}), /V2_INVITE_TEXT_RETIRED_REWARD/);
+assert.throws(() => validateStage2(input,{...composed,inviteText:"復習で実績を獲得できます。"}), /V2_INVITE_TEXT_UNVERIFIED_REWARD/);
+const ownedCardOnly = { ...input, rewardContext: { status: "provided" as const, verifiedActionLinkedRewards: [
+  {candidateId:"C1",rewardId:"card-1",rewardName:"幅優先探索の知識カード",conditionCode:"OWNED_CARD",conditionText:"獲得済み",acquired:true},
+] } };
+assert.throws(() => validateStage2(ownedCardOnly,{...composed,inviteText:"この復習で新しい知識カードを獲得できます。"}), /V2_INVITE_TEXT_UNVERIFIED_REWARD/);
+assert.doesNotThrow(() => validateStage2(ownedCardOnly,{...composed,inviteText:"獲得済みの知識カードを使って、探索を振り返ろう。"}));
+const withRealUnowned = {...input,rewardContext:{status:"provided" as const,verifiedActionLinkedRewards:[
+  {candidateId:"C1",rewardId:"ach-1",rewardName:"実装の証",conditionCode:"UNIT_COMPLETE/null",conditionText:"最後の課題をクリア",acquired:false},
+]}};
+assert.throws(() => validateStage2(withRealUnowned,{...composed,inviteText:"実績をすぐに獲得できます。"}), /V2_INVITE_TEXT_REWARD_GUARANTEE/);
+assert.doesNotThrow(() => validateStage2(withRealUnowned,{...composed,inviteText:"どの条件を満たすと実績を得られるか確かめよう。"}));
+assert.throws(() => validateStage2(input,{...composed,inviteText:"あ".repeat(41)}), /V2_INVITE_TEXT_OVER_40_CHARS/);
 const common = commonFeedbackSchema.parse(composed);
 assert(!("meaningText" in common) && !("inviteText" in common) && !("hexadAudit" in common));
 const typedFrame = framePrompt(input, common);
@@ -200,6 +214,22 @@ const standard: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("STA
 const standardFacts=stage2Input(standard,validateStage1(standard,plan,candidates),candidates);
 assert.equal(standardFacts.hexadContext,null);
 assert.equal(stage2Prompt(standardFacts), commonPrompt, "compose prompt must be identical across conditions");
+assert.equal(feedbackPlanningKey(base), feedbackPlanningKey(standard), "cache key cannot depend on profile");
+assert.notEqual(feedbackPlanningKey(base), feedbackPlanningKey({ ...base, targets: {4:[{...base.targets[4][0],href:"/other"}]} }), "same positional candidate ID cannot carry stale target");
+assert.notEqual(feedbackSupportKey(plan), feedbackSupportKey({ ...plan, approvedCandidates:[{...plan.approvedCandidates[0],educationalReason:"新しい支援理由"}] }));
+const unitId="unit-bfs";
+const targetPhase="bfs-implementation";
+const rewardFact={conditionText:"解法例を見ずに実装を終える",conditionCode:"PHASE_COMPLETED/null",courseId:unitId,phaseKey:targetPhase,conditionUnitIds:[],acquired:false};
+const linkedRewardInput:FeedbackV2Input={...base,learning:{unit:{id:unitId,title:"幅優先探索",status:"IN_PROGRESS"}},
+  actions:[{id:23,label:"次へ",purpose:"進む",condition:"次がある",targetIds:[targetPhase]}],
+  targets:{23:[{id:targetPhase,href:"/courses/roadmap/unit-bfs/learn?phase=bfs-implementation"}],
+    13:[{id:"verified",href:"/achievements?focus=verified",name:"実装達成",facts:{achievement:rewardFact}}]},
+};
+const chosenNext={actionId:23,targetId:targetPhase,capabilityId:null};
+assert(feedbackActionNotices(linkedRewardInput,chosenNext).some(x=>x.includes("解法例を見ずに")));
+const changedNotice={...linkedRewardInput,targets:{...linkedRewardInput.targets,13:[{...linkedRewardInput.targets[13][0],
+  facts:{achievement:{...rewardFact,acquired:true}}}]}};
+assert.deepEqual(feedbackActionNotices(changedNotice,chosenNext),[],"updated collateral reward must invalidate the previous next-phase notice");
 const standardFrame = framePrompt(standardFacts, common);
 assert(standardFrame.includes("すべての学習者に共通の価値づけ"));
 assert(!standardFrame.includes("【特性に合わせた調整】") && !standardFrame.includes("Achiever"));
@@ -210,7 +240,7 @@ const multi: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("MULTI"
 const multiFacts=stage2Input(multi,validateStage1(multi,plan,candidates),candidates);
 assert.equal(multiFacts.hexadContext?.kind,"multi");
 assert.equal(validateStage2(multiFacts,{...composed,hexadAudit:{appliedTypes:["Achiever","Socialiser"],rationale:"双方を考慮",slots:{meaning:["Achiever","Socialiser"],invite:["Achiever"]}}}).hexadAudit?.appliedTypes.length,2);
-console.log("PASS: contract (Stage1 v12/support-plan-v4, Stage2 v26 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v13/support-plan-v4, Stage2 v27 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -22,7 +22,7 @@ const categoryOrder: AchievementCategory[] = [
   AchievementCategory.CREATE_QUEST, AchievementCategory.COLLECTION, AchievementCategory.STREAK,
 ];
 
-const conditionLabel = (a: Achievement) => {
+export const conditionLabel = (a: Achievement) => {
   const n = a.conditionValue ?? 0;
   switch (a.conditionType) {
     case AchievementConditionType.BOARD_SAVED_ME_COUNT: return `自分の投稿に「助かった」を${n}件もらう`;

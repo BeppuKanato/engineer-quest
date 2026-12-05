@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { answerPracticeItem, getPracticeSet, type PracticeSet, type PracticeSetItem } from "@/api/practiceSet.api";
 import { AppHeader } from "@/app/component/appHeader";
-import { FeedbackDestination } from "@/app/component/feedbackV1";
+import { FeedbackDestination, recordFeedbackActionStarted } from "@/app/component/feedbackV1";
 import { useUserSession } from "@/app/component/userSession";
 import { ApiError } from "@/lib/fetcher";
 import { resolveReviewMaterial, reviewUnitName } from "../daily-review/reviewMaterials";
@@ -37,7 +37,10 @@ function PracticeQuestion({ set, item, index, token, onSet, onNext, submit }: {
   const last = index === set.items.length - 1;
   async function save(correct: boolean) {
     setSaving(true); setSaveError(false);
-    try { onSet(submit ? await submit(item.id, correct) : (await answerPracticeItem(token, set.id, item.id, correct)).set); }
+    try {
+      onSet(submit ? await submit(item.id, correct) : (await answerPracticeItem(token, set.id, item.id, correct)).set);
+      if (!submit) recordFeedbackActionStarted("practice-answer-saved", { actionIds: [24], targetId: set.id, evidenceId: item.id });
+    }
     catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         try { onSet((await getPracticeSet(token, set.id)).set); return; } catch { /* 同じ結果だけ再送できる状態を残す */ }

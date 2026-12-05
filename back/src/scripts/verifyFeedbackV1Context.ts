@@ -12,6 +12,8 @@ async function main() {
   const courseId="course-algorithm-breadth-first-search-v1";
   let condition="STANDARD";
   let assigned=true;
+  let evidence:"wrong"|"recovered"|"failed" = "wrong";
+  let postsAvailable = true;
   const phaseRows=[{id:"progress",phaseKey:"bfs-check",courseId,status:"COMPLETED",summary:{firstAttemptCorrect:1,totalQuestions:2},startedAt:new Date(),completedAt:new Date()}];
   const user={id:"owner",firebaseUid:"uid",experience:0,selectedTargetAchievementId:null,hexadResponse:{questionnaireVersion:"hexad-test",philanthropistScore:4,socialiserScore:8,freeSpiritScore:12,achieverScore:16,disruptorScore:20,playerScore:24}};
   db.user={findUnique:async()=>({...user,experimentAssignments:assigned?[{condition,assignedAt:new Date(0)}]:[]})};
@@ -27,16 +29,25 @@ async function main() {
       return [{id:"related-answer",courseId:where.courseId,phaseKey:q.phaseKey,targetId:q.questionId,sessionId:"related-tab",eventType:"answer_attempt",clientTimestamp:new Date(500),serverTimestamp:new Date(500),
         payload:{correct:false,attempt:1,assessmentId:q.assessmentId,assessmentSessionId:"related-session",assessmentStartedAt:1}}];
     }
-    return [{id:"answer",courseId,phaseKey:"bfs-check",targetId:"take-next",sessionId:"tab",eventType:"answer_attempt",clientTimestamp:new Date(1000),serverTimestamp:new Date(1000),
-      payload:{correct:false,attempt:1,assessmentId:"bfs-check",assessmentSessionId:"s",assessmentStartedAt:1}}];
+    const wrong={id:"answer",courseId,phaseKey:"bfs-check",targetId:"take-next",sessionId:"tab",eventType:"answer_attempt",clientTimestamp:new Date(1000),serverTimestamp:new Date(1000),
+      payload:{correct:false,attempt:1,assessmentId:"bfs-check",assessmentSessionId:"s",assessmentStartedAt:1}};
+    if (evidence === "wrong") return [wrong];
+    const correct={...wrong,id:"answer-correct",serverTimestamp:new Date(1700),payload:{...wrong.payload,correct:true,attempt:2}};
+    const fail={...wrong,id:"proof-failure",eventType:"implementation_test_result",payload:{results:[{passed:false}]}};
+    const good={...fail,id:"proof-success",serverTimestamp:new Date(2000),payload:{results:[{passed:true}]}};
+    return evidence === "failed" ? [fail, correct, wrong] : [good, correct, wrong, fail];
   }};
   for (const name of ["createQuest","knowledgeCard","achievement","questPost","feedbackV1","createQuestFeedback","aiConsultation","explanationResponse"]) db[name]={findMany:async()=>[]}; db.practiceSet={findUnique:async()=>null,create:async()=>{throw new Error("no practice set expected");}}; db.practiceSetItem={findMany:async()=>[]};
   let postQueries=0;
   db.questPost={findMany:async({where}:{where:{visibility:string;courseId:string;createdAt:{lte:Date}}})=>{
     postQueries++;assert.equal(where.visibility,"PUBLIC");assert.equal(where.courseId,courseId);assert(where.createdAt.lte instanceof Date);
-    return [{id:"public-reference",courseId,userId:"peer",category:"MEMO",title:"図の見直し方",body:"REFERENCE_BODY",code:null,comments:[{body:"REFERENCE_COMMENT"}]}];
+    const relevant={id:"public-reference",courseId,userId:"peer",category:"MEMO",visibility:"PUBLIC",title:"幅優先探索：キューの見直し方",body:"REFERENCE_BODY",code:null,comments:[{body:"REFERENCE_COMMENT"}]};
+    return [...(postsAvailable ? [relevant] : []),
+      {...relevant,id:"tombstone",title:"この投稿は削除されました",body:"この投稿は削除されました"},
+      {...relevant,id:"unrelated",title:"昼休みの予定",body:"昼食の相談"},
+      {...relevant,id:"private",visibility:"PRIVATE"}];
   }};
-  (achievements as {getAchievementsByUser:unknown}).getAchievementsByUser=async()=>[];
+  (achievements as {getAchievementsByUser:unknown}).getAchievementsByUser=async()=>({groups:[]});
   (goals as {getActiveBigGoal:unknown}).getActiveBigGoal=async(userId:string)=>{
     assert.equal(userId,"owner");
     return {id:"owned-goal",userId,type:"UNIT_COMPLETION",params:{courseId},displayText:"単元を完了する",status:"ACTIVE",confirmedAt:null};
@@ -52,11 +63,15 @@ async function main() {
   }};
   const standard=await buildFeedbackV1Context("uid","phase",`${courseId}:bfs-check:bfs-code-mapping`);
   const materialLearning=standard.input.learning as {materialContext:{phases:unknown[]};relatedConceptHistory:unknown[];referencePosts:unknown[]};
-  assert.equal(postQueries,0,"phase feedback must not fetch board posts");
+  assert.equal(postQueries,1,"phase feedback fetches course-scoped public posts");
   assert.equal(materialLearning.materialContext.phases.length,7);
   assert.equal(materialLearning.relatedConceptHistory.length,1);
   assert.ok(!("aiConsultations" in materialLearning),"no consultations means the field itself is absent (input unchanged)");
-  assert.deepEqual(materialLearning.referencePosts,[]);
+  assert.equal(materialLearning.referencePosts.length,1);
+  assert.deepEqual(standard.input.targets[17].map(t=>t.id), ["public-reference"]);
+  assert.deepEqual(standard.input.targets[22].map(t=>t.id), ["public-reference"]);
+  assert.equal(standard.input.targets[19].length,0,"no implementation error support without failed tests");
+  assert.ok(!standard.input.actions.some(a=>a.id===15));
   assert(standard.input.evidenceSources?.some(e=>e.sourceId==="related-answer"));
   condition="PERSONALIZED";
   const personalized=await buildFeedbackV1Context("uid","phase",`${courseId}:bfs-check:bfs-code-mapping`);
@@ -81,13 +96,27 @@ async function main() {
   await assert.rejects(buildFeedbackV1Context("uid","phase",`${courseId}:bfs-check:bfs-implementation`),/Invalid next phase/);
   unitStatus="COMPLETED";recentlyClosed=true;
   const completed=await buildFeedbackV1Context("uid","unit",courseId);
-  assert.equal(postQueries,1);
+  assert.equal(postQueries,3);
   assert(JSON.stringify(completed.input.learning).includes("REFERENCE_BODY"));
   assert(completed.input.evidenceSources?.some(e=>e.sourceId==="reference-post:public-reference"));
   assert.equal(completed.input.bigGoal?.sourceId,"goal:closed-goal");
   assert.equal(completed.input.bigGoal?.status,"ACHIEVED");
   assert.ok(!completed.input.evidenceSources?.some(e=>e.sourceId==="goal:owned-goal"));
   assert.throws(()=>validateAnalysis(completed.input,{...analysis,evidence:[{sourceId:"goal:other-learner",fact:"記録",inference:false}]}),/UNKNOWN_EVIDENCE_SOURCE/);
+  postsAvailable=false;
+  condition="ROULETTE";
+  const noPublicPosts=await buildFeedbackV1Context("uid","phase",`${courseId}:bfs-check:bfs-code-mapping`);
+  assert.equal(noPublicPosts.input.targets[17].length,0);
+  assert.equal(noPublicPosts.input.targets[22].length,0);
+  assert.equal(noPublicPosts.input.targets[18].length,1,"question opportunity does not depend on existing posts");
+  assert.equal(noPublicPosts.input.targets[20].length,0,"no shared memo without grounding");
+  evidence="recovered";
+  const passedLatest=await buildFeedbackV1Context("uid","phase",`${courseId}:bfs-check:bfs-code-mapping`);
+  assert.equal(passedLatest.input.targets[18].length,0,"corrected attempt does not establish a current doubt");
+  assert.equal(passedLatest.input.targets[19].length,0,"newest passing test suppresses stale failed test");
+  evidence="failed";
+  const failedLatest=await buildFeedbackV1Context("uid","phase",`${courseId}:bfs-check:bfs-code-mapping`);
+  assert.equal(failedLatest.input.targets[19].length,1,"observed current failed test makes the error form available");
   assigned=false;
   await assert.rejects(buildFeedbackV1Context("uid","phase",`${courseId}:bfs-check`),/Experiment assignment/);
   console.log("PASS: owner-scoped evidence, immutable common snapshot, STANDARD/PERSONALIZED parity, HEXAD isolation, allowed next phase, assignment guard");

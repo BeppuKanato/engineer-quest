@@ -1,5 +1,6 @@
 "use client";
 
+import { recordFeedbackActionStarted } from "@/app/component/feedbackV1";
 import ChatBubbleOutlineRoundedIcon from "@mui/icons-material/ChatBubbleOutlineRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { Alert, Box, Button, CircularProgress, Drawer, IconButton, Typography } from "@mui/material";
@@ -151,6 +152,9 @@ export function AiConsultationPanel({
         message: text,
         context: Object.keys(context).length ? context : undefined,
       });
+      if (!result.blocked && provenance?.source === "feedback-recommendation" && provenance.feedbackResultId) {
+        recordFeedbackActionStarted("aldo-consultation-sent", { feedbackId: provenance.feedbackResultId, evidenceId: result.consultation.id });
+      }
       setMessages((current) => [
         ...current,
         { id: `assistant-${result.consultation.id}`, role: "assistant", text: result.reply },

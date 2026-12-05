@@ -2,12 +2,13 @@
  * Stage 1 has NO HEXAD; Stage 2 uses the frozen diagnosis and approved candidates
  * for the common text, then a separate call writes the two framed slots.
  */
+import { createHash } from "node:crypto";
 import OpenAI from "openai";
 import { z } from "zod";
 import { zodTextFormat } from "openai/helpers/zod";
 import type { AutoParseableTextFormat } from "openai/lib/parser";
 import type { ZodTypeAny } from "zod";
-import type { Input, Analysis, Selection } from "./feedbackV1.engine";
+import type { Input, Analysis, Selection, Target } from "./feedbackV1.engine";
 import { learningCapabilities, validateSelection } from "./feedbackV1.engine";
 import { prepareEvidenceInput } from "./feedbackV1.evidence";
 import { activityFactsFor } from "./activityFacts";
@@ -35,7 +36,7 @@ const hexadTypeSchema = z.enum(HEXAD_TYPES);
 // still ahead; currentStateSummary also places the learner on that route.
 // The support goal and the recommendation stay based on the scene objective.
 // Schema unchanged (support-plan-v4). See docs/feedback-unit-route-2026-12-04.md.
-export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-04-v12";
+export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-04-v13";
 // v15 (2026-12-02): currentState made unconditional (always present) in the
 // Stage 2 instruction, the self-check, and the output schema. See
 // docs/current-state-always-2026-12-02.md.
@@ -95,7 +96,7 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // the way to the unit objective and how much remains. Common text only; the
 // framing call and the output schema (feedback-result-v6) are unchanged.
 // See docs/feedback-unit-route-2026-12-04.md.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-04-v26";
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-04-v27";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -154,14 +155,14 @@ export const composedFeedbackSchema = z.object({
     reasonText: text,
   })).length(1),
   hexadAudit: z.object({
-    appliedTypes: z.array(hexadTypeSchema).min(1).max(6),
+    appliedTypes: z.array(hexadTypeSchema).max(6),
     rationale: text,
     // Per-slot record of the types actually reflected in each slot.
     // The union of both slots must equal appliedTypes (checked in
     // validateStage2); for single-type conditions each slot is [type].
     slots: z.object({
-      meaning: z.array(hexadTypeSchema).min(1).max(6),
-      invite: z.array(hexadTypeSchema).min(1).max(6),
+      meaning: z.array(hexadTypeSchema).max(6),
+      invite: z.array(hexadTypeSchema).max(6),
     }),
   }).nullable(),
 });
@@ -186,6 +187,7 @@ export type ResolvedCandidate = {
   targetName: string;
   learningContent: string;
   executionDescription: string;
+  targetFacts?: Target["facts"];
 };
 
 export type FeedbackV2Input = Input & {
@@ -217,15 +219,16 @@ const learningRules = (phaseTransitionRule: string) => [
   "relatedConceptHistoryは別課題の回答。共通規則だけを参照し、探索順序や難易度・習得を同一視しない。referencePostsは参考資料であり、学習者本人の理解の証拠ではない。記録なしと未取得を区別する。",
 ].join("\n");
 
-const llmRules = learningRules("フェーズ間は同一単元の行動に限り、観測に基づく具体的な学習支援を行う。");
+const llmRules = learningRules("すべての場面で、利用可能かつ教材に関連する候補だけが渡される。観測に基づく具体的な学習支援を選ぶ。");
 const stage2LearningRules = learningRules(
-  "同一単元に限るのは単元内のフェーズ移行です。単元を完了した後は、approvedCandidatesにある別単元を案内できます。いずれも観測に基づく具体的な学習支援を行います。",
+  "approvedCandidatesは、現在の学習に関連し、実行可能であることを確認済みの候補です。行動・対象・条件を変更せず、観測に基づく具体的な学習支援を行います。",
 );
 
 /** The registry is built from server-approved actions and targets, never by the LLM. */
 export function availableFeedbackCandidates(input: Input): ResolvedCandidate[] {
   const candidates: ResolvedCandidate[] = [];
   for (const action of input.actions) {
+    if (action.id === 15) continue; // Retired XP action, including historical snapshots.
     for (const target of input.targets[action.id] ?? []) {
       if (!action.targetIds.includes(target.id) ||
           !target.href.startsWith("/") || target.href.startsWith("//") || target.href.includes("\\")) continue;
@@ -236,17 +239,22 @@ export function availableFeedbackCandidates(input: Input): ResolvedCandidate[] {
         targetName: target.name ?? target.id,
         learningContent: target.learningContent ?? action.purpose,
         executionDescription: action.condition,
+        targetFacts: target.facts,
       });
     }
   }
+  const inLearningPlayer = typeof obj(obj(input.learning).unit).id === "string";
   for (const capability of learningCapabilities) {
+    if (capability.id === "explain-reasoning" && !inLearningPlayer) continue;
+    const usesAldo = capability.id === "explain-reasoning";
     candidates.push({
       candidateId: "C" + (candidates.length + 1),
       action: { kind: "self_action", capabilityId: capability.id },
-      actionLabel: "この方法を試す",
-      targetName: capability.description,
-      learningContent: capability.description,
-      executionDescription: "画面遷移なしで実行できる",
+      actionLabel: usesAldo ? "アルドに相談する" : "頭の中で手順を追う",
+      targetName: usesAldo ? "AIのアルドへの相談" : capability.description,
+      learningContent: usesAldo ? "選んだ答えの理由、疑問や予想を自分で選んで整理し、AIのアルドに相談できる。" : capability.description,
+      executionDescription: usesAldo ? "相談パネルを開き、質問を送信する。実装中の送信は、その挑戦のノーヒント条件に影響する場合がある。" : "画面遷移なしで実行できる。実行の有無をシステムでは確認できない。",
+
     });
   }
   return candidates;
@@ -276,6 +284,12 @@ export function stage1Prompt(input: FeedbackV2Input, candidates: ResolvedCandida
     llmRules,
     ...COMMON_STAGE1_PERSONA,
     "candidateIdはavailableCandidates内の短い識別子をそのまま選ぶ。作ってはいけない。",
+    "次のフェーズも、観測からそのまま進むことが適切なら選んでよい。掲示板・実績・カード・アルドを無理に選ばない。次へ進むよりその候補が学習に役立つ理由を、本人の記録と結びつける。",
+    "掲示板の閲覧や返信は、投稿が今回の疑問や概念と具体的に関係し、参照・返信の観点がある場合に選ぶ。出された投稿の内容を本人の理解や他者が助けを求めている証拠にしない。",
+    "質問・エラー相談・メモは区別する。質問は記録から具体化できる疑問、エラー相談は実際の失敗と再現の観点、メモは共有に値する本人の具体的な規則や工夫を根拠に選ぶ。",
+    "アルドへの相談と頭の中で手順を追う行動を混同しない。相談を勧める場合だけ「アルドに相談する」を選び、本人の説明や実装に即した相談の観点を示す。相談をノーヒント条件と両立すると説明しない。",
+    "XPやレベルへの言及を推薦・支援理由に含めない。",
+
     ...STAGE1_GUIDANCE_RULES,
     JSON.stringify({
       evidenceSources: snapshot.evidenceSources,
@@ -286,6 +300,19 @@ export function stage1Prompt(input: FeedbackV2Input, candidates: ResolvedCandida
         ({candidateId,actionLabel,targetName,learningContent,executionDescription})),
     }),
   ].join("\n");
+}
+
+export function feedbackSupportKey(plan: SupportPlanResult): string {
+  return createHash("sha256").update(JSON.stringify(supportPlanSchema.parse(plan))).digest("hex");
+}
+
+/** Cached support/common outputs belong to the entire original problem and
+ * candidate registry, not just a positional ID like C1. */
+export function feedbackPlanningKey(input: FeedbackV2Input): string {
+  const candidates = availableFeedbackCandidates(input);
+  return createHash("sha256").update(stage1Prompt(input, candidates))
+    .update(JSON.stringify(candidates.map(({ candidateId, action, targetFacts }) => ({ candidateId, action, targetFacts }))))
+    .digest("hex");
 }
 
 export function validateStage1(input: FeedbackV2Input, output: SupportPlanResult, candidates: ResolvedCandidate[]) {
@@ -359,69 +386,86 @@ export type VerifiedActionLinkedReward = {
   conditionText: string;
   /** Machine condition copied from the catalogue, e.g. "UNIT_COMPLETE/null". */
   conditionCode: string;
+  acquired: boolean;
 };
 
-const ACTION_LINKED_REWARD_CONDITIONS = new Set(["UNIT_COMPLETE", "KNOWLEDGE_CARD_COUNT", "PHASE_COMPLETED"]);
-
-/**
- * Derive the rewards each approved candidate verifiably approaches, using
- * only the frozen snapshot. The achievement catalogue serialized in
- * `targets` names the current unit's completion / implementation /
- * card-collection achievements together with their conditions. A navigation
- * candidate that progresses inside the current, not-yet-completed unit
- * approaches those achievements. Nothing else is treated as verified:
- * owned cards (state.cards) say what is already held, not what the next
- * action earns, and the snapshot carries no streak state.
- */
+/** A reward can be mentioned only when its exact target/condition is frozen
+ * and disclosed in the common output; never infer from names or owned totals. */
 export function buildRewardContext(
-  input: FeedbackV2Input,
-  validated: ReturnType<typeof validateStage1>,
+  input: Input,
+  validated: Pick<SupportPlanResult, "approvedCandidates">,
   all: ResolvedCandidate[],
 ): { verifiedActionLinkedRewards: VerifiedActionLinkedReward[]; status: "provided" | "not-provided" } {
-  const empty = { verifiedActionLinkedRewards: [] as VerifiedActionLinkedReward[], status: "not-provided" as const };
-  const unit = obj(obj(input.learning).unit);
-  const unitId = typeof unit.id === "string" ? unit.id : null;
-  const unitTitle = typeof unit.title === "string" ? unit.title : null;
-  if (!unitId || !unitTitle || unit.status === "COMPLETED") return empty;
-  const unitCoreName = unitTitle.split(/[（(]/)[0]?.trim();
-  if (!unitCoreName) return empty;
-  const catalogue = new Map<string, { rewardName: string; conditionText: string; conditionCode: string }>();
-  for (const targets of Object.values(input.targets ?? {})) {
-    for (const target of targets ?? []) {
-      if (!target.id.startsWith("ach-") || catalogue.has(target.id)) continue;
-      const content = target.learningContent ?? "";
-      const match = /\(condition: ([A-Z_]+)\/([^)]*)\)\s*$/.exec(content);
-      if (!match || !ACTION_LINKED_REWARD_CONDITIONS.has(match[1])) continue;
-      if (!content.includes(unitCoreName)) continue;
-      catalogue.set(target.id, {
-        rewardName: target.name ?? target.id,
-        conditionText: content.slice(0, match.index).trim(),
-        conditionCode: `${match[1]}/${match[2]}`,
-      });
+  const candidate = all.find(c => c.candidateId === validated.approvedCandidates[0]?.candidateId);
+  const action = candidate?.action;
+  const reward = candidate?.targetFacts?.achievement;
+  const rewards: VerifiedActionLinkedReward[] = candidate && action?.kind === "navigation" && reward && [13,14].includes(action.actionId)
+    ? [{ candidateId: candidate.candidateId, rewardId: action.targetId, rewardName: candidate.targetName,
+        conditionText: reward.conditionText, conditionCode: reward.conditionCode, acquired: reward.acquired }]
+    : [];
+  if (candidate && action?.kind === "navigation" && [9,10].includes(action.actionId)) {
+    rewards.push({ candidateId: candidate.candidateId, rewardId: action.targetId, rewardName: candidate.targetName,
+      conditionText: "獲得済みの知識カード。新たに獲得する行動ではない。", conditionCode: "OWNED_CARD", acquired: true });
+  }
+  const unitId = obj(obj(input.learning).unit).id;
+  // Only an exact phase completion achievement can be linked to the next
+  // phase directly; never equate starting a phase with earning a reward.
+  if (candidate && action?.kind === "navigation" && action.actionId === 23) {
+    for (const target of input.targets[13] ?? []) {
+      const a = target.facts?.achievement;
+      if (!a || a.acquired || a.courseId !== unitId || a.phaseKey !== action.targetId || !a.conditionCode.startsWith("PHASE_COMPLETED/")) continue;
+      rewards.push({ candidateId: candidate.candidateId, rewardId: target.id, rewardName: target.name ?? target.id,
+        conditionText: a.conditionText, conditionCode: a.conditionCode, acquired: false });
     }
   }
-  if (!catalogue.size) return empty;
-  // A candidate whose target phase is already completed does not advance the
-  // unit toward these achievements; only progress-making candidates link.
-  const completedPhaseIds = new Set<string>();
-  for (const phases of [obj(input.learning).phases, obj(obj(input.state).unit).phases]) {
-    for (const phase of Array.isArray(phases) ? phases : []) {
-      const row = obj(phase);
-      if (typeof row.id === "string" && row.status === "COMPLETED") completedPhaseIds.add(row.id);
-    }
+  return { verifiedActionLinkedRewards: rewards, status: rewards.length ? "provided" : "not-provided" };
+}
+
+const ALDO_CAVEAT = "アルドはAIです。実装中に相談を送信すると、その挑戦のノーヒント条件に影響する場合があります。";
+
+/** Material learner-visible facts are attached to the shared educational
+ * reason by code, never offered only to a personalized frame. */
+function disclosuresFor(rewards: VerifiedActionLinkedReward[], action: ResolvedCandidate["action"] | undefined): string[] {
+  const disclosures = rewards.map(r =>
+    r.conditionCode === "OWNED_CARD" ? `獲得済みの知識カード「${r.rewardName}」を見られます。`
+      : `実績「${r.rewardName}」（${r.acquired ? "獲得済み" : "未獲得"}）の条件：${r.conditionText}。`);
+  if (action?.kind === "self_action" && action.capabilityId === "explain-reasoning") disclosures.push(ALDO_CAVEAT);
+  return disclosures.sort((a,b)=>a.localeCompare(b,"ja"));
+}
+
+function discloseActionFacts(input: ReturnType<typeof stage2Input>): string[] {
+  const action = input.approvedCandidates[0]?.action;
+  // Navigation URLs are deliberately stripped from compose/framing input.
+  return disclosuresFor(input.rewardContext.verifiedActionLinkedRewards, action?.kind === "self_action" ? action : undefined);
+}
+
+/** Rebuild only the code-owned notices for the selected action, against a fresh
+ * snapshot. The fresh candidate's short ID may have shifted. */
+export function feedbackActionNotices(input: Input, selected: Pick<Selection,"actionId"|"targetId"|"capabilityId">) {
+  const candidates = availableFeedbackCandidates(input);
+  const candidate = candidates.find(c => c.action.kind === "navigation"
+    ? c.action.actionId === selected.actionId && c.action.targetId === selected.targetId
+    : c.action.capabilityId === selected.capabilityId);
+  if (!candidate) return [];
+  const plan = { approvedCandidates: [{candidateId:candidate.candidateId,educationalReason:"",expectedPractice:"",evidenceIds:[]}] };
+  return disclosuresFor(buildRewardContext(input,plan,candidates).verifiedActionLinkedRewards,candidate.action);
+}
+
+/** Affordance facts shared by both arms; codes record verified affordances
+ * rather than treating a selected type as proof it actually appeared. */
+function actionFacts(action: ReturnType<typeof stage2Input>["approvedCandidates"][number]["action"]): readonly string[] {
+  if (action.kind !== "navigation") return action.capabilityId === "explain-reasoning"
+    ? ["実在するアルド相談を開き、自由記述で疑問や予想を送れる。AIは答えやコードを提供せず、他の学習者ではない。", ALDO_CAVEAT]
+    : ["頭の中で手順を追う。投稿、共有、相談、報酬は含まれない。"];
+  switch (action.actionId) {
+    case 13: return ["実績の内容と達成条件を閲覧できる。閲覧だけで新しい実績は獲得しない。"];
+    case 14: return ["実績の条件を見て、未獲得実績を目標に設定できる。設定だけでは獲得しない。"];
+    case 17: return ["対象の公開投稿を読んで他者の視点に触れられる。閲覧だけで相手に返信したり直接助けたりするわけではない。"];
+    case 22: return ["他の利用者の公開投稿に返信できる。考えを共有し、相手に参考となりうるが、相手が読むこと・感謝をすることは保証しない。"];
+    case 18: case 19: case 20: return ["掲示板で投稿できる。返信や他の利用者への効果は保証しない。"];
+    case 9: case 10: return ["獲得済みの知識カードを読む。閲覧で新たなカードは獲得しない。"];
+    default: return activityFactsFor(action.actionId === 4 ? action.targetId.split(":").at(-1) ?? action.targetId : action.targetId);
   }
-  const byId = new Map(all.map(c => [c.candidateId, c]));
-  const rewards: VerifiedActionLinkedReward[] = [];
-  for (const approved of validated.approvedCandidates) {
-    const candidate = byId.get(approved.candidateId);
-    if (!candidate || candidate.action.kind !== "navigation") continue;
-    if (!candidate.action.href.includes(`/courses/roadmap/${unitId}/`)) continue;
-    if (completedPhaseIds.has(candidate.action.targetId)) continue;
-    for (const [rewardId, reward] of catalogue) {
-      rewards.push({ candidateId: candidate.candidateId, rewardId, ...reward });
-    }
-  }
-  return rewards.length ? { verifiedActionLinkedRewards: rewards, status: "provided" as const } : empty;
 }
 
 /** Only the frozen snapshot can supply context facts. No model-generated facts. */
@@ -490,7 +534,7 @@ export function stage2Input(input: FeedbackV2Input, validated: ReturnType<typeof
       educationalReason: a.educationalReason,
       expectedPractice: a.expectedPractice,
     })).map(c => ({...c, action: c.action.kind === "navigation" ?
-      {kind:"navigation",actionId:c.action.actionId,targetId:c.action.targetId} : c.action })),
+      {kind:"navigation" as const,actionId:c.action.actionId,targetId:c.action.targetId} : c.action })),
     contextFacts,
     appContext: {
       stageGoals: input.stageGoals ?? null,
@@ -516,7 +560,7 @@ export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
     ...stage2Persona("STANDARD"),
     stage2LearningRules,
     "第2段階。approvedCandidatesの候補だけを使い、指定されたJSON出力形式で、praise、strength、improvement、nextGoalTextと、承認された1件の具体的推薦を作成する。",
-    "新たな候補ID、URL、教材の事実や、新しい機能・報酬・他者の存在を作らない。",
+    "新たな候補ID、URL、教材の事実や、新しい機能・報酬・他者の存在を作らない。XP・ポイント・レベルは扱わない。",
     "【全体の流れ】",
     "各欄は独立した短文の寄せ集めではなく、順に読む一つのフィードバックとして書く。構成の背骨は、現在地と向かう先を示すFeed Up、今回の取り組みを振り返るFeed Back、次に何をするかを示すFeed Forwardの順とする。",
     "文章の連なりは次の通り：現在地（今回終えた段階と、いま立っている場所）→称賛（何をやり遂げたか）→強み（どの考え方が、どの回答に表れたか）→改善（その考え方がどこで崩れたか、どこがまだ確かめられていないか）→次の目標（それを越えると何ができるようになるか）→推薦（だから次に何をするか）→理由（なぜその一歩なのか）。各欄は前の欄の内容を受けて書き、前へ進むにつれて話が具体的になるようにする。",
@@ -548,28 +592,86 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     "inviteText：推薦する行動の見出しになる一文（40字以内）。行動の中身はnextStepTextが担うので、その行動に取り組む価値を伝える。",
     "価値は、framingまたはhexadContextの方向に沿い、かつ、今回終えた学習またはexpectedPracticeの行動をすれば実際に得られること・できることだけから選ぶ。その行動でできないことを、できるように書かない。",
     "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧とexpectedPracticeにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、expectedPracticeにあることだけを使う。",
-    "一覧の中に価値に直接合うものがない場合は、行動で得た理解が後でどう役立ちうるかを「後で」「〜するときに」のように書く。それも不自然になる場合は、無理に価値を足さず、その行動で分かることを素直に書く。",
+    "価値を裏付ける事実が弱い場合は、将来の他者や報酬を持ち出さず、同じ長さの自然で具体的な学習上の価値を伝える。該当スロットの監査は空配列にする。",
+    "新しい手順、条件、実績名、機能、人の存在など行動判断に必要な情報をスロットで初めて伝えない。必要な事実はcommonFeedbackかsharedActionNoticesにあり、ここでは新しい情報ではなく、その価値を伝える。",
+    "XP・報酬ポイント・レベルには言及しない。獲得済みのカードを新しい獲得として書かない。AI相談を他者交流やノーヒント支援と書かない。投稿への反応や他者に役立ったことを約束しない。",
+
     "どの単元にもそのまま付けられる決まり文句を避け、commonFeedbackにある具体的な場面・処理・考え方に結びつける。2つの文で同じことを繰り返さない。",
     "学習の記録から分からない難しさ、努力、考え方（暗記かどうかなど）を断定しない。存在しない機能・報酬・他者を作らず、新しい課題や手順を加えない。commonFeedbackと矛盾させない。",
     ...(personalized ? [
       "hexadContextで与えられたタイプの価値だけを使う。学習者がその価値観を持つとは断定しない。",
-      "hexadAudit.appliedTypesには実際に反映したタイプを、hexadAudit.slotsには意味づけ（meaning）と誘い（invite）それぞれに反映したタイプを記録する。appliedTypesは両者の和集合と一致させる。単一タイプ条件では、指定された1タイプを両方に記録する。MULTIでは複数タイプを必ず使う必要はない。価値を当てはめにくかった場合は、その理由をrationaleに書く。",
+      "hexadAudit.appliedTypesには実際に反映したタイプを、hexadAudit.slotsには意味づけ（meaning）と誘い（invite）それぞれに反映したタイプを記録する。appliedTypesは両者の和集合と一致させる。単一タイプ条件では指定されたタイプ以外を記録しない。適応が難しいスロットは空配列とし、rationaleに理由を書く。MULTIでも同じ。",
     ] : ["hexadAuditはnullとする。"]),
     JSON.stringify({
       commonFeedback: common,
+      sharedActionNotices: discloseActionFacts(input),
       approvedCandidates: input.approvedCandidates,
       activityFacts: input.approvedCandidates.map(c => ({
         candidateId: c.candidateId,
-        facts: c.action.kind === "navigation" ? activityFactsFor(c.action.targetId) : [],
+        facts: actionFacts(c.action),
       })),
       framing: personalized ? null : COMMON_VALUE_FRAMING,
-      rewardContext: personalized ? input.rewardContext : null,
+      rewardContext: input.rewardContext,
       hexadContext: input.hexadContext,
     }),
   ].join("\n");
 }
+const FRAME_SLOT_LIMITS = { meaning: 80, invite: 40 } as const;
+const FRAME_SLOT_FIELDS = { meaning: "meaningText", invite: "inviteText" } as const;
+const retiredRewardText = /(?:\bXP\b|経験値|報酬ポイント|ポイント.{0,8}(?:獲得|貯ま|もら)|レベル(?:アップ|が上が|を上げ))/iu;
+
+function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeof FRAME_SLOT_FIELDS, value: string): string | null {
+  const compact = value.normalize("NFKC").trim();
+  const sentences = compact.split(/[。！？!?]+|\.(?=\s|$)/).map(s => s.trim()).filter(Boolean);
+  const prefix = slot.toUpperCase();
+  if ([...value].length > FRAME_SLOT_LIMITS[slot]) return `${prefix}_TEXT_OVER_${FRAME_SLOT_LIMITS[slot]}_CHARS`;
+  if (sentences.length !== 1 || /[\r\n]/.test(value)) return `${prefix}_TEXT_NOT_ONE_SENTENCE`;
+  if (retiredRewardText.test(compact)) return `${prefix}_TEXT_RETIRED_REWARD`;
+  const rewards = input.rewardContext.verifiedActionLinkedRewards;
+  const namedMaterial = "(?:実績|バッジ|知識カード|報酬|獲得物)";
+  const acquisition = "(?:獲得(?:でき|し|する|すれ|を目指)|手に(?:入|でき)|増え|解除|開放|もら|得ら)";
+  const claimsAcquisition = new RegExp(`${namedMaterial}.{0,16}${acquisition}|${acquisition}.{0,12}${namedMaterial}`, "u").test(compact);
+  // "Already acquired card" is a material fact, not a promise of a reward.
+  const mentionsCardAcquisition = /知識カード.{0,14}(?:獲得でき|手に入|増え|得ら)|(?:新たに|新しい).{0,8}知識カード.{0,14}(?:獲得|得)/u.test(compact);
+  if (mentionsCardAcquisition || (claimsAcquisition && (!rewards.length || !rewards.some(r => !r.acquired))))
+    return `${prefix}_TEXT_UNVERIFIED_REWARD`;
+  if (claimsAcquisition && (
+    slot === "meaning" || !/条件(?:を(?:満た|確認)|の先)|達成す(?:れば|ると)|クリアす(?:れば|ると)/u.test(compact)
+    || /(?:すぐ|必ず|今回の(?:閲覧|設定)だけ)/u.test(compact)))
+    return `${prefix}_TEXT_REWARD_GUARANTEE`;
+  return null;
+}
+
+/** Both arms use the same neutral fallback without a second model call.
+ * This guard covers explicitly detectable violations, not semantic proof. */
+function repairFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedback, raw: z.infer<typeof framedSlotsSchema>) {
+  const limits: string[] = [];
+  const slots = { ...raw, hexadAudit: raw.hexadAudit ? { ...raw.hexadAudit, slots: { ...raw.hexadAudit.slots } } : null };
+  for (const slot of ["meaning", "invite"] as const) {
+    const field = FRAME_SLOT_FIELDS[slot];
+    const issue = frameSlotIssue(input, slot, slots[field]);
+    if (!issue) continue;
+    limits.push(issue);
+    const fallback = (slot === "meaning" ? common.strength : common.recommendations[0]?.reasonText ?? "")
+      .split(/(?<=[。！？!?])/)[0]?.trim() ?? "";
+    slots[field] = fallback && !frameSlotIssue(input, slot, fallback) ? fallback
+      : slot === "meaning" ? "今回の取り組みが、考え方を振り返る手がかりになります。"
+      : "今回の考え方を、次の取り組みで確かめましょう。";
+    if (slots.hexadAudit) slots.hexadAudit.slots[slot] = [];
+  }
+  if (slots.hexadAudit && limits.length) {
+    slots.hexadAudit.appliedTypes = [...new Set([...slots.hexadAudit.slots.meaning, ...slots.hexadAudit.slots.invite])];
+    slots.hexadAudit.rationale += " 形式または根拠の制約により、該当箇所は共通の学習内容から補った。";
+  }
+  return { slots, limits };
+}
+
 export function validateStage2(input: ReturnType<typeof stage2Input>, output: ComposedFeedbackResult) {
   const approved = new Set(input.approvedCandidates.map(x => x.candidateId));
+  for (const slot of ["meaning", "invite"] as const) {
+    const issue = frameSlotIssue(input, slot, output[FRAME_SLOT_FIELDS[slot]]);
+    if (issue) throw new Error("V2_" + issue);
+  }
   const seen = new Set<string>();
   for (const c of output.recommendations) {
     if (!approved.has(c.candidateId)) throw new Error("V2_CANDIDATE_NOT_APPROVED");
@@ -587,8 +689,7 @@ export function validateStage2(input: ReturnType<typeof stage2Input>, output: Co
   const context = input.hexadContext;
   if (context === null && output.hexadAudit !== null) throw new Error("V2_STANDARD_HEXAD_LEAK");
   if (context && !output.hexadAudit) throw new Error("V2_HEXAD_AUDIT_REQUIRED");
-  if (context?.kind === "single" && (output.hexadAudit?.appliedTypes.length !== 1 ||
-      output.hexadAudit.appliedTypes[0] !== context.type)) throw new Error("V2_SINGLE_TYPE_MISMATCH");
+  if (context?.kind === "single" && output.hexadAudit?.appliedTypes.some(type => type !== context.type)) throw new Error("V2_SINGLE_TYPE_MISMATCH");
   if (output.hexadAudit && new Set(output.hexadAudit.appliedTypes).size !== output.hexadAudit.appliedTypes.length) {
     throw new Error("V2_DUPLICATE_HEXAD_TYPE");
   }
@@ -618,11 +719,13 @@ export function validateStage2(input: ReturnType<typeof stage2Input>, output: Co
 /** Code-owned audit; excluded from learner/classifier text. Slot length
  * overruns (and reasonText overruns past the ~120-char target) are recorded
  * here for prompt revision (per the two-slot spec,
- * over-length slots are a prompt-tuning target, never a generation failure
- * or a silent truncation). */
+ * over-length slots are repaired with a common fallback before showing them,
+ * not silently truncated). */
 export function adaptationLimits(input: ReturnType<typeof stage2Input>, output: ComposedFeedbackResult): string[] {
   const limits: string[] = [];
-  if (output.hexadAudit?.appliedTypes.includes("Player") && input.rewardContext.verifiedActionLinkedRewards.length === 0) {
+  if (output.hexadAudit?.slots.meaning.length === 0) limits.push("MEANING_GENERAL_VALUE_FALLBACK");
+  if (output.hexadAudit?.slots.invite.length === 0) limits.push("INVITE_GENERAL_VALUE_FALLBACK");
+  if (input.hexadContext?.kind === "single" && input.hexadContext.type === "Player" && input.rewardContext.verifiedActionLinkedRewards.length === 0) {
     limits.push("PLAYER_NO_VERIFIED_ACTION_LINKED_REWARD");
   }
   if ([...output.meaningText].length > 80) limits.push("MEANING_TEXT_OVER_80_CHARS");
@@ -682,6 +785,7 @@ export async function generateFeedbackV2(
   const input = prepareEvidenceInput(savedInput) as FeedbackV2Input;
   if (!input.experimentV2) throw new Error("V2_EXPERIMENT_CONTEXT_REQUIRED");
   const candidates = availableFeedbackCandidates(input);
+  const planningKey = feedbackPlanningKey(input);
   const run = async (stage: V2LlmStage, prompt: string, schema: ZodTypeAny) => {
     const started = Date.now();
     try {
@@ -715,7 +819,7 @@ export async function generateFeedbackV2(
     await log({
       stage: "support-plan-validated",
       promptVersion: FEEDBACK_V2_STAGE1_PROMPT_VERSION,
-      plan: { schemaVersion, supportPlan, approvedCandidates },
+      planningKey, plan: { schemaVersion, supportPlan, approvedCandidates },
       discardedEvidenceIds: supported.discardedEvidenceIds,
     });
   }
@@ -727,11 +831,13 @@ export async function generateFeedbackV2(
   // Validate the common text as a STANDARD result BEFORE it can be frozen.
   validateStage2({ ...compositionInput, condition: "STANDARD", hexadContext: null },
     { ...common, meaningText: "-", inviteText: "-", hexadAudit: null });
-  await log(validatedCommon ? { stage: "common-text-reused" } : { stage: "common-text-validated", common });
-  const slots = framedSlotsSchema.parse(await run("frame", framePrompt(compositionInput, common), framedSlotsSchema));
+  await log(validatedCommon ? { stage: "common-text-reused", promptVersion: FEEDBACK_V2_PROMPT_VERSION } : { stage: "common-text-validated", promptVersion: FEEDBACK_V2_PROMPT_VERSION, planningKey, supportKey: feedbackSupportKey(supported), common });
+  const rawSlots = framedSlotsSchema.parse(await run("frame", framePrompt(compositionInput, common), framedSlotsSchema));
+  const { slots, limits } = repairFrame(compositionInput, common, rawSlots);
   const composed = validateStage2(compositionInput, composedFeedbackSchema.parse({ ...common, ...slots }));
   const result = { ...toLegacyFeedbackShape(input, supported, composed, candidates),
-    adaptationLimits: adaptationLimits(compositionInput, composed) };
+    actionNotices: discloseActionFacts(compositionInput),
+    adaptationLimits: [...new Set([...limits, ...adaptationLimits(compositionInput, composed)])] };
   await log({ stage:"validation", valid:true,
     approvedCandidates:supported.approvedCandidates.map(x=>x.candidateId),
     usedCandidates:composed.recommendations.map(x=>x.candidateId),

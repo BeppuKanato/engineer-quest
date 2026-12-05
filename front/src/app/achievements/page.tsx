@@ -1,6 +1,6 @@
 "use client";
 
-import { FeedbackDestination } from "@/app/component/feedbackV1";
+import { FeedbackDestination, recordFeedbackActionStarted } from "@/app/component/feedbackV1";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
 import LockIcon from "@mui/icons-material/Lock";
@@ -314,6 +314,7 @@ function AchievementsPageContent() {
       const targetLevel = series.nextLevel ?? series.displayLevel;
       setTargetSeriesKey(series.key);
       await updateTargetAchievement(token, targetLevel.id);
+      recordFeedbackActionStarted("achievement-target-saved", { actionIds: [14], targetId: targetLevel.id });
       updateClientQueryData<AchievementsResponse>("achievements", current => ({ ...current, targetAchievementId: targetLevel.id }));
       setSnackbar({ open: true, message: "目標実績に設定しました", severity: "success" });
       play("saveSuccess");
@@ -339,7 +340,7 @@ function AchievementsPageContent() {
   };
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "#f5f8fc" }}>
-      <AppHeader /><FeedbackDestination failed={!!errorMessage} ready={!isLoading && !errorMessage} />
+      <AppHeader /><FeedbackDestination failed={!!errorMessage || (!isLoading && Boolean(focusId) && !allAchievements.some(a => a.id === focusId))} ready={!isLoading && !errorMessage} targetId={selectedSeries?.displayLevel.id === focusId ? focusId : null} />
       <Container maxWidth={false} sx={{ maxWidth: 1440, py: { xs: 3, md: 4 } }}>
         <Stack spacing={3}>
           <AppBreadcrumbs items={[{ label: "コレクション", href: "/collection" }, { label: "実績" }]} />

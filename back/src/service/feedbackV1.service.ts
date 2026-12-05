@@ -3,13 +3,13 @@ import { prisma } from "../lib/prisma";
 import { AppError } from "../error/appError";
 import { buildFeedbackV1Context } from "./feedbackV1.context";
 import { generate, validateSelection, type Input } from "./feedbackV1.engine";
-import { generateFeedbackV2, supportPlanSchema, FEEDBACK_V2_STAGE1_PROMPT_VERSION, type FeedbackV2Input, type SupportPlanResult } from "./feedbackV2.engine";
+import { generateFeedbackV2, feedbackActionNotices, feedbackPlanningKey, feedbackSupportKey, supportPlanSchema, commonFeedbackSchema, FEEDBACK_V2_STAGE1_PROMPT_VERSION, FEEDBACK_V2_PROMPT_VERSION, type CommonFeedback, type FeedbackV2Input, type SupportPlanResult } from "./feedbackV2.engine";
 import { enqueueFeedbackTask, tasksEnabled, type FeedbackTaskPayload } from "./feedbackV1.tasks";
 const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v));
 /** Only a fully validated plan from this same feedback event and prompt version
  * may be reused. The saved input remains frozen across attempts.
  */
-async function reusableStage1(feedbackId: string): Promise<SupportPlanResult | undefined> {
+async function reusableStage1(feedbackId: string, planningKey: string): Promise<SupportPlanResult | undefined> {
   const record = await prisma.feedbackV1Call.findFirst({
     where: {
       feedbackId,
@@ -23,8 +23,19 @@ async function reusableStage1(feedbackId: string): Promise<SupportPlanResult | u
   const audit = entry as Record<string, unknown>;
   // The validated-plan log entry carries the Stage 1 prompt version (the
   // engine logs each stage under its own version since the v19 integration).
-  if (audit.promptVersion !== FEEDBACK_V2_STAGE1_PROMPT_VERSION) return undefined;
+  if (audit.promptVersion !== FEEDBACK_V2_STAGE1_PROMPT_VERSION || audit.planningKey !== planningKey) return undefined;
   const parsed = supportPlanSchema.safeParse(audit.plan);
+  return parsed.success ? parsed.data : undefined;
+}
+async function reusableCommon(feedbackId: string, planningKey: string, plan: SupportPlanResult): Promise<CommonFeedback | undefined> {
+  const record = await prisma.feedbackV1Call.findFirst({
+    where: { feedbackId, data: { path: ["stage"], equals: "common-text-validated" } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { data: true },
+  });
+  const entry = record?.data;
+  if (!entry || typeof entry !== "object" || Array.isArray(entry) || entry.promptVersion !== FEEDBACK_V2_PROMPT_VERSION || entry.planningKey !== planningKey || entry.supportKey !== feedbackSupportKey(plan)) return undefined;
+  const parsed = commonFeedbackSchema.safeParse(entry.common);
   return parsed.success ? parsed.data : undefined;
 }
 const generateForExperiment = async (
@@ -34,15 +45,32 @@ const generateForExperiment = async (
   feedbackId?: string,
 ) => {
   if (generator === generate && input.experimentV2) {
-    const previous = feedbackId ? await reusableStage1(feedbackId) : undefined;
-    return generateFeedbackV2(input as FeedbackV2Input, undefined, log, previous);
+    const v2Input = input as FeedbackV2Input;
+    const key = feedbackPlanningKey(v2Input);
+    const previous = feedbackId ? await reusableStage1(feedbackId, key) : undefined;
+    return generateFeedbackV2(v2Input, undefined, log, previous, previous && feedbackId ? await reusableCommon(feedbackId, key, previous) : undefined);
   }
   return generator(input, undefined, log);
 };
-function validateGeneratedSelection(input: Input, result: Awaited<ReturnType<typeof generateForExperiment>>) {
+function validateGeneratedSelection(input: Input, result: Awaited<ReturnType<typeof generateForExperiment>>, original?: Input) {
   const validation = validateSelection(input, result.selection);
   const composed = (result as { composedFeedback?: { recommendations: { candidateId: string }[] } }).composedFeedback;
   if (composed) {
+    if (original) {
+      for (const c of result.selection.candidates ?? [result.selection]) {
+        if (!c.actionId) continue;
+        const before = original.targets[c.actionId]?.find(t => t.id === c.targetId);
+        const after = input.targets[c.actionId]?.find(t => t.id === c.targetId);
+        if (before?.name !== after?.name || before?.learningContent !== after?.learningContent
+          || JSON.stringify(before?.facts?.achievement, ["conditionText","conditionCode","courseId","phaseKey","conditionUnitIds","acquired"]) !==
+            JSON.stringify(after?.facts?.achievement, ["conditionText","conditionCode","courseId","phaseKey","conditionUnitIds","acquired"]))
+          throw new Error("TARGET_NOT_AVAILABLE: recommendation facts changed");
+      }
+    }
+    const seenNotices = (result as {actionNotices?:string[]}).actionNotices;
+    if (seenNotices && JSON.stringify(seenNotices) !== JSON.stringify(feedbackActionNotices(input,result.selection))) {
+      throw new Error("TARGET_NOT_AVAILABLE: common notices changed");
+    }
     // Keep short, code-issued candidate IDs in the UI even after refreshing URL availability.
     composed.recommendations.forEach((candidate, i) => {
       if (validation.candidates[i]) validation.candidates[i].candidateId = candidate.candidateId;
@@ -178,7 +206,7 @@ export async function feedbackV1(firebaseUid: string, kind: FeedbackV1Kind, even
         }, id);
         // Recheck access and execution constraints after generation; never trust a model URL.
         const fresh = await buildFeedbackV1Context(firebaseUid, kind, eventId, context.input.experimentV2);
-        result.validation = validateGeneratedSelection({ ...fresh.input, hexad: context.input.hexad }, result);
+        result.validation = validateGeneratedSelection({ ...fresh.input, hexad: context.input.hexad }, result, context.input);
         await prisma.feedbackV1.update({ where: { id, status: "GENERATING" }, data: { status: "COMPLETED", result: json(result), generatedAt: new Date() } });
       } catch (error) {
         await prisma.feedbackV1.update({ where: { id }, data: { status: "FAILED", failureCode: error instanceof Error ? error.message : "GENERATION_FAILED" } });
@@ -252,10 +280,11 @@ export async function processFeedbackV1Task(
     // with a refreshed context instead of failing the row: the new attempt
     // recommends against current targets. A second TARGET_NOT_AVAILABLE
     // failure keeps the existing terminal outcome (see the catch below).
-    let result = await generateForExperiment(savedInput, generator, logCall, row.id);
+    let generationInput = savedInput;
+    let result = await generateForExperiment(generationInput, generator, logCall, row.id);
     const validateAgainstFresh = async () => {
       const fresh = await buildFeedbackV1Context(row.user.firebaseUid, payload.kind, payload.eventId, savedInput.experimentV2);
-      return validateGeneratedSelection({ ...fresh.input, hexad: savedInput.hexad }, result);
+      return validateGeneratedSelection({ ...fresh.input, hexad: savedInput.hexad }, result, generationInput);
     };
     try {
       result.validation = await validateAgainstFresh();
@@ -266,8 +295,8 @@ export async function processFeedbackV1Task(
         previousFailureCode: "TARGET_NOT_AVAILABLE",
       }) } });
       const refreshed = await buildFeedbackV1Context(row.user.firebaseUid, payload.kind, payload.eventId, savedInput.experimentV2);
-      const refreshedInput: Input = { ...refreshed.input, hexad: savedInput.hexad };
-      result = await generateForExperiment(refreshedInput, generator, logCall, row.id);
+      generationInput = { ...refreshed.input, hexad: savedInput.hexad };
+      result = await generateForExperiment(generationInput, generator, logCall, row.id);
       result.validation = await validateAgainstFresh();
     }
     const updated = await prisma.feedbackV1.updateMany({
@@ -330,10 +359,13 @@ function response(row: { id: string; status: string; createdAt: Date; generatedA
     inviteText?: string;
   } | null } | null)?.composedFeedback ?? null;
   const structured = composed?.schemaVersion === "feedback-result-v2" || composed?.schemaVersion === "feedback-result-v3" || composed?.schemaVersion === "feedback-result-v4" || composed?.schemaVersion === "feedback-result-v5" || composed?.schemaVersion === "feedback-result-v6" ? composed : null;
+  const notices = (result as { actionNotices?: unknown } | null)?.actionNotices;
+  const actionNotices = Array.isArray(notices) ? notices.filter((x): x is string => typeof x === "string") : [];
   const isV4 = composed?.schemaVersion === "feedback-result-v4";
   return { conceptSnapshot: learning?.conceptSnapshot ?? null, goalSnapshot, id: row.id, status: row.status, stage, source: "GENERATED", requestedAt: row.createdAt.toISOString(), completedAt: row.generatedAt?.toISOString() ?? null,
-    feedback: result ? { praise: structured?.praise ?? null, praiseHeadline: structured?.praiseHeadline ?? null, meaningText: structured?.meaningText ?? null, strength: structured?.strength ?? null, strengthHeadline: structured?.strengthHeadline ?? null, improvement: structured?.improvement ?? null, improvementHeadline: structured?.improvementHeadline ?? null, currentState: structured ? structured.currentState ?? null : result.analysis.currentState, inviteText: structured?.inviteText ?? null, explanation: result.feedbackText ?? null, nextGoal: isV4 ? null : result.selection.nextGoal, nextStep: result.selection.nextStep, reason: result.selection.reason, actionType: "V1_ACTION", actionLabel: result.selection.actionLabel, actionHref: result.validation.actionHref, recommendations: (result.selection.candidates ?? [result.selection]).map((candidate, index) => ({
+    feedback: result ? { actionNotices, praise: structured?.praise ?? null, praiseHeadline: structured?.praiseHeadline ?? null, meaningText: structured?.meaningText ?? null, strength: structured?.strength ?? null, strengthHeadline: structured?.strengthHeadline ?? null, improvement: structured?.improvement ?? null, improvementHeadline: structured?.improvementHeadline ?? null, currentState: structured ? structured.currentState ?? null : result.analysis.currentState, inviteText: structured?.inviteText ?? null, explanation: result.feedbackText ?? null, nextGoal: isV4 ? null : result.selection.nextGoal, nextStep: result.selection.nextStep, reason: result.selection.reason, actionType: "V1_ACTION", actionLabel: result.selection.actionLabel, actionHref: result.validation.actionHref, recommendations: (result.selection.candidates ?? [result.selection]).map((candidate, index) => ({
       candidateId: result.validation.candidates?.[index]?.candidateId ?? `candidate-${index+1}`,
+      actionId: candidate.actionId,
       nextStep: candidate.nextStep, reason: candidate.reason, actionLabel: candidate.actionLabel,
       actionHref: result.validation.candidates?.[index]?.actionHref ?? (index === 0 ? result.validation.actionHref : null),
     })), recommendation: result.selection } : null };
