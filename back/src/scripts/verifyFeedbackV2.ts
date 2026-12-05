@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v33");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v34");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -314,6 +314,42 @@ for (const [input, failed] of [[playerInput,withMissingSlot], [playerInput,badPl
   })), /HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
   assert.equal(frames,2);
 }
+const quotedEvidence = "「キューから次に取り出すのはどれ？」を自分で判断できたのは、順番を追う力がついた証です。";
+for (const meaningText of [
+  quotedEvidence, "『「どれ？」と聞く』場面を読み直す機会です。", '「どれ？」と "queue.pop()?" の対応を確かめられます。',
+  "「どれ？」（選択理由も含む）を再確認できます。", "『二文。の引用』を一文として使えます。", 'コードの `foo(")")` を読み解けます。',
+]) assert.doesNotThrow(()=>validateStage2(input,{...composed,meaningText}));
+for (const [meaningText,reason] of [
+  ["「どれ？を確かめます。", /MEANING_TEXT_MALFORMED_DELIMITERS/],
+  ["「どれ？」を確かめます。別の観点も確認します。", /MEANING_TEXT_NOT_ONE_SENTENCE/],
+  ["根拠を確かめます。\n他も確かめます。", /MEANING_TEXT_LINE_BREAK/],
+] as const) assert.throws(()=>validateStage2(input,{...composed,meaningText}),reason);
+
+const correctionPrompts: string[] = [];
+const corrected = await generateFeedbackV2(playerInput, async(stage,prompt) => {
+  if(stage === "frame") correctionPrompts.push(prompt);
+  return {output:stage === "support" ? plan : stage === "compose" ? common
+    : correctionPrompts.length === 1 ? {...completePlayer,inviteText:"仮の一文です。余分です。"}
+    : {...completePlayer,meaningText:"この欄は書き換えなくてよいはずです。"},model:"scripted",responseId:"targeted-repair",usage:null};
+});
+assert.equal(corrected.composedFeedback.meaningText,completePlayer.meaningText);
+assert.equal(corrected.composedFeedback.inviteText,completePlayer.inviteText);
+assert(correctionPrompts[1].includes("INVITE_TEXT_NOT_ONE_SENTENCE"));
+assert(!correctionPrompts[1].includes("仮の一文です。余分です。"));
+assert(correctionPrompts[1].includes(completePlayer.meaningText));
+assert.equal(correctionPrompts[0].split("\n").at(-1),correctionPrompts[1].split("\n").at(-1));
+const terminalIssues: string[][] = [];
+await assert.rejects(()=>generateFeedbackV2(playerInput,async stage=>({
+  output:stage === "support" ? plan : stage === "compose" ? common : {...completePlayer,meaningText:"「機密テスト用文章？",inviteText:"先に見ます。後から見ます。"},
+  model:"scripted",responseId:"targeted-repair-exhaustion",usage:null,
+}),async entry=>{
+  const event = entry as {stage:string;issues?:string[]};
+  if(event.stage === "frame-adaptation-incomplete" && event.issues) terminalIssues.push(event.issues);
+}), error=> error instanceof Error && error.message === "HEXAD_FRAMING_ATTEMPTS_EXHAUSTED");
+assert.deepEqual(terminalIssues,[
+  ["MEANING_TEXT_MALFORMED_DELIMITERS","INVITE_TEXT_NOT_ONE_SENTENCE"],
+  ["MEANING_TEXT_MALFORMED_DELIMITERS","INVITE_TEXT_NOT_ONE_SENTENCE"],
+]);
 const quoteFirst = "「どこで止める？」という問いを振り返ります。";
 let neutralFrames = 0;
 const neutralRepair = await generateFeedbackV2(standard, async stage => ({
@@ -395,7 +431,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v33 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v34 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });

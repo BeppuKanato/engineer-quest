@@ -101,7 +101,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v31: ground value transfer in shared learning facts (not feature IDs).
 // v32: frame-only checks for unsupported reward references and completed-learning claims.
 // v33: require two framed slots in single-type experimental conditions.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v33";
+// v34: quote-aware framing validation and targeted same-type correction.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v34";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -653,7 +654,7 @@ function requiredFrameType(input: ReturnType<typeof stage2Input>) {
     ? input.hexadContext.type : null;
 }
 
-export function framePrompt(input: ReturnType<typeof stage2Input>, common: CommonFeedback, retry = false) {
+export function framePrompt(input: ReturnType<typeof stage2Input>, common: CommonFeedback, repair?: { issues: string[]; keep: Partial<Record<keyof typeof FRAME_SLOT_FIELDS, string>> }) {
   const personalized = input.hexadContext !== null;
   const required = requiredFrameType(input);
   return [
@@ -679,7 +680,10 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
       "hexadAudit.appliedTypesには実際に反映したタイプを、hexadAudit.slotsには意味づけ（meaning）と誘い（invite）それぞれに反映したタイプを記録する。appliedTypesは両者の和集合と一致させる。",
       ...(required ? [
         "指定された同じ一タイプの具体的な価値を両方の文に必ず示し、両方の監査スロットにそのタイプだけを記録する。事実を増やさずに、その価値が読める表現を探す。表現の多少のぎこちなさより、価値の違いが読み手に伝わることと事実が正確であることを優先する。",
-        ...(retry ? ["前の文面は、両欄で指定タイプを表現する条件、または事実・文の制約を満たさなかった。共通本文と推薦を変更せずに、両欄を作り直す。"] : []),
+        ...(repair ? [
+          "前回の検証項目：" + repair.issues.join("、") + "。指摘された欄を、指定タイプの動機づけを保ったまま直す。文が長い・複数ある場合は、価値の中心を残して一文にまとめる。括弧や引用の内側の句読点は外側の文を終えない。根拠のない情報は削り、共通本文・推薦・条件は変えない。",
+          "すでに適合した欄はそのまま返す：" + JSON.stringify(repair.keep),
+        ] : []),
       ] : ["単一タイプ条件では指定されたタイプ以外を記録しない。適応が難しいスロットは一般的な学習価値を伝え、監査を空配列にしてrationaleに理由を書く。"]),
     ] : ["hexadAuditはnullとする。"]),
     JSON.stringify({
@@ -717,7 +721,10 @@ function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeo
   const remaining = compact.slice(first.length).replace(/^[。！？!?]+/u, "").trim();
   const prefix = slot.toUpperCase();
   if ([...value].length > FRAME_SLOT_LIMITS[slot]) return `${prefix}_TEXT_OVER_${FRAME_SLOT_LIMITS[slot]}_CHARS`;
-  if (!first || remaining || /[\r\n]/.test(value)) return `${prefix}_TEXT_NOT_ONE_SENTENCE`;
+  if (/[\r\n]/.test(value)) return `${prefix}_TEXT_LINE_BREAK`;
+  if (!compact) return `${prefix}_TEXT_EMPTY`;
+  if (!first) return `${prefix}_TEXT_MALFORMED_DELIMITERS`;
+  if (remaining) return `${prefix}_TEXT_NOT_ONE_SENTENCE`;
   if (retiredRewardText.test(compact)) return `${prefix}_TEXT_RETIRED_REWARD`;
   const rewards = input.rewardContext.verifiedActionLinkedRewards;
   const namedMaterial = "(?:実績|バッジ|知識カード|報酬|獲得物)";
@@ -752,45 +759,76 @@ function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeo
   return null;
 }
 
-/** Preserve nested quotation contents instead of stopping inside a title/example. */
+const FRAME_QUOTE_PAIRS = new Map([
+  ["「","」"],["『","』"],["（","）"],["(",")"],["【","】"],["［","］"],["[","]"],
+  ["《","》"],["〈","〉"],["“","”"],["‘","’"],['"','"'],["`","`"],
+]);
+const FRAME_ASYMMETRIC_CLOSERS = new Set([...FRAME_QUOTE_PAIRS].filter(([a,b]) => a !== b).map(([,b]) => b));
+const FRAME_SENTENCE_END = /[。！？!?]/u;
+
+/** Japanese prose convention: a stop inside a balanced quotation is content.
+ * Return an intact first sentence, or no candidate for malformed delimiters. */
 function firstCompleteSentence(value: string): string {
   const text = value.trim();
-  const closers = new Map([["「","」"],["『","』"],["（","）"],["(",")"],["【","】"]]);
   const open: string[] = [];
-  for (const [i, char] of [...text].entries()) {
-    const close = closers.get(char);
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    const escaped = open.at(-1) === char && (char === '"' || char === "`") && text[i-1] === "\\";
+    if (escaped) continue;
+    if (open.at(-1) === char) {
+      open.pop();
+      continue;
+    }
+    // Code or ASCII string literals may contain unmatched delimiter characters.
+    if (open.at(-1) === "`" || open.at(-1) === '"') continue;
+    const close = FRAME_QUOTE_PAIRS.get(char);
     if (close) open.push(close);
-    else if (open.at(-1) === char) open.pop();
-    else if (!open.length && (/[。！？!?]/u.test(char) || (char === "." && /^(?:\s|$)/u.test([...text].slice(i+1).join(""))))) return [...text].slice(0,i+1).join("");
+    else if (FRAME_ASYMMETRIC_CLOSERS.has(char)) return "";
+    else if (!open.length && (FRAME_SENTENCE_END.test(char) || (char === "." && (!text[i+1] || /\s/u.test(text[i+1]))))) {
+      while (text[i+1] && FRAME_SENTENCE_END.test(text[i+1])) i++;
+      return text.slice(0,i+1);
+    }
   }
   return open.length ? "" : text;
 }
 
-/** Legacy and STANDARD can use neutral repairs; single-type generation rejects repaired slots.
- * This guard covers explicitly detectable violations, not semantic proof. */
-function repairFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedback, raw: z.infer<typeof framedSlotsSchema>) {
-  const limits: string[] = [];
-  const slots = { ...raw, hexadAudit: raw.hexadAudit ? { ...raw.hexadAudit, slots: { ...raw.hexadAudit.slots } } : null };
+type FrameSlots = z.infer<typeof framedSlotsSchema>;
+type FrameSlot = keyof typeof FRAME_SLOT_FIELDS;
+const FRAME_SLOTS = ["meaning","invite"] as const;
+
+/** Shared quality checks; normal repairs never enter the experimental arm. */
+function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedback, raw: FrameSlots) {
   const activity = input.approvedCandidates.flatMap(c => actionFacts(c.action));
   const visibleFacts = [...Object.values(common).filter((v): v is string => typeof v === "string"),
     ...common.recommendations.flatMap(r => [r.nextStepText, r.reasonText]), ...discloseActionFacts(input)].join("\n");
-  for (const slot of ["meaning", "invite"] as const) {
+  function issue(slot: FrameSlot, text: string) {
+    const grounding = frameGroundingIssue(text, visibleFacts, activity);
+    return frameSlotIssue(input, slot, text) ?? (grounding && `${slot.toUpperCase()}_${grounding}`);
+  }
+  return { issue, issues:FRAME_SLOTS.flatMap(slot => {
+    const result = issue(slot, raw[FRAME_SLOT_FIELDS[slot]]);
+    return result ? [result] : [];
+  }) };
+}
+
+/** Legacy and STANDARD may use a common-text repair. */
+function repairFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedback, raw: FrameSlots) {
+  const { issue, issues } = inspectFrame(input, common, raw);
+  const slots = { ...raw, hexadAudit: raw.hexadAudit ? { ...raw.hexadAudit, slots: { ...raw.hexadAudit.slots } } : null };
+  for (const slot of FRAME_SLOTS) {
     const field = FRAME_SLOT_FIELDS[slot];
-    const groundingIssue = frameGroundingIssue(slots[field], visibleFacts, activity);
-    const issue = frameSlotIssue(input, slot, slots[field]) ?? (groundingIssue && `${slot.toUpperCase()}_${groundingIssue}`);
-    if (!issue) continue;
-    limits.push(issue);
+    if (!issue(slot, slots[field])) continue;
     const fallback = firstCompleteSentence(slot === "meaning" ? common.strength : common.recommendations[0]?.reasonText ?? "");
-    slots[field] = fallback && !frameSlotIssue(input, slot, fallback) && !frameGroundingIssue(fallback, visibleFacts, activity) ? fallback
+    slots[field] = fallback && !issue(slot, fallback) ? fallback
       : slot === "meaning" ? "今回の取り組みが、考え方を振り返る手がかりになります。"
       : "次の取り組みで、今回の考え方が使えるか確かめられます。";
     if (slots.hexadAudit) slots.hexadAudit.slots[slot] = [];
   }
-  if (slots.hexadAudit && limits.length) {
+  if (slots.hexadAudit && issues.length) {
     slots.hexadAudit.appliedTypes = [...new Set([...slots.hexadAudit.slots.meaning, ...slots.hexadAudit.slots.invite])];
     slots.hexadAudit.rationale += " 形式または根拠の制約により、該当箇所は共通の学習内容から補った。";
   }
-  return { slots, limits };
+  return { slots, limits:issues };
 }
 
 export function validateStage2(input: ReturnType<typeof stage2Input>, output: ComposedFeedbackResult) {
@@ -966,22 +1004,52 @@ export async function generateFeedbackV2(
   const required = requiredFrameType(compositionInput);
   const maxFrameAttempts = required ? 2 : 1;
   let framed: ReturnType<typeof repairFrame> | undefined;
+  const keep: Partial<Record<FrameSlot, string>> = {};
+  let issues: string[] = [];
   for (let attempt = 1; attempt <= maxFrameAttempts; attempt++) {
-    const raw = await run("frame", framePrompt(compositionInput, common, attempt > 1), framedSlotsSchema);
+    const raw = await run("frame", framePrompt(compositionInput, common, attempt > 1 ? { issues, keep } : undefined), framedSlotsSchema);
     const parsed = framedSlotsSchema.safeParse(raw);
-    if (!parsed.success && !required) throw parsed.error;
-    const candidate = parsed.success ? repairFrame(compositionInput, common, parsed.data) : undefined;
-    const audit = candidate?.slots.hexadAudit;
-    const complete = !required || (audit?.appliedTypes.length === 1 && audit.appliedTypes[0] === required
-      && audit.slots.meaning.length === 1 && audit.slots.meaning[0] === required
-      && audit.slots.invite.length === 1 && audit.slots.invite[0] === required);
-    if (candidate && complete) {
-      framed = candidate;
+    if (!required) {
+      if (!parsed.success) throw parsed.error;
+      framed = repairFrame(compositionInput, common, parsed.data);
       break;
     }
+    const audit = parsed.success ? parsed.data.hexadAudit : null;
+    issues = [];
+    if (!parsed.success) {
+      const reported = new Set(parsed.error.issues.flatMap(({path}) => {
+        if (path[0] === "meaningText" || (path[0] === "hexadAudit" && path[1] === "slots" && path[2] === "meaning")) return ["meaning"];
+        if (path[0] === "inviteText" || (path[0] === "hexadAudit" && path[1] === "slots" && path[2] === "invite")) return ["invite"];
+        return FRAME_SLOTS;
+      }));
+      for (const slot of FRAME_SLOTS) {
+        if (keep[slot] === undefined && reported.has(slot)) issues.push(`${slot.toUpperCase()}_FRAME_INVALID_SCHEMA`);
+      }
+      if (!issues.length) issues.push("FRAME_INVALID_SCHEMA");
+    } else {
+      const { issue } = inspectFrame(compositionInput, common, parsed.data);
+      const globalAudit = audit?.appliedTypes.length === 1 && audit.appliedTypes[0] === required;
+      if (!globalAudit) issues.push("HEXAD_AUDIT_REQUIRED_TYPE");
+      for (const slot of FRAME_SLOTS) {
+        if (keep[slot] !== undefined) continue;
+        const text = parsed.data[FRAME_SLOT_FIELDS[slot]];
+        const invalid = issue(slot, text);
+        const auditSlot = audit?.slots[slot];
+        const slotIsTyped = auditSlot?.length === 1 && auditSlot[0] === required;
+        if (invalid) issues.push(invalid);
+        if (!slotIsTyped) issues.push(`${slot.toUpperCase()}_HEXAD_TYPE_MISSING_OR_MISMATCH`);
+        if (!invalid && slotIsTyped && globalAudit) keep[slot] = text;
+      }
+      if (globalAudit && keep.meaning !== undefined && keep.invite !== undefined) {
+        framed = { slots:{meaningText:keep.meaning,inviteText:keep.invite,
+          hexadAudit:{appliedTypes:[required],slots:{meaning:[required],invite:[required]},
+            rationale:attempt === 1 && audit ? audit.rationale : "同じタイプ指定で二欄の形式と適用記録を確認しました。"}},
+          limits:[] };
+        break;
+      }
+    }
     await log({ stage:"frame-adaptation-incomplete", attempt, maxFrameAttempts,
-      promptVersion:FEEDBACK_V2_PROMPT_VERSION, selectedType:required,
-      issues:candidate ? [...candidate.limits, "HEXAD_BOTH_SLOTS_REQUIRED"] : ["FRAME_INVALID_SCHEMA"] });
+      promptVersion:FEEDBACK_V2_PROMPT_VERSION, selectedType:required, issues });
   }
   if (!framed) throw new Error("HEXAD_FRAMING_ATTEMPTS_EXHAUSTED");
   const { slots, limits } = framed;
