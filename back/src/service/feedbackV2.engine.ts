@@ -98,7 +98,7 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // framing call and the output schema (feedback-result-v6) are unchanged.
 // See docs/feedback-unit-route-2026-12-04.md.
 // v28 (2026-12-05): canonical route progress in the shared current-state line.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v29";
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v30";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -497,7 +497,8 @@ function actionFacts(action: ReturnType<typeof stage2Input>["approvedCandidates"
     case 14: return ["実績の条件を見て、未獲得実績を目標に設定できる。設定だけでは獲得しない。"];
     case 17: return ["対象の公開投稿を読んで他者の視点に触れられる。閲覧だけで相手に返信したり直接助けたりするわけではない。"];
     case 22: return ["他の利用者の公開投稿に返信できる。考えを共有し、相手に参考となりうるが、相手が読むこと・感謝をすることは保証しない。"];
-    case 18: case 19: case 20: return ["掲示板で投稿できる。返信や他の利用者への効果は保証しない。"];
+    case 18: case 19: return ["掲示板で質問・相談を投稿できる。返信や他の利用者への効果は保証しない。"];
+    case 20: return ["学んだことや工夫を、他の利用者が参照できる公開メモとして投稿できる。誰かが読むことや役立つことは保証しない。"];
     case 9: case 10: return ["獲得済みの知識カードを読む。閲覧で新たなカードは獲得しない。"];
     default: return activityFactsFor(action.actionId === 4 ? action.targetId.split(":").at(-1) ?? action.targetId : action.targetId);
   }
@@ -656,6 +657,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     "誘いは、推薦理由や次の目標をそのまま言い換えず、すでに伝えた情報から、その一歩で得られる価値を具体的に一つ示す。複数の取り組みの一部に触れる場合は、推薦全体がその一部だけであるように見せない。",
     "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧とexpectedPracticeにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、expectedPracticeにあることだけを使う。",
     "価値を裏付ける事実が弱い場合は、将来の他者や報酬を持ち出さず、同じ長さの自然で具体的な学習上の価値を伝える。該当スロットの監査は空配列にする。",
+    "人に教える・助ける・考えを交わす価値は、意味づけなら今回の記録で確認できた他者との接点、誘いなら承認済みの行動にある具体的な他者との接点に限る。一人で学ぶ場面に将来の交流を仮定して足さない。アルドとの相談は人との交流に含めない。",
     "新しい手順、条件、実績名、機能、人の存在など行動判断に必要な情報をスロットで初めて伝えない。必要な事実はcommonFeedbackかsharedActionNoticesにあり、ここでは新しい情報ではなく、その価値を伝える。",
     "XP・報酬ポイント・レベルには言及しない。獲得済みのカードを新しい獲得として書かない。AI相談を他者交流やノーヒント支援と書かない。投稿への反応や他者に役立ったことを約束しない。",
 
@@ -663,6 +665,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     "学習の記録から分からない難しさ、努力、考え方（暗記かどうかなど）を断定しない。存在しない機能・報酬・他者を作らず、新しい課題や手順を加えない。commonFeedbackと矛盾させない。",
     ...(personalized ? [
       "hexadContextで与えられたタイプの価値だけを使う。学習者がその価値観を持つとは断定しない。",
+      "各スロットを別々に読み、タイプ名・得点・監査を隠しても、具体的な動機づけの違いが文だけで分かるか確かめる。普通の学習上の利点と言い換え程度の差しかないなら、学習上の利点を自然に伝えて監査を空にする。誘いの根拠を、意味づけにも使えるとはみなさない。",
       "hexadAudit.appliedTypesには実際に反映したタイプを、hexadAudit.slotsには意味づけ（meaning）と誘い（invite）それぞれに反映したタイプを記録する。appliedTypesは両者の和集合と一致させる。単一タイプ条件では指定されたタイプ以外を記録しない。適応が難しいスロットは空配列とし、rationaleに理由を書く。MULTIでも同じ。",
     ] : ["hexadAuditはnullとする。"]),
     JSON.stringify({
@@ -682,6 +685,18 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
 const FRAME_SLOT_LIMITS = { meaning: 80, invite: 40 } as const;
 const FRAME_SLOT_FIELDS = { meaning: "meaningText", invite: "inviteText" } as const;
 const retiredRewardText = /(?:\bXP\b|経験値|報酬ポイント|ポイント.{0,8}(?:獲得|貯ま|もら)|レベル(?:アップ|が上が|を上げ))/iu;
+
+/** Known human affordances of the one frozen recommendation. Type-specific
+ * audits can be rejected mechanically even if the prose passed its schema. */
+export function canFrameSocialInvite(
+  action: ReturnType<typeof stage2Input>["approvedCandidates"][number]["action"] | undefined,
+  type: "Philanthropist" | "Socialiser",
+): boolean {
+  if (action?.kind !== "navigation") return false;
+  // A related public post exposes a perspective; a reply can convey help.
+  // A public learning memo can share concrete tips, but cannot imply a dialogue.
+  return action.actionId === 22 || action.actionId === (type === "Socialiser" ? 17 : 20);
+}
 
 function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeof FRAME_SLOT_FIELDS, value: string): string | null {
   const compact = value.normalize("NFKC").trim();
@@ -712,7 +727,9 @@ function repairFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedba
   const slots = { ...raw, hexadAudit: raw.hexadAudit ? { ...raw.hexadAudit, slots: { ...raw.hexadAudit.slots } } : null };
   for (const slot of ["meaning", "invite"] as const) {
     const field = FRAME_SLOT_FIELDS[slot];
-    const issue = frameSlotIssue(input, slot, slots[field]);
+    const unsupportedSocialAudit = slot === "invite" && slots.hexadAudit?.slots.invite.some(type =>
+      (type === "Philanthropist" || type === "Socialiser") && !canFrameSocialInvite(input.approvedCandidates[0]?.action, type));
+    const issue = unsupportedSocialAudit ? "INVITE_SOCIAL_AFFORDANCE_MISSING" : frameSlotIssue(input, slot, slots[field]);
     if (!issue) continue;
     limits.push(issue);
     const fallback = (slot === "meaning" ? common.strength : common.recommendations[0]?.reasonText ?? "")
