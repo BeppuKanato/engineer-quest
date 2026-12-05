@@ -115,8 +115,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v45: compact contextual reward outcomes with separate retrospective preparation.
 // v46: put the contextual Player earned-outcome language next to the output.
 // v47: prioritize verified app acquisition; distinguish observed learning gains.
-// v48: gate Player framing for direct, verified phase-completion rewards.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v48";
+// v49: recognize observed arrangement in direct Player framing.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v49";
 export type InviteMaxChars = 40 | 80;
 export type FeedbackV2Options = { inviteMaxChars?: InviteMaxChars };
 export const DEFAULT_INVITE_MAX_CHARS: InviteMaxChars = 40;
@@ -822,7 +822,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
             `誘いの修正：「実績を目指そう」ではなく「『${contextReward.phaseName}』を完了すると、最終ミッションの実績を獲得できます」のように、別ミッションの獲得結果だけを短く述べる。すでに通った意味づけはそのまま返す。`,
           ] : []),
           ...(phaseAcquisitions.length && repair.issues.includes("MEANING_PLAYER_DIRECT_PHASE_PREPARATION_REQUIRED") ? [
-            "意味づけの修正：称賛・強みにある具体的な観測を一つ述べ、共通通知の条件を満たせば得られる実績への準備だとつなぐ。実績の目標や一般的な手応えだけで書き終えない。",
+            "意味づけの修正：称賛・強みで観測した学習者の行動を「〜に並べられたこと」「〜を選べたこと」のように過去の動詞ではっきり述べ、共通通知の条件を満たせば得られる実績への準備だとつなぐ。教材の手順や順序を主語にするだけではなく、学習者が何をできたかを書く。実績の目標や一般的な手応えだけで書き終えない。文の形の例：「［実際にできた判断］は、条件を満たせば実績を獲得できる最終ミッションへの準備です。」例の内容や呼び名は観測と共通通知に置き換え、合格した誘いは維持する。",
           ] : []),
           ...(phaseAcquisitions.length && repair.issues.includes("INVITE_PLAYER_DIRECT_PHASE_ACQUISITION_REQUIRED") ? [
             "誘いの修正：共通通知の条件で次のフェーズを完了すると、何の実績・報酬を得られるかを一文で伝える。開く・始めるだけで手に入るとは書かず、合格した意味づけを維持する。",
@@ -1093,7 +1093,7 @@ function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedb
     const directRewards = directPhaseAcquisition(input);
     if (directRewards.length) {
       const describesAward = describesDirectPhaseAcquisition(compact,directRewards);
-      const observedPreparation = /(?:できた|選べた|追えた|確認した|確かめた|判断した|区別した|説明した|答えた)/u.test(compact)
+      const observedPreparation = /(?:できた|選べた|追えた|(?:並べ|組み立て)られた|確認した|確かめた|判断した|区別した|説明した|答えた)/u.test(compact)
         && /(?:準備|備え|土台|下地)/u.test(compact);
       if (slot === "meaning" && (!describesAward || !observedPreparation))
         return `${prefix}_PLAYER_DIRECT_PHASE_PREPARATION_REQUIRED`;

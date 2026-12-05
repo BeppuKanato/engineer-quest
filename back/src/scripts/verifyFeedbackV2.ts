@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v48");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v49");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -702,15 +702,25 @@ assert.doesNotThrow(()=>validateStage2(directFacts,directComposed));
 assert.throws(()=>validateStage2(directFacts,{...directComposed,inviteText:"次のフェーズを開くだけで実績が手に入ります。"}),/INVITE_TEXT_REWARD_GUARANTEE/);
 const directPrep = {...directComposed,meaningText:"比較結果と残す範囲を対応づけて判断できたことは、条件を満たして実績を得るための準備になります。"};
 const initDirect = {...directPrep,meaningText:"比べる順番が分かったことは、次の実装への準備です。",inviteText:"家でも同じ判断を思い出せます。"};
+for (const observed of ["距離を記録してからキューに加える順に並べられた","処理を順に組み立てられた"]) {
+  const naturalDirect = {...directPrep,
+    meaningText:`${observed}ことは、条件を満たせば実績を獲得できる最終ミッションへの準備です。`};
+  const output = await generateFeedbackV2(directPlayer,async stage=>({
+    output:stage==="support" ? directPlan : stage==="compose" ? directCommon : naturalDirect,
+    model:"scripted",responseId:"v49-observed-order",usage:null,
+  }));
+  assert.equal(output.composedFeedback.meaningText,naturalDirect.meaningText);
+}
 const directAttempts:string[] = [];
 const directRuntime = await generateFeedbackV2(directPlayer,async(stage,prompt)=>{
   if(stage==="frame") directAttempts.push(prompt);
   return {output:stage==="support" ? directPlan : stage==="compose" ? directCommon :
       directAttempts.length===1 ? initDirect : directPrep,
-    model:"scripted",responseId:"v48-direct-acquisition",usage:null};
+    model:"scripted",responseId:"v49-direct-acquisition",usage:null};
 });
 assert.equal(directAttempts.length,2);
 assert(directAttempts[1].includes("MEANING_PLAYER_DIRECT_PHASE_PREPARATION_REQUIRED"));
+assert(directAttempts[1].includes("条件を満たせば実績を獲得できる最終ミッションへの準備です"));
 assert(directAttempts[1].includes("INVITE_PLAYER_DIRECT_PHASE_ACQUISITION_REQUIRED"));
 assert.equal(directRuntime.composedFeedback.meaningText,directPrep.meaningText);
 assert.equal(directRuntime.composedFeedback.inviteText,directPrep.inviteText);
@@ -718,6 +728,7 @@ assert.deepEqual(directRuntime.actionNotices,feedbackActionNotices(linkedRewardI
 assert.equal(directRuntime.selection.actionId,23);
 assert.equal(directRuntime.selection.targetId,targetPhase);
 for(const falseDirect of [
+  {...directPrep,meaningText:"距離を記録してからキューに加える順序は、条件を満たして実績『最終ミッションクリア』を得るための準備になります。"},
   {...directPrep,meaningText:"比較の判断で、解法例を見ずに実装を完了する準備ができました。"},
   {...directPrep,meaningText:"条件を満たして実績を得るための準備になります。"},
   {...directPrep,inviteText:"フェーズを完了すると、必ず実績を獲得できます。"},
@@ -734,13 +745,13 @@ for(const falseDirect of [
 ]) {
   await assert.rejects(()=>generateFeedbackV2(directPlayer,async stage=>({
     output:stage==="support"?directPlan:stage==="compose"?directCommon:falseDirect,
-    model:"scripted",responseId:"v48-unqualified-result",usage:null,
+    model:"scripted",responseId:"v49-unqualified-result",usage:null,
   })),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
 }
 const standardDirect = {...directPlayer,experimentV2:standard.experimentV2};
 const standardsRuntime = await generateFeedbackV2(standardDirect,async stage=>({
   output:stage==="support"?directPlan:stage==="compose"?directCommon:{...initDirect,hexadAudit:null},
-  model:"scripted",responseId:"v48-unchanged-standard",usage:null,
+  model:"scripted",responseId:"v49-unchanged-standard",usage:null,
 }));
 assert.deepEqual(standardsRuntime.selection,directRuntime.selection);
 assert.deepEqual(standardsRuntime.actionNotices,directRuntime.actionNotices);
@@ -945,7 +956,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v48 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v49 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
