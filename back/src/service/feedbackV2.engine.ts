@@ -115,8 +115,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v45: compact contextual reward outcomes with separate retrospective preparation.
 // v46: put the contextual Player earned-outcome language next to the output.
 // v47: prioritize verified app acquisition; distinguish observed learning gains.
-// v49: recognize observed arrangement in direct Player framing.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v49";
+// v50: freeze a positive compose anchor separately from prospective framing.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v50";
 export type InviteMaxChars = 40 | 80;
 export type FeedbackV2Options = { inviteMaxChars?: InviteMaxChars };
 export const DEFAULT_INVITE_MAX_CHARS: InviteMaxChars = 40;
@@ -197,7 +197,49 @@ export const commonFeedbackSchema = composedFeedbackSchema.omit({
 export const framedSlotsSchema = composedFeedbackSchema.pick({
   meaningText: true, inviteText: true, hexadAudit: true,
 });
-export type CommonFeedback = z.infer<typeof commonFeedbackSchema>;
+export const composeWithMeaningAnchorSchema = commonFeedbackSchema.extend({ meaningAnchor: z.string().trim().min(2).max(120) });
+export const frozenCommonFeedbackSchema = composeWithMeaningAnchorSchema.partial({ meaningAnchor: true });
+export type CommonFeedback = z.infer<typeof frozenCommonFeedbackSchema>;
+
+function normalizeAnchor(value: string) {
+  return value.normalize("NFKC").replace(/\s+/gu, "").replace(/[。.!?、,]+$/u, "");
+}
+function positiveCommonSentences(common: CommonFeedback): string[] {
+  const sentences: string[] = [];
+  for (const field of [common.strength, common.praise]) {
+    let remaining = field.trim();
+    while (remaining) {
+      const sentence = firstCompleteSentence(remaining);
+      if (!sentence) break;
+      remaining = remaining.slice(sentence.length).trimStart();
+      const normalized = normalizeAnchor(sentence);
+      // Avoid an explicit final negation. This is a narrow structural check,
+      // not a judgment about semantics or the accuracy of generated common text.
+      if (!/(?:でき(?:ていません|ませんでした|ません|ていない|なかった|ない)|わか(?:りません|らない|らなかった)|分か(?:りません|らない|らなかった)|未確認(?:です)?|まだです)$/u.test(normalized))
+        sentences.push(sentence);
+    }
+  }
+  return sentences;
+}
+
+export function selectMeaningAnchor(common: CommonFeedback): string {
+  const approved = positiveCommonSentences(common);
+  const anchor = common.meaningAnchor;
+  if (anchor) {
+    const normalized = normalizeAnchor(anchor);
+    const observed = approved.find(sentence => normalizeAnchor(sentence) === normalized);
+    if (!observed) throw new Error("V2_MEANING_ANCHOR_NOT_IN_POSITIVE_COMMON_TEXT");
+    return observed;
+  }
+  // Legacy explicit replay only; every new compose must submit its anchor.
+  const legacy = approved.find(sentence => sentence.length >= 2 && sentence.length <= 120);
+  if (!legacy) throw new Error("V2_MEANING_ANCHOR_NOT_IN_POSITIVE_COMMON_TEXT");
+  return legacy;
+}
+/** Supply backward-compatible private metadata for an explicit QA common replay. */
+export function prepareFrozenCommonReplay(common: CommonFeedback) {
+  return composeWithMeaningAnchorSchema.parse({ ...common, meaningAnchor: selectMeaningAnchor(common) });
+}
 export type SupportPlanResult = z.infer<typeof supportPlanSchema>;
 export type ComposedFeedbackResult = z.infer<typeof composedFeedbackSchema>;
 
@@ -682,6 +724,7 @@ export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
     "【各欄の役割】",
     "praiseHeadline：今回の具体的な成果を、単独で読んでも伝わる短い一文にする。praise：何をやり遂げたかを、見出しにない達成範囲や内訳（どの種類の問題を終えたか、実装テストを通過したかなど）で補い、称賛を伝える。称賛は「何をやり遂げたか」の欄であり、個別の設問・回答の例や、規則・考え方の説明は書かない（例と説明は強みに譲る）。見出しで伝えた合計・判定は本文で言い直さず、合計とその内訳を別の成果として数えない。",
     "strengthHeadline：回答や実装に表れた具体的な強みを短く伝える。strength：どの回答や処理に、どの規則や考え方が表れたかを説明する。具体的な設問・回答・処理の例はこの欄に置く。達成範囲や正答数の再掲、称賛で述べた達成の言い直しはしない。理解の定着・誤答原因の断定はしない。",
+    "meaningAnchor：strengthまたはpraiseに書いた、実際に観測した具体的な肯定的事実を一つ選び、その一文全体を一字一句そのまま抜き出す（2〜120字）。技能の根拠が乏しいときは、praiseにある観測済みの完了・取り組みを選び、技能を推測しない。誤答・未解決点・今後の目標・教材の規則だけを選ばない。後で意味づけを書くための内部情報であり、学習者が何をできたかが単独で分かる一文にする。",
     "improvementとimprovementHeadlineの有無はlockedSupportPlan.improvementTargetに従う。nullなら両方null。対象がある場合、見出しには見直す箇所を、本文にはsummaryとevidenceIdsに基づく誤りと見直しの方向を書く。書き方は強みと地続きにする：強みで確認した考え方・規則が、どの回答でどう崩れたか、あるいは同じ規則のどこがまだ確かめられていないかを書く。強みと無関係な別の話題を持ち込まない。未着手・記録不足・次に学ぶ内容を改善点にしない。",
     "currentState：全体の書き出しとして、今回終えた段階と現在地を一文で必ず示す。省略しない（nullにしない）。他の欄に出ていない観測済みの事実で、次の行動を理解するために必要なものを書く。他の欄と重なる内容しかない場合も、終えた段階や進み具合など、重ならない観測済みの事実の側から現在地を書く。次にすることの予告、称賛や強みの要約では埋めない。",
     "groundedCurrentStateがnullでなければcurrentStateにはその文を変更せずに使う。appContext.stageGoals.unit.remainingScenesは次にフィードバックがある場面だけであり、通常の学習フェーズの一覧ではない。この一覧から残りのフェーズ数や進捗を計算しない。groundedCurrentStateがnullの場合も、確認できない残りのフェーズ数は書かない。",
@@ -750,24 +793,24 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
   const phaseAcquisitions = directPhaseAcquisition(input);
   return [
     ...stage2Persona(input.condition),
-    "最終段階。commonFeedbackは完成済みの文章であり、書き換えない。この文章に添える意味づけ（meaningText）と誘い（inviteText）の2つだけを作成する。",
-    "meaningText：称賛（praise）の直後に置く一文（80字以内）。過去にできた・分かった・確かめたと言えるのは、commonFeedbackの称賛または強みに明記された事実だけ。improvementに残った疑問や、推薦先でこれから行う確認を解決済みと書かない。完了が確かな部分から始め、その先の価値は可能性として示す。",
+    "最終段階。共通本文は完成済みで書き換えない。この文章に添える意味づけ（meaningText）と誘い（inviteText）の2つだけを作成する。",
+    "meaningText：称賛（praise）の直後に置く一文（80字以内）。meaningEvidence.observedPositiveFactだけを今回できたことの出発点にする。inviteContextは次の行動の情報であり、過去の成果として使わない。観測を短く受けて、その価値を示す。",
     "称賛から意味づけへは、今回の具体的な行動や判断を短く受けて、それが何に役立つかを伝える。称賛や強みを言い換えただけの文、新しい話題の付け足し、どの場面にも使える抽象的な文にしない。",
     `inviteText：推薦する行動の見出しになる一文（${targetLength}字を目安、上限${inviteMaxChars}字）。得られる価値は一つに絞る。行動の中身はnextStepTextが担うので、その行動で何が分かる、確かめられる、試せるのかを具体的に伝える。行動や目標を繰り返すだけの指示にしない（例：「図の動きとコードを結びつけましょう」ではなく、事実が合えば「図で追えた順番が、コードのどこで決まるか分かります」）。`,
     "価値は、framingまたはhexadContextの方向に沿い、今回の学習や承認済みの行動で確かめられる具体的な技能・考え方に結びつける。その場で可能な操作や実際に起きたことと、将来にもつながりうる価値とを区別し、後者を操作や成果として断定しない。",
     "価値を伝えるための短い言い換えでも、観測された操作や順番は変えない。例えば、スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」と書く。幅優先探索ではキューに先に入れたものを先に取り出し、1を足すのは「現在のノードの距離」であり、「ノードに1を足す」「距離を1足す相手がノードである」という書き方は疑問形でもしない。図・コードの操作では、スタックへの追加と取り出しを入れ替えない。順序や方向を共通本文で確認できないときは文面で補わず、両条件に示された処理だけに価値を結びつける。距離の更新そのものがキューから取り出す順番を決めるとは書かない。手順や式を正確に保てないときは、共通本文の対象名（距離の更新など）を使い、手順を説明し直さない。取り組めば理解できる、必ず正解できる、これが唯一の書き方だ、とは保証しない。",
     "誘いは、推薦理由や次の目標をそのまま言い換えず、すでに伝えた情報から、その一歩で得られる価値を具体的に一つ示す。複数の取り組みの一部に触れる場合は、推薦全体がその一部だけであるように見せない。",
-    "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧とexpectedPracticeにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧にあっても、学習者が共通本文か共通通知で既に知れる事実だけを使う。自分の着眼点を持つ価値と、教材のモードや手順を選べるという機能の事実を区別する。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、expectedPracticeにあることだけを使う。",
+    "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧と共通のnextStepTextにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧にあっても、学習者が共通本文か共通通知で既に知れる事実だけを使う。自分の着眼点を持つ価値と、教材のモードや手順を選べるという機能の事実を区別する。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、共通のnextStepTextにあることだけを使う。",
     "意味づけで他者への貢献を述べる場合も、すでにできた基礎は称賛・強みで観測された判断に限る。改善欄にあるつまずきに対し、本人が確かめた・説明できた・教えられるなどと先回りしない。誘いでは、次に理解が深まれば同じ点につまずく人への手がかりにもなりうる、と可能性を示せる。",
     "verifiedContextRewardは、推薦の問題集と別の最終ミッションの実績である。両条件に同じ条件が表示される。問題集では獲得できず、実績の条件でもない。既に報酬を獲得したとは書かない。この実績は追加の推薦ではない。実績に触れるなら、終えた学習とこれからの解き直しをそれぞれ別の準備として価値づけられる場合だけそう書く。準備は実績条件の達成や一部達成、獲得数の増加ではない。最終ミッションに進むよう追加指示しない。",
     "学んだ具体的な考え方が別の場面でも役立ちうることは、今そこに人や機能があるという事実ではない。元の技能と使い道に自然なつながりがある場合だけ、可能性として価値を示す。元の技能を土台にできる具体的な価値を探し、根拠のない事実を足さない。",
     "一人で学ぶ場面でも、今回の技能が誰かのつまずきを解く手がかりになりうることや、異なる考えを理解するよりどころになりうることは、その技能に結びつく限り価値として扱える。実際に教えた・交流したと書かず、相手の存在や反応を仮定せず、共有・会話を新しい行動として求めない。アルドは人ではない。",
     "ゲーム要素は価値づけに使える任意の材料であり、その有無や名称を書いたかどうかで適応を決めない。承認済みの行動と実際に使える機能の情報は両群共通である。共通の通知・本文に明示された関連する情報以外を、特定の条件だけに追加しない。",
-    "新しい手順、条件、実績名、機能、人の存在など行動判断に必要な情報をスロットで初めて伝えない。必要な事実はcommonFeedbackかsharedActionNoticesにあり、ここでは新しい情報ではなく、その価値を伝える。",
+    "新しい手順、条件、実績名、機能、人の存在など行動判断に必要な情報をスロットで初めて伝えない。必要な事実は共通本文かsharedActionNoticesにあり、ここでは新しい情報ではなく、その価値を伝える。",
     "XP・報酬ポイント・レベルには言及しない。知識カード・実績の名、所持、利用、獲得は、共通通知にある同じ対象と状態だけを使う。関連しそうなカードを作らない。獲得済みのカードを新しい獲得として書かない。AI相談を他者交流やノーヒント支援と書かない。投稿への反応や他者に役立ったことを約束しない。",
 
-    "どの単元にもそのまま付けられる決まり文句を避け、commonFeedbackにある具体的な場面・処理・考え方に結びつける。2つの文で同じことを繰り返さない。同じタイプでも、場面ごとのつまずきや判断の違いを中心に据え、型で決まった語尾や価値の例を別場面に使い回さない。",
-    "学習の記録から分からない難しさ、努力、考え方（暗記かどうかなど）を断定しない。存在しない機能・報酬・他者を作らず、新しい課題や手順を加えない。commonFeedbackと矛盾させない。",
+    "どの単元にもそのまま付けられる決まり文句を避け、各欄の入力にある具体的な場面・処理・考え方に結びつける。2つの文で同じことを繰り返さない。同じタイプでも、場面ごとのつまずきや判断の違いを中心に据え、型で決まった語尾や価値の例を別場面に使い回さない。",
+    "学習の記録から分からない難しさ、努力、考え方（暗記かどうかなど）を断定しない。存在しない機能・報酬・他者を作らず、新しい課題や手順を加えない。共通本文と矛盾させない。",
     ...(personalized ? [
       "hexadContextで与えられたタイプの価値だけを使う。学習者がその価値観を持つとは断定しない。",
       "各スロットを別々に読み、タイプ名・得点・監査を隠しても、具体的な動機づけの違いが文だけで分かるか確かめる。普通の学習上の利点を言い換えたり、タイプを表す言葉だけを足したりして適応としない。意味づけでは既に確かめられた価値、誘いでは次の行動で確かめられる別の価値を伝える。",
@@ -841,13 +884,13 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
       `出力直前のPlayer確認：意味づけは「称賛・強みに書かれた実際の判断一つ ＋ 実績が手に入る『${contextReward.phaseName}』への準備」の一文。誘いは「その別ミッションを終えると何を獲得できるか」の一文。「目指す」「狙う」だけでは、どちらの欄も獲得結果を述べたことにならない。報酬をすでに得た・この問題集で得られるとは書かない。`,
     ] : []),
     JSON.stringify({
-      commonFeedback: common,
+      meaningEvidence: { observedPositiveFact: selectMeaningAnchor(common) },
+      inviteContext: {
+        nextGoalText: common.nextGoalText,
+        recommendations: common.recommendations.map(({candidateId,nextStepText}) => ({candidateId,nextStepText})),
+        approvedCandidates: input.approvedCandidates.map(c => ({candidateId:c.candidateId, activityFacts:actionFacts(c.action)})),
+      },
       sharedActionNotices: discloseActionFacts(input),
-      approvedCandidates: input.approvedCandidates,
-      activityFacts: input.approvedCandidates.map(c => ({
-        candidateId: c.candidateId,
-        facts: actionFacts(c.action),
-      })),
       framing: personalized ? null : COMMON_VALUE_FRAMING,
       rewardContext: input.rewardContext,
       hexadContext: input.hexadContext,
@@ -1033,8 +1076,10 @@ const FRAME_SLOTS = ["meaning","invite"] as const;
 /** Shared quality checks; normal repairs never enter the experimental arm. */
 function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedback, raw: FrameSlots, inviteMaxChars: InviteMaxChars) {
   const activity = input.approvedCandidates.flatMap(c => actionFacts(c.action));
-  const visibleFacts = [...Object.values(common).filter((v): v is string => typeof v === "string"),
-    ...common.recommendations.flatMap(r => [r.nextStepText, r.reasonText]), ...discloseActionFacts(input)].join("\n");
+  const meaningAnchor = selectMeaningAnchor(common);
+  const notices = discloseActionFacts(input);
+  const visibleInviteFacts = [meaningAnchor, common.strength, common.praise, common.improvement, common.nextGoalText,
+    ...common.recommendations.flatMap(r => [r.nextStepText, r.reasonText]), ...notices].join("\n");
   // The actual adjacent-list regression paraphrased the unresolved
   // criterion, so compare the narrow topic as well as exact headlines.
   const missingAdjacency = /(?:隣の情報が(?:ない|未登録)|未登録(?:のキー|キー)|存在しないキー|空リストの扱い)/u;
@@ -1055,14 +1100,14 @@ function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedb
     if (directIssue) return directIssue;
     if (slot === "meaning") {
       const topic = common.improvementHeadline?.normalize("NFKC").trim();
-      const observed = `${common.praise} ${common.strength}`.normalize("NFKC");
-      const explicitMastery = /(?:説明できた|理解できた|分かった|わかった|身につけた|確かめられた|確かめた|整理できた|処理できた|習得した)/u;
+      const observed = meaningAnchor.normalize("NFKC");
+      const explicitMastery = /(?:説明できた|言葉にできた|理解できた|分かった|わかった|身につけた|確かめられた|確かめた|整理できた|処理できた|習得した)/u;
       const assertsUnresolved = compact.split(/[、。；;]/u).some(clause => {
         const masteryAt = clause.search(explicitMastery);
         if (masteryAt < 0) return false;
         const subject = clause.slice(Math.max(0,masteryAt - 40),masteryAt);
         return (topic && topic.length >= 3 && !observed.includes(topic) && subject.includes(topic))
-          || (lastMissedAdjacency && missingAdjacency.test(subject));
+          || (lastMissedAdjacency && !missingAdjacency.test(observed) && missingAdjacency.test(subject));
       });
       if (assertsUnresolved)
         return `${prefix}_TEXT_UNRESOLVED_TOPIC_ASSERTED_AS_LEARNED`;
@@ -1100,7 +1145,7 @@ function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedb
       if (slot === "invite" && !describesAward)
         return `${prefix}_PLAYER_DIRECT_PHASE_ACQUISITION_REQUIRED`;
     }
-    const grounding = frameGroundingIssue(text, visibleFacts, activity);
+    const grounding = frameGroundingIssue(text, slot === "meaning" ? meaningAnchor : visibleInviteFacts, activity);
     return grounding ? `${prefix}_${grounding}` : null;
   }
   return { issue, issues:FRAME_SLOTS.flatMap(slot => {
@@ -1116,7 +1161,7 @@ function repairFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedba
   for (const slot of FRAME_SLOTS) {
     const field = FRAME_SLOT_FIELDS[slot];
     if (!issue(slot, slots[field])) continue;
-    const fallback = firstCompleteSentence(slot === "meaning" ? common.strength : common.recommendations[0]?.reasonText ?? "");
+    const fallback = firstCompleteSentence(slot === "meaning" ? selectMeaningAnchor(common) : common.recommendations[0]?.reasonText ?? "");
     slots[field] = fallback && !issue(slot, fallback) ? fallback
       : slot === "meaning" ? "今回の取り組みが、考え方を振り返る手がかりになります。"
       : "次の取り組みで、今回の考え方が使えるか確かめられます。";
@@ -1291,8 +1336,10 @@ export async function generateFeedbackV2(
   if (supported.discardedEvidenceIds) await log({ stage: "source-id-validation",
     discardedCount: supported.discardedEvidenceIds });
   const compositionInput = stage2Input(input, supported, candidates);
-  const rawCommon = commonFeedbackSchema.parse(validatedCommon
-    ?? await run("compose", stage2Prompt(compositionInput), commonFeedbackSchema));
+  const rawCommon = validatedCommon
+    ? frozenCommonFeedbackSchema.parse(validatedCommon)
+    : composeWithMeaningAnchorSchema.parse(await run("compose", stage2Prompt(compositionInput), composeWithMeaningAnchorSchema));
+  selectMeaningAnchor(rawCommon);
   // The model's slot remains in the provider contract for compatibility, but
   // canonical phase/unit events always display and persist the code-owned line.
   const common = compositionInput.groundedCurrentState === null ? rawCommon

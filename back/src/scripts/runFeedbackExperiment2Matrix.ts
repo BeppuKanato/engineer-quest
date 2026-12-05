@@ -14,7 +14,7 @@ import { currentMaterialUnit, currentMaterialVersion, enrichLearningMaterials, p
   validateMaterialAnswer, type MaterialQuestion } from "../service/feedbackMaterials";
 import { HEXAD_TYPES, resolveHexadCondition, type HexadScores } from "../service/feedbackHexadConditions";
 import { availableFeedbackCandidates, feedbackPlanningKey, FEEDBACK_V2_PROMPT_VERSION, FEEDBACK_V2_STAGE1_PROMPT_VERSION,
-  commonFeedbackSchema, supportPlanSchema, type FeedbackV2Input, type V2LlmCall, v2OpenAiCall } from "../service/feedbackV2.engine";
+  commonFeedbackSchema, frozenCommonFeedbackSchema, prepareFrozenCommonReplay, selectMeaningAnchor, supportPlanSchema, type FeedbackV2Input, type V2LlmCall, v2OpenAiCall } from "../service/feedbackV2.engine";
 import { generateExperiment2Variants } from "./runFeedbackExperiment2Pair";
 
 const UNIT_IDS = ["course-algorithm-breadth-first-search-v1", "course-algorithm-depth-first-search-v1"] as const;
@@ -186,7 +186,7 @@ function scriptCall(scene: Scene): V2LlmCall {
     uncertainty:[],evidenceIds:[]},
     approvedCandidates:[{candidateId:candidate.candidateId, educationalReason:"学習の各段階と探索の手順を照らし合わせる",evidenceIds:[],expectedPractice:candidate.targetName}]};
   const compose = { schemaVersion:"feedback-result-v6", praise:"探索の学習を一段進めました。",praiseHeadline:"探索の学習",
-    strength:"探索の手順を順に確認しました。",strengthHeadline:"手順の確認",improvement:null,improvementHeadline:null,
+    strength:"探索の手順を順に確認しました。",meaningAnchor:"探索の手順を順に確認しました。",strengthHeadline:"手順の確認",improvement:null,improvementHeadline:null,
     currentState:"選んだ場面の学習を終えたところです。",nextGoalText:"探索の手順を順に説明できるようにする。",
     recommendations:[{candidateId:candidate.candidateId,nextStepText:`「${candidate.targetName}」を開いて、探索の順序を確かめましょう。`,reasonText:"探索の各段階で何をしているか確かめられます。"}]};
   let frame=0;
@@ -222,7 +222,7 @@ async function loadSupportReplay(path: string, scene: Scene, freezeCommon: boole
   const report = z.object({
     mode: z.literal(manifest.mode), caseId: z.literal(scene.caseId),
     courseId: z.literal(scene.courseId), phaseKey: z.literal(scene.phaseKey), dataSource: z.literal("USER_PROVIDED_SNAPSHOT"),
-    plan: supportPlanSchema, common: commonFeedbackSchema, sharedActionNotices: z.array(z.string()), profiles: z.array(z.unknown()).length(6), failures: z.array(z.unknown()).length(0).optional(),
+    plan: supportPlanSchema, common: frozenCommonFeedbackSchema, sharedActionNotices: z.array(z.string()), profiles: z.array(z.unknown()).length(6), failures: z.array(z.unknown()).length(0).optional(),
     recommendation: z.object({ candidateId: z.string(), actionId: z.number(), targetId: z.string().nullable() }),
     calls: z.array(z.object({ stage: z.string(), model: z.string(), responseId: z.string() })),
   }).parse(JSON.parse(await readFile(path, "utf8")));
@@ -234,10 +234,11 @@ async function loadSupportReplay(path: string, scene: Scene, freezeCommon: boole
   assert.equal(candidate.action.actionId, recommendation.actionId, "Replay action no longer matches");
   assert.equal(candidate.action.targetId, recommendation.targetId, "Replay target no longer matches");
   assert.equal(calls.filter(c => c.stage === "support").length, 1, "Replay source was not a live plan");
+  const fixedCommon = freezeCommon ? prepareFrozenCommonReplay(common) : undefined;
   const call: V2LlmCall = async (stage, prompt, schema) => stage === "support"
     ? { output: plan, model: "REPLAY_VALIDATED_PLAN", responseId: "qa-replay-plan", usage: null }
-    : stage === "compose" && freezeCommon
-      ? { output:common, model:"REPLAY_VALIDATED_COMMON", responseId:"qa-replay-common", usage:null }
+    : stage === "compose" && fixedCommon
+      ? { output:fixedCommon, model:"REPLAY_VALIDATED_COMMON", responseId:"qa-replay-common", usage:null }
       : v2OpenAiCall(stage, prompt, schema);
   if (freezeCommon) assert.equal(calls.filter(c=>c.stage==="compose" && !c.model.startsWith("REPLAY_")).length, 1,
     "Common text source must have a live compose call");
@@ -319,7 +320,8 @@ async function main() {
       const candidateId = result.common.recommendations[0]?.candidateId;
       assert.deepEqual({ candidateId, actionId, targetId }, replay.recommendation, "Replay must use the prior recommendation");
       if (freezeCommon) {
-        assert.deepEqual(result.common, replay.common, "Comparison must use the prior common text");
+        assert.deepEqual(commonFeedbackSchema.parse(result.common), commonFeedbackSchema.parse(replay.common), "Comparison must use the prior common text");
+        assert.equal(selectMeaningAnchor(result.common),selectMeaningAnchor(replay.common), "Comparison must preserve the same meaning anchor");
         assert.deepEqual(result.sharedActionNotices, replay.sharedActionNotices, "Comparison must use the prior learner-visible notices");
       }
     }

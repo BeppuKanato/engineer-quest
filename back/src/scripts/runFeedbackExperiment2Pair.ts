@@ -5,7 +5,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import { HEXAD_TYPES, resolveHexadCondition, type HexadScores } from "../service/feedbackHexadConditions";
 import {
-  availableFeedbackCandidates, commonFeedbackSchema, generateFeedbackV2, stage1Prompt,
+  availableFeedbackCandidates, commonFeedbackSchema, frozenCommonFeedbackSchema, generateFeedbackV2, stage1Prompt,
   supportPlanSchema, v2OpenAiCall, type CommonFeedback, type FeedbackV2Input,
   type SupportPlanResult, type V2LlmCall, type V2LlmStage,
 } from "../service/feedbackV2.engine";
@@ -43,10 +43,10 @@ export async function generateExperiment2Variants(
   const a = await generateFeedbackV2(standard, tracked, async raw => {
     const entry = raw as { stage: string; plan?: unknown; common?: unknown };
     if (entry.stage === "support-plan-validated") plan = supportPlanSchema.parse(entry.plan);
-    if (entry.stage === "common-text-validated") common = commonFeedbackSchema.parse(entry.common);
+    if (entry.stage === "common-text-validated") common = frozenCommonFeedbackSchema.parse(entry.common);
   }, undefined, undefined, frameOptions);
   assert.ok(plan && common,"validated shared plan and text were not frozen");
-  assert.deepEqual(commonFeedbackSchema.parse(a.composedFeedback), common);
+  assert.deepEqual(commonFeedbackSchema.parse(a.composedFeedback), commonFeedbackSchema.parse(common));
   assert.deepEqual(calls.map(c => c.stage), ["support", "compose", "frame"]);
   const profiles = [];
   const failures: Array<{ condition: string; selectedType: string | null; attempts: Array<{ attempt: number; issues: string[] }> }> = [];
@@ -74,7 +74,7 @@ export async function generateExperiment2Variants(
       throw error;
     });
     if (!b) continue;
-    assert.deepEqual(commonFeedbackSchema.parse(b.composedFeedback), common);
+    assert.deepEqual(commonFeedbackSchema.parse(b.composedFeedback), commonFeedbackSchema.parse(common));
     assert.deepEqual(a.selection, b.selection);
     assert.deepEqual(a.validation, b.validation);
     assert.deepEqual(a.actionNotices, b.actionNotices);

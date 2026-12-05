@@ -49,7 +49,8 @@ async function main() {
     composeCalls++;
     const details = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1)) as {
       hexadContext: null | {kind:"single";type:string} | {kind:"multi";scores:unknown};
-      approvedCandidates: Array<{candidateId:string}>;
+      approvedCandidates?: Array<{candidateId:string}>;
+      inviteContext?: { recommendations: Array<{candidateId:string}> };
     };
     const appliedTypes = details.hexadContext?.kind === "single"
       ? [details.hexadContext.type]
@@ -59,11 +60,11 @@ async function main() {
         schemaVersion:"feedback-result-v6",
         praise:"探索範囲の更新を最後までやり切った",praiseHeadline:"範囲の更新をやり切った",
         meaningText:"更新をやり切ったことが、次の判断の土台になる",
-        strength:"比較結果と残す範囲を対応づけて判断できた",strengthHeadline:"比較と範囲の対応づけ",
+        strength:"比較結果と残す範囲を対応づけて判断できた",meaningAnchor:"比較結果と残す範囲を対応づけて判断できた",strengthHeadline:"比較と範囲の対応づけ",
         improvement:null,improvementHeadline:null,currentState:"探索範囲の更新を終えた現在地",
         nextGoalText:"同じ判断を説明できるようになる",
         inviteText:"残す範囲を、図でもう一度確かめよう",
-        recommendations:[{candidateId:details.approvedCandidates[0].candidateId,
+        recommendations:[{candidateId:(details.approvedCandidates ?? details.inviteContext!.recommendations)[0].candidateId,
           nextStepText:"図で残す範囲を追う",reasonText:"同じ判断をもう一度確認できる"}],
         hexadAudit:details.hexadContext
           ? {appliedTypes,rationale:"テスト用の選択",

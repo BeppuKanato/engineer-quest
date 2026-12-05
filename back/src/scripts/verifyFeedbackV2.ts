@@ -4,7 +4,7 @@ import { unitRoute } from "../service/feedbackGuidance";
 import { resolveHexadCondition, HEXAD_DEFINITION_VERSION, type HexadScores } from "../service/feedbackHexadConditions";
 import {
   availableFeedbackCandidates, feedbackActionNotices, feedbackPlanningKey, feedbackSupportKey, groundedCurrentState, finalImplementationTest, stage1Prompt, stage2Input, stage2Prompt,
-  validateStage1, validateStage2, framePrompt, commonFeedbackSchema, generateFeedbackV2, supportPlanSchema, composedFeedbackSchema, adaptationLimits,
+  validateStage1, validateStage2, framePrompt, commonFeedbackSchema, prepareFrozenCommonReplay, generateFeedbackV2, supportPlanSchema, composedFeedbackSchema, adaptationLimits,
   FEEDBACK_V2_PROMPT_VERSION, FEEDBACK_V2_STAGE1_PROMPT_VERSION,
   type FeedbackV2Input, type SupportPlanResult, type ComposedFeedbackResult,
 } from "../service/feedbackV2.engine";
@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v49");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v50");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -156,11 +156,11 @@ assert.throws(() => validateStage2(withRealUnowned,{...composed,inviteText:"実�
 assert.doesNotThrow(() => validateStage2(withRealUnowned,{...composed,inviteText:"実績「実装の証」の条件を確かめよう。"}));
 assert.doesNotThrow(() => validateStage2(ownedCardOnly,{...composed,inviteText:"幅優先探索の知識カードを振り返ろう。"}));
 assert.throws(() => validateStage2(input,{...composed,inviteText:"あ".repeat(41)}), /V2_INVITE_TEXT_OVER_40_CHARS/);
-const common = commonFeedbackSchema.parse(composed);
+const common = {...commonFeedbackSchema.parse(composed), meaningAnchor:composed.strength};
 assert(!("meaningText" in common) && !("inviteText" in common) && !("hexadAudit" in common));
 const typedFrame = framePrompt(input, common);
 assert(typedFrame.includes("Achiever") && typedFrame.includes("【特性に合わせた調整】"));
-assert(typedFrame.includes(composed.praise) && typedFrame.includes("activityFacts"));
+assert(typedFrame.includes(composed.strength) && typedFrame.includes("activityFacts"));
 assert(!typedFrame.includes("Socialiser"), "single-type frame must carry one type only");
 // currentState is required and non-empty for new generations (v17); stored
 // v2/v3 records with null are a read-path concern, never parsed here.
@@ -199,7 +199,7 @@ const logs: unknown[] = [];
 const result = await generateFeedbackV2(base, async (stage,prompt)=>{
   calls.push(stage);
   assert.equal(stage === "frame", prompt.includes("Achiever"), "only frame may see HEXAD");
-  return { output: stage==="support" ? plan : composed, responseId:stage, model:"fixture", usage:null };
+  return { output: stage==="support" ? plan : stage==="compose" ? common : composed, responseId:stage, model:"fixture", usage:null };
 }, async x=>{ logs.push(x); });
 assert.deepEqual(calls,["support","compose","frame"]);
 assert.equal(result.selection.nextGoal,composed.nextGoalText);
@@ -218,9 +218,23 @@ const retryStages: string[] = [];
 const retried = await generateFeedbackV2(base, async (stage) => {
   retryStages.push(stage);
   if (stage === "support") throw new Error("Stage1 must never be regenerated after a validated plan");
-  return { output: composed, responseId: "reused", model: "fixture", usage: null };
+  return { output: stage==="compose" ? common : composed, responseId: "reused", model: "fixture", usage: null };
 }, async () => {}, frozen);
 assert.deepEqual(retryStages, ["compose", "frame"]);
+const replayed = await generateFeedbackV2(base, async (stage,prompt) => {
+  assert.equal(stage,"frame");
+  assert(prompt.includes(common.strength));
+  return {output:composed,responseId:"pre-anchor-qa",model:"fixture",usage:null};
+}, async () => {}, frozen, commonFeedbackSchema.parse(common));
+assert.equal(replayed.composedFeedback.meaningText,composed.meaningText);
+assert(!("meaningAnchor" in replayed.composedFeedback));
+const replayViaCompose = await generateFeedbackV2(base, async stage => ({
+  output:stage === "support" ? plan : stage === "compose" ? prepareFrozenCommonReplay(commonFeedbackSchema.parse(common)) : composed,
+  responseId:stage,model:"fixture",usage:null,
+}));
+assert.deepEqual(commonFeedbackSchema.parse(replayViaCompose.composedFeedback),commonFeedbackSchema.parse(common));
+
+
 assert.equal(retried.selection.nextGoal, composed.nextGoalText);
 assert.equal(retried.supportPlan.supportPlan.educationalGoal, frozen.supportPlan.educationalGoal);
 // Invalid historical data cannot override the current support/candidate schemas.
@@ -340,7 +354,7 @@ const practiceInput: FeedbackV2Input = {...rewardlessPlayer,
 };
 const practiceRows = availableFeedbackCandidates(practiceInput);
 const practicePlan = {...plan,approvedCandidates:[{...plan.approvedCandidates[0],candidateId:practiceRows.find(c=>c.action.kind==="navigation" && c.action.actionId===24)!.candidateId}]};
-const practiceCommon = {...common,praise:"コードの順番を確認できました。",strength:"図とコードの流れを対応づけて選べています。",
+const practiceCommon = {...common,praise:"コードの順番を確認できました。",strength:"図とコードの流れを対応づけて選べています。",meaningAnchor:"図とコードの流れを対応づけて選べています。",
   improvement:"隣の情報がない箇所をエラーと答えたので、空リストの扱いを確認しましょう。",
   improvementHeadline:"隣の情報がない場所の扱い",recommendations:[{...common.recommendations[0],candidateId:practicePlan.approvedCandidates[0].candidateId}]};
 const noticesForPractice = (source:FeedbackV2Input) => feedbackActionNotices(source,{actionId:24,targetId:practiceId,capabilityId:null});
@@ -707,7 +721,7 @@ for (const observed of ["距離を記録してからキューに加える順に�
     meaningText:`${observed}ことは、条件を満たせば実績を獲得できる最終ミッションへの準備です。`};
   const output = await generateFeedbackV2(directPlayer,async stage=>({
     output:stage==="support" ? directPlan : stage==="compose" ? directCommon : naturalDirect,
-    model:"scripted",responseId:"v49-observed-order",usage:null,
+    model:"scripted",responseId:"v50-observed-order",usage:null,
   }));
   assert.equal(output.composedFeedback.meaningText,naturalDirect.meaningText);
 }
@@ -716,7 +730,7 @@ const directRuntime = await generateFeedbackV2(directPlayer,async(stage,prompt)=
   if(stage==="frame") directAttempts.push(prompt);
   return {output:stage==="support" ? directPlan : stage==="compose" ? directCommon :
       directAttempts.length===1 ? initDirect : directPrep,
-    model:"scripted",responseId:"v49-direct-acquisition",usage:null};
+    model:"scripted",responseId:"v50-direct-acquisition",usage:null};
 });
 assert.equal(directAttempts.length,2);
 assert(directAttempts[1].includes("MEANING_PLAYER_DIRECT_PHASE_PREPARATION_REQUIRED"));
@@ -745,13 +759,13 @@ for(const falseDirect of [
 ]) {
   await assert.rejects(()=>generateFeedbackV2(directPlayer,async stage=>({
     output:stage==="support"?directPlan:stage==="compose"?directCommon:falseDirect,
-    model:"scripted",responseId:"v49-unqualified-result",usage:null,
+    model:"scripted",responseId:"v50-unqualified-result",usage:null,
   })),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
 }
 const standardDirect = {...directPlayer,experimentV2:standard.experimentV2};
 const standardsRuntime = await generateFeedbackV2(standardDirect,async stage=>({
   output:stage==="support"?directPlan:stage==="compose"?directCommon:{...initDirect,hexadAudit:null},
-  model:"scripted",responseId:"v49-unchanged-standard",usage:null,
+  model:"scripted",responseId:"v50-unchanged-standard",usage:null,
 }));
 assert.deepEqual(standardsRuntime.selection,directRuntime.selection);
 assert.deepEqual(standardsRuntime.actionNotices,directRuntime.actionNotices);
@@ -812,7 +826,7 @@ const directionAudit = {appliedTypes:["FreeSpirit"],rationale:"構造回帰",slo
 const directionFrame = {meaningText:"逆順で追加する行に、自分で注目する手がかりができました。",inviteText:dfsDirection,hexadAudit:directionAudit};
 const directionPlan = {...practicePlan,approvedCandidates:[{...practicePlan.approvedCandidates[0],
   expectedPractice:"図の役割に着目して逆順の処理を確認する"}]};
-const directionAttempt = (source:FeedbackV2Input, fixedCommon:typeof practiceCommon, data:unknown, log=collectIssues) =>
+const directionAttempt = (source:FeedbackV2Input, fixedCommon:typeof common, data:unknown, log=collectIssues) =>
   generateFeedbackV2(source,async stage=>({output:stage==="support" ? directionPlan : stage==="compose" ? fixedCommon : data,
     model:"scripted",responseId:"v41-direction-disclosure",usage:null}),log);
 await assert.rejects(()=>directionAttempt(directionSource,practiceCommon,directionFrame),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
@@ -820,9 +834,72 @@ assert(activeIssues.includes("MEANING_UNDISCLOSED_DIRECTION_DETAIL") && activeIs
 const unframedDirection = await directionAttempt(practiceStandard,practiceCommon,{...directionFrame,hexadAudit:null});
 assert(!unframedDirection.composedFeedback.meaningText.includes("逆順"));
 assert(!unframedDirection.composedFeedback.inviteText.includes("逆順"));
-const disclosedDirection = {...practiceCommon,strength:"隣を逆順でスタックに入れることを確認しました。"};
+const disclosedDirection = {...practiceCommon,strength:"隣を逆順でスタックに入れることを確認しました。",meaningAnchor:"隣を逆順でスタックに入れることを確認しました。"};
 const allowedDirection = await directionAttempt(directionSource,disclosedDirection,directionFrame);
 assert.equal(allowedDirection.composedFeedback.inviteText,dfsDirection);
+const dfsP5Common = {...practiceCommon,
+  strength:"pop()で取り出し、visitedで重複を防ぐ流れを選べています。",
+  meaningAnchor:"pop()で取り出し、visitedで重複を防ぐ流れを選べています。",
+  improvementHeadline:"逆順に積む理由",
+  improvement:"逆順に積む理由は、まだ説明できていません。",
+};
+const socialDirectionSource = {...directionSource,experimentV2:resolveHexadCondition("TOP_1",{...scores,Socialiser:28},"Socialiser")};
+const socialDirectionAudit = {appliedTypes:["Socialiser"],rationale:"構造回帰",slots:{meaning:["Socialiser"],invite:["Socialiser"]}};
+const dfsP5Frame = {meaningText:"逆順に積む理由まで言葉にできたことは、他の人の判断を理解する手がかりになります。",
+  inviteText:"逆順の理由を他の人の見方と照らせます。",hexadAudit:socialDirectionAudit};
+const prospectiveOnly = await directionAttempt(socialDirectionSource,dfsP5Common,{...dfsP5Frame,
+  meaningText:"重複を防ぐ流れを選べたことが、他の人の判断と比べる出発点になります。"});
+assert.equal(prospectiveOnly.composedFeedback.inviteText,dfsP5Frame.inviteText);
+assert(!("meaningAnchor" in prospectiveOnly.composedFeedback));
+const directionIssuesBeforeDfsP5 = activeIssues.length;
+await assert.rejects(()=>directionAttempt(socialDirectionSource,dfsP5Common,dfsP5Frame),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+assert(activeIssues.includes("MEANING_TEXT_UNRESOLVED_TOPIC_ASSERTED_AS_LEARNED"));
+assert(!activeIssues.slice(directionIssuesBeforeDfsP5).includes("INVITE_UNDISCLOSED_DIRECTION_DETAIL"));
+// Real-shape contrast: a wrong multiple-choice observation is preserved,
+// while the learner later independently explains why unreachable Z is absent.
+const dfsCourse = "course-algorithm-depth-first-search-v1";
+const dfsP6Phase = "dfs-consolidation";
+const correctionId = "explanation:synthetic-unreachable-z";
+const correctedDfsSource = {...socialDirectionSource, learning:{
+  ...socialDirectionSource.learning as object,id:`phase-event:${dfsCourse}:${dfsP6Phase}`,
+  unit:{id:dfsCourse},currentPhase:{id:dfsP6Phase},
+  conceptSnapshot:{concepts:[{kind:"assessment",conceptId:"dfs:consolidation",evidence:[
+    {phaseKey:dfsP6Phase,questionId:"unreachable-z",attempts:[{...pastAttempt,answer:"Zも探索に含まれる"}]},
+  ]}]},
+  explanations:{entries:[{status:"ANSWERED",sourceId:correctionId,promptId:"unreachable-z-explanation",
+    keyPoints:["始点からZに到達できない"],answer:"Zは始点側からたどれる辺がないので、スタックに追加されません。"}]},
+}};
+const correctedDfsPlan = {...directionPlan,supportPlan:{...directionPlan.supportPlan,evidenceIds:[correctionId],
+  explanationJudgements:[{promptId:"unreachable-z-explanation",keyPointIndex:0,judgement:"covered"}]}};
+const dfsP6Corrected = {...dfsP5Common,
+  strength:"あとから、始点からZに届かずスタックに追加されない理由を説明できました。",
+  meaningAnchor:"あとから、始点からZに届かずスタックに追加されない理由を説明できました。",
+  improvement:"新しい入力への対応は未確認です。",improvementHeadline:"新しい入力への対応"};
+const correctionStages:string[] = [];
+const withCorrection = await generateFeedbackV2(correctedDfsSource,async (stage,prompt)=>{
+  correctionStages.push(stage);
+  if (stage === "compose") assert(prompt.includes("Zも探索に含まれる") && prompt.includes("たどれる辺がない"));
+  const output = stage === "support" ? correctedDfsPlan : stage === "compose" ? dfsP6Corrected : {
+    ...dfsP5Frame, meaningText:"Zが追加されない理由をあとから説明できたことは、別の人の判断と比べる出発点になります。",
+    inviteText:"同じ手順を別の学習者の見方と照らせます。",
+  };
+  return { output, model:"scripted", responseId:stage, usage:null };
+});
+assert.deepEqual(correctionStages,["support","compose","frame"]);
+assert(withCorrection.composedFeedback.meaningText.includes("あとから説明できた"));
+const separated = JSON.parse(framePrompt(input,dfsP5Common).split("\n").at(-1)!);
+assert.equal(separated.meaningEvidence.observedPositiveFact,dfsP5Common.strength);
+assert.doesNotThrow(()=>framePrompt(input,{...dfsP5Common,meaningAnchor:dfsP5Common.strength.replace("pop()", "ｐｏｐ（） ").replace(/。$/u,".")}));
+assert.doesNotThrow(()=>framePrompt(input,{...dfsP5Common,praise:"完了。", meaningAnchor:"完了"}));
+
+assert(!JSON.stringify(separated).includes("まだ説明できていません"));
+assert(!JSON.stringify(separated).includes("commonFeedback"));
+for (const anchor of ["逆順に積む理由","逆順に積む理由はまだ説明できていません。"])
+  assert.throws(()=>framePrompt(input,{...dfsP5Common,strength:"逆順に積む理由はまだ説明できていません。",meaningAnchor:anchor}),
+    /V2_MEANING_ANCHOR_NOT_IN_POSITIVE_COMMON_TEXT/);
+
+await assert.rejects(()=>directionAttempt(socialDirectionSource,{...dfsP5Common,meaningAnchor:dfsP5Common.improvement},dfsP5Frame),
+  /V2_MEANING_ANCHOR_NOT_IN_POSITIVE_COMMON_TEXT/);
 const neutralOnBadFact = await practiceFrame(practiceStandard,{...badPhil,hexadAudit:null});
 assert.notEqual(neutralOnBadFact.composedFeedback.meaningText,badPhil.meaningText);
 const quotedEvidence = "「キューから次に取り出すのはどれ？」を自分で判断できたのは、順番を追う力がついた証です。";
@@ -875,7 +952,7 @@ assert.deepEqual(terminalIssues,[
 const quoteFirst = "「どこで止める？」という問いを振り返ります。";
 let neutralFrames = 0;
 const neutralRepair = await generateFeedbackV2(standard, async stage => ({
-  output: stage === "support" ? plan : stage === "compose" ? { ...common, strength:quoteFirst+"次の文です。" }
+  output: stage === "support" ? plan : stage === "compose" ? { ...common, strength:quoteFirst+"次の文です。", meaningAnchor:quoteFirst }
     : (++neutralFrames,{...badPlayer,hexadAudit:null}),
   model:"scripted",responseId:"standard-quote-repair",usage:null,
 }));
@@ -889,7 +966,7 @@ for (const prompt of [standardFrame, typedFrame]) {
   assert(prompt.includes("24〜32字を目安、上限40字"));
   assert(prompt.includes("学習者が共通本文か共通通知で既に知れる事実だけ"));
   assert(prompt.includes("相手の存在や反応を仮定せず"));
-  assert(prompt.includes("improvementに残った疑問や、推薦先でこれから行う確認を解決済みと書かない"));
+  assert(prompt.includes("inviteContextは次の行動の情報であり、過去の成果として使わない"));
 }
 
 const multi: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("MULTI",scores)};
@@ -915,7 +992,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
     for (const variant of [fixture, {...fixture, experimentV2:resolveHexadCondition("ROULETTE",scores,undefined,()=>0)}]) {
       const result = await generateFeedbackV2(variant, async(stage, prompt) => {
         const current = groundedCurrentState(fixture)!;
-        if (stage !== "support") assert.ok(prompt.includes(current),"compose/framing sees the authoritative current state");
+        if (stage === "compose") assert.ok(prompt.includes(current),"compose sees the authoritative current state");
         return { output: stage === "support" ? plan : stage === "compose" ? {...common,currentState:actualWrong}
           : {...composed,hexadAudit:variant.experimentV2.condition === "STANDARD" ? null : composed.hexadAudit},
           model:"scripted-fixture",responseId:"regression",usage:null };
@@ -956,7 +1033,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v49 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v50 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
