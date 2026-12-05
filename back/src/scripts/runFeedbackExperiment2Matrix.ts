@@ -240,7 +240,8 @@ async function main() {
     assert.equal(result.profiles.length,6);
     assert.equal(result.calls.length,9);
     assert.deepEqual(result.profiles.map(p=>p.selectedType),HEXAD_TYPES);
-    const {input:_input,...scope}=scene;
+    const { caseId, courseId, phase, phaseKey, eventKind, eventId, dataSource, materialVersions } = scene;
+    const scope = { caseId, courseId, phase, phaseKey, eventKind, eventId, dataSource, materialVersions };
     const report=JSON.stringify({mode,...scope,...result},null,2)+"\n";
     if (file) await writeFile(file,report,{flag:"wx",mode:0o600});
     else console.log(report);

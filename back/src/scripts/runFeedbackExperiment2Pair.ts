@@ -64,8 +64,8 @@ export async function generateExperiment2Variants(
 
 export async function generateExperiment2Pair(input: FeedbackV2Input, scores: HexadScores, call: V2LlmCall) {
   const { profiles, ...base } = await generateExperiment2Variants(input, [{ name: "ROULETTE", scores }], call);
-  const { name: _name, selectedType, ...roulette } = profiles[0];
-  return { selectedType, ...base, roulette };
+  const { selectedType, meaningText, inviteText, audit, adaptationLimits } = profiles[0];
+  return { selectedType, ...base, roulette: { meaningText, inviteText, audit, adaptationLimits } };
 }
 
 async function main() {
