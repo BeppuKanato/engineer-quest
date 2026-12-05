@@ -64,7 +64,7 @@ async function main() {
           : details.hexadContext?.kind === "single" && details.hexadContext.type === "Socialiser"
             ? "残す範囲を見分けた判断は、他の学習者の考えと比べる手がかりになります。"
             : "更新をやり切ったことが、次の判断の土台になる",
-        strength:"比較結果と残す範囲を対応づけて判断できた",meaningAnchor:"比較結果と残す範囲を対応づけて判断できた",strengthHeadline:"比較と範囲の対応づけ",
+        observedFact:"比較結果と残す範囲を対応づけて判断できた",strengthDetail:null,strengthHeadline:"比較と範囲の対応づけ",
         improvement:null,improvementHeadline:null,currentState:"探索範囲の更新を終えた現在地",
         nextGoalText:"同じ判断を説明できるようになる",
         inviteText:details.hexadContext?.kind === "single" && details.hexadContext.type === "Philanthropist"

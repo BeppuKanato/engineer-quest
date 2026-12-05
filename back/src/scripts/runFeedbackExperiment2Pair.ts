@@ -24,6 +24,7 @@ export async function generateExperiment2Variants(
   call: V2LlmCall,
   diagnosticPartial = false,
   frameOptions?: { inviteMaxChars?: 40 | 80 },
+  replayCommon?: CommonFeedback,
 ) {
   const standard = { ...input, hexad: null, experimentV2: resolveHexadCondition("STANDARD", null), recommendationPolicy: "fixed-plan" as const };
   const roulette = variants.map(v => ({ name: v.name, input: { ...standard, experimentV2: resolveHexadCondition("ROULETTE", v.scores) } }));
@@ -33,7 +34,7 @@ export async function generateExperiment2Variants(
     assert.equal(stage1Prompt(standard, candidates), stage1Prompt(variant.input, candidates));
   }
   let plan: SupportPlanResult | undefined;
-  let common: CommonFeedback | undefined;
+  let common: CommonFeedback | undefined = replayCommon;
   const calls: { stage: V2LlmStage; model: string; responseId: string }[] = [];
   const tracked: V2LlmCall = async (stage,prompt,schema) => {
     const result = await call(stage,prompt,schema);
@@ -44,7 +45,9 @@ export async function generateExperiment2Variants(
     const entry = raw as { stage: string; plan?: unknown; common?: unknown };
     if (entry.stage === "support-plan-validated") plan = supportPlanSchema.parse(entry.plan);
     if (entry.stage === "common-text-validated") common = frozenCommonFeedbackSchema.parse(entry.common);
-  }, undefined, undefined, frameOptions);
+    if (entry.stage === "common-text-reused" && replayCommon)
+      calls.push({stage:"compose",model:"REPLAY_VALIDATED_COMMON",responseId:"qa-replay-common"});
+  }, undefined, replayCommon, frameOptions);
   assert.ok(plan && common,"validated shared plan and text were not frozen");
   assert.deepEqual(commonFeedbackSchema.parse(a.composedFeedback), commonFeedbackSchema.parse(common));
   assert.deepEqual(calls.map(c => c.stage), ["support", "compose", "frame"]);

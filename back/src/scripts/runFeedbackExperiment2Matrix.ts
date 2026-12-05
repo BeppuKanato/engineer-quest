@@ -186,7 +186,7 @@ function scriptCall(scene: Scene): V2LlmCall {
     uncertainty:[],evidenceIds:[]},
     approvedCandidates:[{candidateId:candidate.candidateId, educationalReason:"学習の各段階と探索の手順を照らし合わせる",evidenceIds:[],expectedPractice:candidate.targetName}]};
   const compose = { schemaVersion:"feedback-result-v6", praise:"探索の学習を一段進めました。",praiseHeadline:"探索の学習",
-    strength:"探索の手順を順に確認しました。",meaningAnchor:"探索の手順を順に確認しました。",strengthHeadline:"手順の確認",improvement:null,improvementHeadline:null,
+    observedFact:"探索の手順を順に確認しました。",strengthDetail:null,strengthHeadline:"手順の確認",improvement:null,improvementHeadline:null,
     currentState:"選んだ場面の学習を終えたところです。",nextGoalText:"探索の手順を順に説明できるようにする。",
     recommendations:[{candidateId:candidate.candidateId,nextStepText:`「${candidate.targetName}」を開いて、探索の順序を確かめましょう。`,reasonText:"探索の各段階で何をしているか確かめられます。"}]};
   let frame=0;
@@ -237,12 +237,10 @@ async function loadSupportReplay(path: string, scene: Scene, freezeCommon: boole
   const fixedCommon = freezeCommon ? prepareFrozenCommonReplay(common) : undefined;
   const call: V2LlmCall = async (stage, prompt, schema) => stage === "support"
     ? { output: plan, model: "REPLAY_VALIDATED_PLAN", responseId: "qa-replay-plan", usage: null }
-    : stage === "compose" && fixedCommon
-      ? { output:fixedCommon, model:"REPLAY_VALIDATED_COMMON", responseId:"qa-replay-common", usage:null }
-      : v2OpenAiCall(stage, prompt, schema);
+    : v2OpenAiCall(stage, prompt, schema);
   if (freezeCommon) assert.equal(calls.filter(c=>c.stage==="compose" && !c.model.startsWith("REPLAY_")).length, 1,
     "Common text source must have a live compose call");
-  return { call, recommendation, common, sharedActionNotices };
+  return { call, recommendation, common, fixedCommon, sharedActionNotices };
 }
 
 async function main() {
@@ -310,7 +308,7 @@ async function main() {
       }
     }
     if (generated>=runLimit) break;
-    const result=await generateExperiment2Variants(scene.input,variants,replay?.call ?? (fixture?scriptCall(scene):v2OpenAiCall), !!replay || diagnostic, inviteMaxChars ? { inviteMaxChars } : undefined)
+    const result=await generateExperiment2Variants(scene.input,variants,replay?.call ?? (fixture?scriptCall(scene):v2OpenAiCall), !!replay || diagnostic, inviteMaxChars ? { inviteMaxChars } : undefined, replay?.fixedCommon)
       .catch((error:unknown) => { throw new Error(`${scene.caseId}: ${error instanceof Error ? error.message : "UNKNOWN_EXPERIMENT2_SCENE_ERROR"}`); });
     const failures = result.failures ?? [];
     assert.equal(result.profiles.length + failures.length,6);

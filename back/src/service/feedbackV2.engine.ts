@@ -115,8 +115,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v45: compact contextual reward outcomes with separate retrospective preparation.
 // v46: put the contextual Player earned-outcome language next to the output.
 // v47: prioritize verified app acquisition; distinguish observed learning gains.
-// v51: keep the STANDARD invite repair prospective.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v51";
+// v52: compose a single observed sentence used by both the strength and frame.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v52";
 export type InviteMaxChars = 40 | 80;
 export type FeedbackV2Options = { inviteMaxChars?: InviteMaxChars };
 export const DEFAULT_INVITE_MAX_CHARS: InviteMaxChars = 40;
@@ -197,48 +197,63 @@ export const commonFeedbackSchema = composedFeedbackSchema.omit({
 export const framedSlotsSchema = composedFeedbackSchema.pick({
   meaningText: true, inviteText: true, hexadAudit: true,
 });
-export const composeWithMeaningAnchorSchema = commonFeedbackSchema.extend({ meaningAnchor: z.string().trim().min(2).max(120) });
-export const frozenCommonFeedbackSchema = composeWithMeaningAnchorSchema.partial({ meaningAnchor: true });
+export const normalizedCommonFeedbackSchema = commonFeedbackSchema.extend({ meaningAnchor: z.string().trim().min(2).max(120) });
+export const frozenCommonFeedbackSchema = normalizedCommonFeedbackSchema.partial({ meaningAnchor: true });
 export type CommonFeedback = z.infer<typeof frozenCommonFeedbackSchema>;
+/** Provider-only shape: never ask the model to copy the strength sentence. */
+export const freshComposeFeedbackSchema = commonFeedbackSchema.omit({ strength: true }).extend({
+  observedFact: z.string().trim().min(2).max(120),
+  strengthDetail: text.nullable(),
+});
+type FreshComposeFeedback = z.infer<typeof freshComposeFeedbackSchema>;
+
 
 function normalizeAnchor(value: string) {
   return value.normalize("NFKC").replace(/\s+/gu, "").replace(/[。.!?、,]+$/u, "");
 }
-function positiveCommonSentences(common: CommonFeedback): string[] {
+function completeSentences(field: string): string[] {
   const sentences: string[] = [];
-  for (const field of [common.strength, common.praise]) {
-    let remaining = field.trim();
-    while (remaining) {
-      const sentence = firstCompleteSentence(remaining);
-      if (!sentence) break;
-      remaining = remaining.slice(sentence.length).trimStart();
-      const normalized = normalizeAnchor(sentence);
-      // Avoid an explicit final negation. This is a narrow structural check,
-      // not a judgment about semantics or the accuracy of generated common text.
-      if (!/(?:でき(?:ていません|ませんでした|ません|ていない|なかった|ない)|わか(?:りません|らない|らなかった)|分か(?:りません|らない|らなかった)|未確認(?:です)?|まだです)$/u.test(normalized))
-        sentences.push(sentence);
-    }
+  let remaining = field.trim();
+  while (remaining) {
+    const sentence = firstCompleteSentence(remaining);
+    if (!sentence) break;
+    remaining = remaining.slice(sentence.length).trimStart();
+    sentences.push(sentence);
   }
   return sentences;
 }
 
-export function selectMeaningAnchor(common: CommonFeedback): string {
-  const approved = positiveCommonSentences(common);
-  const anchor = common.meaningAnchor;
-  if (anchor) {
-    const normalized = normalizeAnchor(anchor);
-    const observed = approved.find(sentence => normalizeAnchor(sentence) === normalized);
-    if (!observed) throw new Error("V2_MEANING_ANCHOR_NOT_IN_POSITIVE_COMMON_TEXT");
-    return observed;
-  }
-  // Legacy explicit replay only; every new compose must submit its anchor.
-  const legacy = approved.find(sentence => sentence.length >= 2 && sentence.length <= 120);
-  if (!legacy) throw new Error("V2_MEANING_ANCHOR_NOT_IN_POSITIVE_COMMON_TEXT");
-  return legacy;
+/** Narrowly catch explicit final negation, not semantic mastery. */
+function explicitlyUnobserved(sentence: string) {
+  return /(?:でき(?:ていません|ませんでした|ません|ていない|なかった|ない)|わか(?:りません|らない|らなかった)|分か(?:りません|らない|らなかった)|未確認(?:です)?|まだです)$/u.test(normalizeAnchor(sentence));
 }
-/** Supply backward-compatible private metadata for an explicit QA common replay. */
+
+export function selectMeaningAnchor(common: CommonFeedback): string {
+  return common.meaningAnchor ?? prepareFrozenCommonReplay(common).meaningAnchor;
+}
+
+/** Validate private metadata on explicit replay of old or new normalized common. */
 export function prepareFrozenCommonReplay(common: CommonFeedback) {
-  return composeWithMeaningAnchorSchema.parse({ ...common, meaningAnchor: selectMeaningAnchor(common) });
+  const observed = [common.strength, common.praise].flatMap(completeSentences).filter(sentence => !explicitlyUnobserved(sentence));
+  const anchor = common.meaningAnchor;
+  const candidate = anchor ? observed.find(sentence => normalizeAnchor(sentence) === normalizeAnchor(anchor))
+    : observed.find(sentence => sentence.length >= 2 && sentence.length <= 120);
+  if (!candidate) throw new Error("V2_MEANING_ANCHOR_NOT_IN_POSITIVE_COMMON_TEXT");
+  return normalizedCommonFeedbackSchema.parse({ ...common, meaningAnchor: anchor ?? candidate });
+}
+
+function normalizeFreshCompose({ observedFact, strengthDetail, ...common }: FreshComposeFeedback) {
+  if (firstCompleteSentence(observedFact) !== observedFact || explicitlyUnobserved(observedFact))
+    throw new Error("V2_OBSERVED_FACT_NOT_SINGLE_POSITIVE_SENTENCE");
+  // Ignore an exact repeated detail rather than stopping the whole generation.
+  const details = strengthDetail ? completeSentences(strengthDetail).filter(sentence =>
+    normalizeAnchor(sentence) !== normalizeAnchor(observedFact)) : [];
+  const separate = /[。.!?！？]$/u.test(observedFact) ? observedFact : observedFact + "。";
+  // Join identical observed text into the public v6 shape. The private
+  // anchor is produced here, never independently written by the model.
+  return normalizedCommonFeedbackSchema.parse({
+    ...common, strength: details.length ? separate + details.join("") : observedFact, meaningAnchor: observedFact,
+  });
 }
 export type SupportPlanResult = z.infer<typeof supportPlanSchema>;
 export type ComposedFeedbackResult = z.infer<typeof composedFeedbackSchema>;
@@ -715,7 +730,7 @@ export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
   return [
     ...stage2Persona("STANDARD"),
     stage2LearningRules,
-    "第2段階。approvedCandidatesの候補だけを使い、指定されたJSON出力形式で、praise、strength、improvement、nextGoalTextと、承認された1件の具体的推薦を作成する。",
+    "第2段階。approvedCandidatesの候補だけを使い、指定されたJSON出力形式で、praise、observedFact、strengthDetail、improvement、nextGoalTextと、承認された1件の具体的推薦を作成する。",
     "新たな候補ID、URL、教材の事実や、新しい機能・報酬・他者の存在を作らない。XP・ポイント・レベルは扱わない。",
     "【全体の流れ】",
     "各欄は独立した短文の寄せ集めではなく、順に読む一つのフィードバックとして書く。構成の背骨は、現在地と向かう先を示すFeed Up、今回の取り組みを振り返るFeed Back、次に何をするかを示すFeed Forwardの順とする。",
@@ -723,8 +738,8 @@ export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
     "前の欄で触れた具体的な場面・規則・回答を、後の欄で短く受けてよい（「その規則は〜」「ここで選んだ〜」のような言及）。これは接続のための言及であり、重複ではない。重複とは、同じ成果・事実・行動を、別の欄で別の成果や根拠として数え直すことを指す（例：称賛と強みで同じ正答を二つの成果として述べる）。",
     "【各欄の役割】",
     "praiseHeadline：今回の具体的な成果を、単独で読んでも伝わる短い一文にする。praise：何をやり遂げたかを、見出しにない達成範囲や内訳（どの種類の問題を終えたか、実装テストを通過したかなど）で補い、称賛を伝える。称賛は「何をやり遂げたか」の欄であり、個別の設問・回答の例や、規則・考え方の説明は書かない（例と説明は強みに譲る）。見出しで伝えた合計・判定は本文で言い直さず、合計とその内訳を別の成果として数えない。",
-    "strengthHeadline：回答や実装に表れた具体的な強みを短く伝える。strength：どの回答や処理に、どの規則や考え方が表れたかを説明する。具体的な設問・回答・処理の例はこの欄に置く。達成範囲や正答数の再掲、称賛で述べた達成の言い直しはしない。理解の定着・誤答原因の断定はしない。",
-    "meaningAnchor：strengthまたはpraiseに書いた、実際に観測した具体的な肯定的事実を一つ選び、その一文全体を一字一句そのまま抜き出す（2〜120字）。技能の根拠が乏しいときは、praiseにある観測済みの完了・取り組みを選び、技能を推測しない。誤答・未解決点・今後の目標・教材の規則だけを選ばない。後で意味づけを書くための内部情報であり、学習者が何をできたかが単独で分かる一文にする。",
+    "strengthHeadline：回答や実装に表れた具体的な強みを短く伝える。observedFactとstrengthDetailは画面上では続けて強みに表示する。具体的な設問・回答・処理の例はこの2欄に置く。達成範囲や正答数を再掲せず、理解の定着・誤答原因は断定しない。",
+    "observedFact：今回、学習者が何をできたかが単独で分かる、観測済みの具体的な肯定的事実を一文だけ書く（2〜120字）。技能の根拠が乏しいときは、確認できる取り組みや完了を述べ、技能を推測しない。誤答・未解決点・予定・教材の規則だけで項目を埋めない。同じ事実をpraiseやstrengthDetailにコピーしない。strengthDetail：この事実を補う別の観測や説明があれば完結した文で書き、なければnullにする。補足だけで新たな理解や達成を断定しない。",
     "improvementとimprovementHeadlineの有無はlockedSupportPlan.improvementTargetに従う。nullなら両方null。対象がある場合、見出しには見直す箇所を、本文にはsummaryとevidenceIdsに基づく誤りと見直しの方向を書く。書き方は強みと地続きにする：強みで確認した考え方・規則が、どの回答でどう崩れたか、あるいは同じ規則のどこがまだ確かめられていないかを書く。強みと無関係な別の話題を持ち込まない。未着手・記録不足・次に学ぶ内容を改善点にしない。",
     "currentState：全体の書き出しとして、今回終えた段階と現在地を一文で必ず示す。省略しない（nullにしない）。他の欄に出ていない観測済みの事実で、次の行動を理解するために必要なものを書く。他の欄と重なる内容しかない場合も、終えた段階や進み具合など、重ならない観測済みの事実の側から現在地を書く。次にすることの予告、称賛や強みの要約では埋めない。",
     "groundedCurrentStateがnullでなければcurrentStateにはその文を変更せずに使う。appContext.stageGoals.unit.remainingScenesは次にフィードバックがある場面だけであり、通常の学習フェーズの一覧ではない。この一覧から残りのフェーズ数や進捗を計算しない。groundedCurrentStateがnullの場合も、確認できない残りのフェーズ数は書かない。",
@@ -1340,9 +1355,8 @@ export async function generateFeedbackV2(
     discardedCount: supported.discardedEvidenceIds });
   const compositionInput = stage2Input(input, supported, candidates);
   const rawCommon = validatedCommon
-    ? frozenCommonFeedbackSchema.parse(validatedCommon)
-    : composeWithMeaningAnchorSchema.parse(await run("compose", stage2Prompt(compositionInput), composeWithMeaningAnchorSchema));
-  selectMeaningAnchor(rawCommon);
+    ? prepareFrozenCommonReplay(frozenCommonFeedbackSchema.parse(validatedCommon))
+    : normalizeFreshCompose(freshComposeFeedbackSchema.parse(await run("compose", stage2Prompt(compositionInput), freshComposeFeedbackSchema)));
   // The model's slot remains in the provider contract for compatibility, but
   // canonical phase/unit events always display and persist the code-owned line.
   const common = compositionInput.groundedCurrentState === null ? rawCommon
