@@ -3,7 +3,7 @@ import { conceptDefinitions } from "../service/feedbackConcepts";
 import { unitRoute } from "../service/feedbackGuidance";
 import { resolveHexadCondition, type HexadScores } from "../service/feedbackHexadConditions";
 import {
-  availableFeedbackCandidates, feedbackActionNotices, feedbackPlanningKey, feedbackSupportKey, groundedCurrentState, stage1Prompt, stage2Input, stage2Prompt,
+  availableFeedbackCandidates, feedbackActionNotices, feedbackPlanningKey, feedbackSupportKey, groundedCurrentState, finalImplementationTest, stage1Prompt, stage2Input, stage2Prompt,
   validateStage1, validateStage2, framePrompt, commonFeedbackSchema, generateFeedbackV2, supportPlanSchema, composedFeedbackSchema, adaptationLimits,
   FEEDBACK_V2_PROMPT_VERSION, FEEDBACK_V2_STAGE1_PROMPT_VERSION,
   type FeedbackV2Input, type SupportPlanResult, type ComposedFeedbackResult,
@@ -27,9 +27,9 @@ assert.equal(candidates[0].candidateId, "C1");
 assert(candidates.some(x => x.action.kind === "self_action"));
 assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not reach Stage1");
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
-assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-04-v13");
+assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v28");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v29");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -110,6 +110,12 @@ assert(commonPrompt.includes("nextGoalText") && commonPrompt.includes("nextStepT
 assert(!commonPrompt.includes("reasonTextは2文で書く") && commonPrompt.includes("120字以内を目安"),
   "reasonText carries the record-based reason only (v21)");
 assert(commonPrompt.includes("新しい機能・報酬・他者の存在を作らない"));
+const temporalEvidenceRule = "初回・再試行・直近のどの記録かを区別する";
+assert(stage1Prompt(base, candidates).includes(temporalEvidenceRule));
+assert(stage1Prompt(base, candidates).includes("全体のやり直しは、範囲を絞った確認より適する根拠がある場合だけ"));
+assert(commonPrompt.includes(temporalEvidenceRule));
+assert(commonPrompt.includes("積む順とあとで末尾から取り出す順"));
+assert(commonPrompt.includes("初回の失敗と再試行の結果が両方観測できる場合"));
 const composed: ComposedFeedbackResult = {
   schemaVersion:"feedback-result-v6",
   praise:"比較の判断を最後までやり切った", praiseHeadline:"範囲の更新をやり切った",
@@ -236,6 +242,12 @@ const standardFrame = framePrompt(standardFacts, common);
 assert(standardFrame.includes("すべての学習者に共通の価値づけ"));
 assert(!standardFrame.includes("【特性に合わせた調整】") && !standardFrame.includes("Achiever"));
 assert(standardFrame.includes("hexadAuditはnullとする。"));
+for (const prompt of [standardFrame, typedFrame]) {
+  assert(prompt.includes("今回の具体的な行動や判断を短く受けて"));
+  assert(prompt.includes("推薦理由や次の目標をそのまま言い換えず"));
+  assert(prompt.includes("推薦全体がその一部だけであるように見せない"));
+  assert(prompt.includes("スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」"));
+}
 assert.throws(()=>validateStage2(standardFacts,composed),/V2_STANDARD_HEXAD_LEAK/);
 
 const multi: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("MULTI",scores)};
@@ -274,8 +286,35 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   const atUnitEnd = groundedCurrentState({ learning:{ id:`unit-event:${course.courseId}`,
     unit:{id:course.courseId,title:course.title,status:"COMPLETED"} } });
   assert.equal(atUnitEnd,`「${course.title}」の単元を終え、今回の取り組みを振り返る段階です。`);
+  const implementationConcept = course.concepts.find(c=>c.kind==="implementation")!;
+  const lastRun = (results: {testId:string;passed:boolean}[] | null) => ({
+    ...standard,
+    learning: { id:`unit-event:${course.courseId}`, unit:{id:course.courseId,title:course.title,status:"COMPLETED"},
+      conceptSnapshot:{concepts:[{kind:"implementation",conceptId:implementationConcept.conceptId,
+        implementation:{completed:true,testsPassed:true,testRuns:3,inputLevel:"skeleton",
+          lastTest:results ? {sourceId:"qa-last-test",results} : null}}]} },
+  });
+  const passed = lastRun(["D1","D2","J1","J2","J3","AUTO"].map(testId=>({testId,passed:true})));
+  const regressed = lastRun([{testId:"D1",passed:true},{testId:"D2",passed:false}]);
+  assert.deepEqual(finalImplementationTest(passed),{sourceId:"qa-last-test",recorded:6,passed:6});
+  assert.deepEqual(finalImplementationTest(regressed),{sourceId:"qa-last-test",recorded:2,passed:1},
+    "the recorded last test wins even if a completion summary says it passed");
+  assert.equal(finalImplementationTest(lastRun(null)),null,"completion alone is not observed test detail");
+  assert.equal(finalImplementationTest(lastRun([{testId:"D1",passed:true},{testId:"D1",passed:true}])),null);
+  assert.equal(finalImplementationTest({...passed,learning:{...passed.learning,id:"phase-event:other"}}),null);
+  const completedPlan = {...plan,supportPlan:{...plan.supportPlan,improvementTarget:null}};
+  const unitComposePrompts: string[] = [];
+  for (const variant of [passed,{...passed,experimentV2:resolveHexadCondition("TOP_1",scores,"Achiever")}]) {
+    const registry = availableFeedbackCandidates(variant);
+    const fullInput = stage2Input(variant,validateStage1(variant,completedPlan,registry),registry);
+    assert.deepEqual(fullInput.appContext.finalImplementationTest,{sourceId:"qa-last-test",recorded:6,passed:6});
+    assert(stage2Prompt(fullInput).includes('"finalImplementationTest":{"sourceId":"qa-last-test","recorded":6,"passed":6}'));
+    unitComposePrompts.push(stage2Prompt(fullInput));
+  }
+  assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
+
 }
-console.log("PASS: contract (Stage1 v13/support-plan-v4, Stage2 v28 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v29 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
