@@ -115,8 +115,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v45: compact contextual reward outcomes with separate retrospective preparation.
 // v46: put the contextual Player earned-outcome language next to the output.
 // v47: prioritize verified app acquisition; distinguish observed learning gains.
-// v50: freeze a positive compose anchor separately from prospective framing.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v50";
+// v51: keep the STANDARD invite repair prospective.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v51";
 export type InviteMaxChars = 40 | 80;
 export type FeedbackV2Options = { inviteMaxChars?: InviteMaxChars };
 export const DEFAULT_INVITE_MAX_CHARS: InviteMaxChars = 40;
@@ -1161,7 +1161,10 @@ function repairFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedba
   for (const slot of FRAME_SLOTS) {
     const field = FRAME_SLOT_FIELDS[slot];
     if (!issue(slot, slots[field])) continue;
-    const fallback = firstCompleteSentence(slot === "meaning" ? selectMeaningAnchor(common) : common.recommendations[0]?.reasonText ?? "");
+    // A recommendation rationale may describe a past mistake. In STANDARD,
+    // never substitute that diagnosis for the value of the next activity.
+    const fallback = slot === "invite" && input.condition === "STANDARD" ? ""
+      : firstCompleteSentence(slot === "meaning" ? selectMeaningAnchor(common) : common.recommendations[0]?.reasonText ?? "");
     slots[field] = fallback && !issue(slot, fallback) ? fallback
       : slot === "meaning" ? "今回の取り組みが、考え方を振り返る手がかりになります。"
       : "次の取り組みで、今回の考え方が使えるか確かめられます。";

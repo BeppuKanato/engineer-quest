@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v50");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v51");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -538,6 +538,24 @@ const standard80Repair = await capFramed(practiceStandard,{...longerPlayer,invit
 assert(standard80Repair.adaptationLimits.includes("INVITE_TEXT_OVER_80_CHARS"));
 assert(!standard80Repair.adaptationLimits.includes("INVITE_TEXT_OVER_40_CHARS"));
 assert.equal(standard80Repair.composedFeedback.meaningText,longerPlayer.meaningText);
+// Reproduce the v50 DFS symptom: a reason can start with a past diagnosis,
+// but the overlength STANDARD invite must remain about the next action.
+const pastReason = "「unreachable-z」ではZを訪問順の最後に含めると回答しました。";
+const diagnosedCommon = {...practiceCommon, recommendations:[{
+  ...practiceCommon.recommendations[0],reasonText:pastReason,
+}]};
+const standardRepairStages:string[] = [];
+const repairedStandardInvite = await generateFeedbackV2(practiceStandard,async stage => {
+  standardRepairStages.push(stage);
+  return {output:stage === "support" ? practicePlan : stage === "compose" ? diagnosedCommon
+    : {...playerPrep,inviteText:"あ".repeat(41),hexadAudit:null}, model:"scripted",responseId:stage,usage:null};
+});
+assert.deepEqual(standardRepairStages,["support","compose","frame"]);
+assert.equal(repairedStandardInvite.composedFeedback.recommendations[0].reasonText,pastReason);
+assert.equal(repairedStandardInvite.composedFeedback.meaningText,playerPrep.meaningText);
+assert.equal(repairedStandardInvite.composedFeedback.inviteText,"次の取り組みで、今回の考え方が使えるか確かめられます。");
+assert(repairedStandardInvite.adaptationLimits.includes("INVITE_TEXT_OVER_40_CHARS"));
+
 await assert.rejects(()=>capFramed(practiceInput,{...longerPlayer,inviteText:"この解き直しで最終ミッションの実績の条件の一部を満たせます。"},80),
   /HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
 const standardFalseCredit = await capFramed(practiceStandard,{...longerPlayer,
@@ -1033,7 +1051,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v50 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v51 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
