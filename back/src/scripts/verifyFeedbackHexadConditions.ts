@@ -4,7 +4,7 @@ import {
   selectTop1, selectRoulette, type HexadScores,
 } from "../service/feedbackHexadConditions";
 
-assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v28");
+assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v29");
 
 // v21: blocks frame meaningText / inviteText only, without forced claims or cues.
 for (const type of HEXAD_TYPES) {

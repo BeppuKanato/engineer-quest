@@ -106,7 +106,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v36: verified contextual reward and observed-strength framing.
 // v37: make the verified reward reference explicit in Player invitations.
 // v38: distinguish helping a future learner from generic learning utility.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v38";
+// v39: optional use of verified game features; motif, not reward vocabulary.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v39";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -696,10 +697,6 @@ function requiredFrameType(input: ReturnType<typeof stage2Input>) {
 export function framePrompt(input: ReturnType<typeof stage2Input>, common: CommonFeedback, repair?: { issues: string[]; keep: Partial<Record<keyof typeof FRAME_SLOT_FIELDS, string>> }) {
   const personalized = input.hexadContext !== null;
   const required = requiredFrameType(input);
-  const contextReward = input.rewardContext.verifiedContextReward;
-  const playerRewards = required === "Player" ? [
-    ...input.rewardContext.verifiedActionLinkedRewards, ...(contextReward ? [contextReward] : []),
-  ].map(r => ({ id:r.rewardId, literal:r.conditionCode === "OWNED_CARD" ? "知識カード" : "実績", exactTitle:`「${r.rewardName}」` })) : [];
   return [
     ...stage2Persona(input.condition),
     "最終段階。commonFeedbackは完成済みの文章であり、書き換えない。この文章に添える意味づけ（meaningText）と誘い（inviteText）の2つだけを作成する。",
@@ -711,9 +708,10 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     "誘いは、推薦理由や次の目標をそのまま言い換えず、すでに伝えた情報から、その一歩で得られる価値を具体的に一つ示す。複数の取り組みの一部に触れる場合は、推薦全体がその一部だけであるように見せない。",
     "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧とexpectedPracticeにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧にあっても、学習者が共通本文か共通通知で既に知れる事実だけを使う。自分の着眼点を持つ価値と、教材のモードや手順を選べるという機能の事実を区別する。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、expectedPracticeにあることだけを使う。",
     "意味づけで他者への貢献を述べる場合も、すでにできた基礎は称賛・強みで観測された判断に限る。改善欄にあるつまずきに対し、本人が確かめた・説明できた・教えられるなどと先回りしない。誘いでは、次に理解が深まれば同じ点につまずく人への手がかりにもなりうる、と可能性を示せる。",
-    "verifiedContextRewardは、推薦の問題集と別の最終ミッションの実績である。両条件に同じ条件が表示される。問題集では獲得できず、実績の条件でもない。既に報酬を獲得したとは書かない。Playerでは両欄で具体的な実績に触れ、終えた学習とこれからの解き直しをそれぞれ別の準備として価値づけられる場合だけそう書く。最終ミッションに進むよう追加指示しない。",
+    "verifiedContextRewardは、推薦の問題集と別の最終ミッションの実績である。両条件に同じ条件が表示される。問題集では獲得できず、実績の条件でもない。既に報酬を獲得したとは書かない。この実績は任意の価値づけ材料であり、言及は必須ではない。実績に触れるなら、終えた学習とこれからの解き直しをそれぞれ別の準備として価値づけられる場合だけそう書く。最終ミッションに進むよう追加指示しない。",
     "学んだ具体的な考え方が別の場面でも役立ちうることは、今そこに人や機能があるという事実ではない。元の技能と使い道に自然なつながりがある場合だけ、可能性として価値を示す。元の技能を土台にできる具体的な価値を探し、根拠のない事実を足さない。",
     "一人で学ぶ場面でも、今回の技能が誰かのつまずきを解く手がかりになりうることや、異なる考えを理解するよりどころになりうることは、その技能に結びつく限り価値として扱える。実際に教えた・交流したと書かず、相手の存在や反応を仮定せず、共有・会話を新しい行動として求めない。アルドは人ではない。",
+    "ゲーム要素は価値づけに使える任意の材料であり、その有無や名称を書いたかどうかで適応を決めない。承認済みの行動と実際に使える機能の情報は両群共通である。共通の通知・本文に明示された関連する情報以外を、特定の条件だけに追加しない。",
     "新しい手順、条件、実績名、機能、人の存在など行動判断に必要な情報をスロットで初めて伝えない。必要な事実はcommonFeedbackかsharedActionNoticesにあり、ここでは新しい情報ではなく、その価値を伝える。",
     "XP・報酬ポイント・レベルには言及しない。知識カード・実績の名、所持、利用、獲得は、共通通知にある同じ対象と状態だけを使う。関連しそうなカードを作らない。獲得済みのカードを新しい獲得として書かない。AI相談を他者交流やノーヒント支援と書かない。投稿への反応や他者に役立ったことを約束しない。",
 
@@ -728,17 +726,16 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
         ...(required === "Philanthropist" ? [
           "Philanthropistの各欄を単独で読んでも、何の学習上の判断が、同じ点で困る別の学習者などの理解をどう助けうるかが分かるようにする。「疑問を解く手がかり」だけでは誰のためか不明なので、援助を受けうる人を文の中で示す。実際の相手の存在・交流・助けた結果は断定しない。",
         ] : []),
-        ...(playerRewards.length ? [
-          "Playerの両欄には、下記の確認済み対象を指す表で指定した語（literal）またはかぎ括弧つきの実際の名称（exactTitle）を、文章の中に必ず入れる。IDやタイプ名は表示文に書かない。同じ報酬を指す語は両欄に繰り返してよい。重ねないのは価値づけの中身であって、報酬名ではない。「手応え」や「準備」だけでは報酬への言及にならない。",
-          "使用できる報酬：" + JSON.stringify(playerRewards),
-          ...(contextReward ? [
-            "別の最終ミッションの実績が共有され、推薦が解き直しなら、誘いの形の例は「最終ミッションの実績に備え、迷った判断を見直せます。」。実際の誤答や見直し点に合わせて短くし、ここで実績が得られる、実績の条件になる、別の課題に進む必要がある、とは書かない。",
-          ] : []),
+        ...(required === "Player" ? [
+          "Playerで残すのは、何を得て手元に残せるか、次に何が増えて今後も持ち帰れるかという具体的な価値である。対象は共通本文にある個別の着眼点・判断手順・成果に結びつける。確認済みの実績やカードは任意で使ってよいが、なくても表現できる。単に手応えや一般的な有用性を述べたり、未記録の獲得物や実績上の進捗に見せたりしない。",
+        ] : []),
+        ...(required === "Socialiser" ? [
+          "Socialiserでは、同じ場面を見た別の学習者がどこを手がかりにするか、自分との違いをどう読み取れるかという対等な相互理解を各欄に出す。単なる別解の発見や、相手を助ける一方向の価値ではない。会話・投稿の存在が共通で確認されない場面では、他の見方に出会ったときの可能性として示す。",
         ] : []),
         ...(repair ? [
           "前回の検証項目：" + repair.issues.join("、") + "。指摘された欄を、指定タイプの動機づけを保ったまま直す。文が長い・複数ある場合は、価値の中心を残して一文にまとめる。括弧や引用の内側の句読点は外側の文を終えない。根拠のない情報は削り、共通本文・推薦・条件は変えない。",
-          ...(repair.issues.some(i => i.endsWith("_PLAYER_REWARD_REFERENCE_REQUIRED")) ? [
-            "PLAYER_REWARD_REFERENCE_REQUIREDの欄は、上のIDで示した確認済みの同じ報酬に言及する語（literalまたはexactTitle）が文章に無かった。その欄に指定語を加え、事実を変えず、実績に備えるための具体的な価値を一文で示す。",
+          ...(repair.issues.some(i => i.endsWith("_TEXT_GENERIC_MOTIVE")) ? [
+            "TEXT_GENERIC_MOTIVEの欄は、今回の判断や処理を受けず一般的な手応え・確認にとどまっていた。記録にある具体的な対象を使い、タイプに固有の価値を言葉にする。機能名や決まり文句を足すだけで直したと判断しない。",
           ] : []),
           ...(repair.issues.some(i => i.endsWith("_PHILANTHROPIST_BENEFICIARY_REQUIRED")) ? [
             "PHILANTHROPIST_BENEFICIARY_REQUIREDの欄は、誰の理解の役に立つ可能性があるかが文中に無かった。元の学習内容を変えず、助けになりうる相手を短く示す。交流・共有を新たな行動として求めない。",
@@ -919,17 +916,10 @@ function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedb
     if (requiredFrameType(input) === "Philanthropist"
         && !/(?:誰か|他(?:の人|者|の学習者)|別の学習者|相手|仲間|初学者|学び始めた人|同級生|後輩|(?:迷|困|つまず|悩|見失|学んでい|学習してい|間違えた|取り組む|分からない|わからない)[^。！？、]{0,10}人)/u.test(compact))
       return `${prefix}_PHILANTHROPIST_BENEFICIARY_REQUIRED`;
-    if (requiredFrameType(input) === "Player") {
-      const context = input.rewardContext;
-      const rewards = [...context.verifiedActionLinkedRewards, ...(context.verifiedContextReward ? [context.verifiedContextReward] : [])];
-      if (!rewards.length) return `${prefix}_PLAYER_NO_VERIFIED_REWARD`;
-      if (!rewards.some(r => {
-        const name = r.rewardName.normalize("NFKC");
-        return compact.includes(`「${name}」`) || compact.includes(`『${name}』`)
-          || (r.conditionCode === "OWNED_CARD" ? /知識カード/u : /実績/u).test(compact);
-      }))
-        return `${prefix}_PLAYER_REWARD_REFERENCE_REQUIRED`;
-    }
+    // Reject only observed stock neutral forms across the single-type arms.
+    // Wording outside these examples is not proof of a particular motive.
+    if (requiredFrameType(input) && /^(?:今回の手応えが次の確認につながります|応用問題をやり切った経験が、次の課題にも進んでみようと思える手応えにつながります|[0-9一二三]+つの処理を確かめて、次の実装への手応えに|できたところを確かめられます|今回の取り組みが(?:次の|今後の)(?:学習|確認|復習)に役立ちます|次の取り組みで理解を深められます|自分のペースで学びを進められます)[。.!！]?$/u.test(compact))
+      return `${prefix}_TEXT_GENERIC_MOTIVE`;
     const grounding = frameGroundingIssue(text, visibleFacts, activity);
     return grounding ? `${prefix}_${grounding}` : null;
   }
@@ -1018,9 +1008,6 @@ export function adaptationLimits(input: ReturnType<typeof stage2Input>, output: 
   const limits: string[] = [];
   if (output.hexadAudit?.slots.meaning.length === 0) limits.push("MEANING_GENERAL_VALUE_FALLBACK");
   if (output.hexadAudit?.slots.invite.length === 0) limits.push("INVITE_GENERAL_VALUE_FALLBACK");
-  if (input.hexadContext?.kind === "single" && input.hexadContext.type === "Player" && input.rewardContext.verifiedActionLinkedRewards.length === 0 && !input.rewardContext.verifiedContextReward) {
-    limits.push("PLAYER_NO_VERIFIED_ACTION_LINKED_REWARD");
-  }
   if ([...output.meaningText].length > 80) limits.push("MEANING_TEXT_OVER_80_CHARS");
   if ([...output.inviteText].length > 40) limits.push("INVITE_TEXT_OVER_40_CHARS");
   if (output.recommendations.some(r => [...r.reasonText].length > 120)) limits.push("REASON_TEXT_OVER_120_CHARS");

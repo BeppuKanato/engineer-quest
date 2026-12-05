@@ -240,20 +240,22 @@ async function loadSupportReplay(path: string, scene: Scene) {
 async function main() {
   const args=process.argv.slice(2);
   if (args.includes("--help")) {
-    console.log("feedback:matrix-exp2 -- [--cases=PRIVATE_JSON] [--fixture|--execute] [--limit=N] [--scene=SCENE_ID ...] [--out=PRIVATE_DIR] [--resume] [--replay-support=PRIOR_LIVE_REPORT]\n"+
+    console.log("feedback:matrix-exp2 -- [--cases=PRIVATE_JSON] [--fixture|--execute] [--limit=N] [--scene=SCENE_ID ...] [--out=PRIVATE_DIR] [--resume] [--replay-support=PRIOR_LIVE_REPORT|--diagnostic]\n"+
       "Default preview: no provider calls. --fixture tests mechanics with scripted outputs, not language quality.\n"+
       "--execute requires explicit --limit (1–8), --out, OPENAI_API_KEY and OPENAI_MODEL. Each scene takes 9–15 provider calls (up to one framing retry per HEXAD type).\n"+
       "--cases optional: [{caseId,input}] for the eight BFS/DFS scene IDs. Use anonymized authorized snapshots only.\n"+
       "--scene limits this run to named scenes (e.g. --scene=bfs-phase-3 --scene=dfs-phase-5) without changing the resume manifest.\n"+
-      "--replay-support is a one-scene regression check with a live compose/framing and a previous plan from the identical input/candidates. It does not count as a fresh plan in the full matrix.");
+      "--replay-support is a one-scene regression check with a live compose/framing and a previous plan from the identical input/candidates. It does not count as a fresh plan in the full matrix.\n"+
+      "--diagnostic runs one scene with a fresh plan and keeps generated rows even if another profile fails, in a separate non-final result.");
     return;
   }
-  if (args.some(x=>!/^--(cases=.+|fixture|execute|limit=[0-9]+|scene=(?:bfs|dfs)-phase-[3567]|out=.+|resume|replay-support=.+)$/.test(x))) throw new Error("Invalid option. Use --help.");
+  if (args.some(x=>!/^--(cases=.+|fixture|execute|limit=[0-9]+|scene=(?:bfs|dfs)-phase-[3567]|out=.+|resume|replay-support=.+|diagnostic)$/.test(x))) throw new Error("Invalid option. Use --help.");
   const option=(key:string)=>args.find(a=>a.startsWith(`--${key}=`))?.slice(key.length+3);
   const execute=args.includes("--execute"), fixture=args.includes("--fixture"), resume=args.includes("--resume");
   const limit=Number(option("limit") ?? (execute ? NaN : "8"));
   const dir=option("out");
   const replayPath=option("replay-support");
+  const diagnostic=args.includes("--diagnostic");
   if (execute&&fixture || !Number.isInteger(limit)||limit<1||limit>8) throw new Error("Choose one mode and a scene limit from 1 to 8.");
   if (execute&&(!dir||!process.env.OPENAI_API_KEY?.trim()||!process.env.OPENAI_MODEL?.trim())) throw new Error("--execute requires --out, OPENAI_API_KEY and explicit OPENAI_MODEL.");
   if (resume&&!dir) throw new Error("--resume requires --out.");
@@ -263,11 +265,12 @@ async function main() {
   const sceneIds=new Set(args.filter(a=>a.startsWith("--scene=")).map(a=>a.slice("--scene=".length)));
   const runScenes=sceneIds.size?scenes.filter(scene=>sceneIds.has(scene.caseId)):scenes;
   const runLimit=Math.min(limit,runScenes.length);
-  if (replayPath && (!execute || !option("cases") || resume || limit !== 1 || sceneIds.size !== 1 || runScenes.length !== 1)) {
-    throw new Error("--replay-support requires --execute, a provided snapshot, one explicit scene, --limit=1, and a fresh output directory.");
+  if (replayPath && diagnostic) throw new Error("Choose --replay-support or --diagnostic, not both.");
+  if ((replayPath || diagnostic) && (!execute || !option("cases") || resume || limit !== 1 || sceneIds.size !== 1 || runScenes.length !== 1)) {
+    throw new Error("Diagnostic replay or fresh-plan check requires --execute, a provided snapshot, one explicit scene, --limit=1, and a fresh output directory.");
   }
   const replay = replayPath ? await loadSupportReplay(replayPath, runScenes[0]) : null;
-  const mode=execute ? (replay ? "LIVE_PROVIDER_REPLAY_PLAN" : "LIVE_PROVIDER") : fixture?"SCRIPTED_FIXTURE":"PREVIEW_NO_CALLS";
+  const mode=execute ? (replay ? "LIVE_PROVIDER_REPLAY_PLAN" : diagnostic ? "LIVE_PROVIDER_DIAGNOSTIC" : "LIVE_PROVIDER") : fixture?"SCRIPTED_FIXTURE":"PREVIEW_NO_CALLS";
   const stamp={ mode, stage1:FEEDBACK_V2_STAGE1_PROMPT_VERSION, stage2:FEEDBACK_V2_PROMPT_VERSION,
     model:execute?process.env.OPENAI_MODEL?.trim():null, variants:["STANDARD",...HEXAD_TYPES],
     scenes:scenes.map(({input,...scope})=>({...scope,planningKey:feedbackPlanningKey(input),candidateCount:availableFeedbackCandidates(input).length})) };
@@ -293,7 +296,7 @@ async function main() {
       }
     }
     if (generated>=runLimit) break;
-    const result=await generateExperiment2Variants(scene.input,variants,replay?.call ?? (fixture?scriptCall(scene):v2OpenAiCall), !!replay)
+    const result=await generateExperiment2Variants(scene.input,variants,replay?.call ?? (fixture?scriptCall(scene):v2OpenAiCall), !!replay || diagnostic)
       .catch((error:unknown) => { throw new Error(`${scene.caseId}: ${error instanceof Error ? error.message : "UNKNOWN_EXPERIMENT2_SCENE_ERROR"}`); });
     const failures = result.failures ?? [];
     assert.equal(result.profiles.length + failures.length,6);
