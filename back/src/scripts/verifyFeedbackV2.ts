@@ -125,6 +125,16 @@ assert.equal(validateStage2(input, composed).recommendations[0].candidateId,"C1"
 assert.throws(() => validateStage2(input,{...composed,inviteText:"四択を見直そう。正解でXPを得られます。"}), /V2_INVITE_TEXT_NOT_ONE_SENTENCE/);
 assert.throws(() => validateStage2(input,{...composed,inviteText:"復習で経験値を稼げます。"}), /V2_INVITE_TEXT_RETIRED_REWARD/);
 assert.throws(() => validateStage2(input,{...composed,inviteText:"復習で実績を獲得できます。"}), /V2_INVITE_TEXT_UNVERIFIED_REWARD/);
+const ownedCardOnly = { ...input, rewardContext: { status: "provided" as const, verifiedActionLinkedRewards: [
+  {candidateId:"C1",rewardId:"card-1",rewardName:"幅優先探索の知識カード",conditionCode:"OWNED_CARD",conditionText:"獲得済み",acquired:true},
+] } };
+assert.throws(() => validateStage2(ownedCardOnly,{...composed,inviteText:"この復習で新しい知識カードを獲得できます。"}), /V2_INVITE_TEXT_UNVERIFIED_REWARD/);
+assert.doesNotThrow(() => validateStage2(ownedCardOnly,{...composed,inviteText:"獲得済みの知識カードを使って、探索を振り返ろう。"}));
+const withRealUnowned = {...input,rewardContext:{status:"provided" as const,verifiedActionLinkedRewards:[
+  {candidateId:"C1",rewardId:"ach-1",rewardName:"実装の証",conditionCode:"UNIT_COMPLETE/null",conditionText:"最後の課題をクリア",acquired:false},
+]}};
+assert.throws(() => validateStage2(withRealUnowned,{...composed,inviteText:"実績をすぐに獲得できます。"}), /V2_INVITE_TEXT_REWARD_GUARANTEE/);
+assert.doesNotThrow(() => validateStage2(withRealUnowned,{...composed,inviteText:"どの条件を満たすと実績を得られるか確かめよう。"}));
 assert.throws(() => validateStage2(input,{...composed,inviteText:"あ".repeat(41)}), /V2_INVITE_TEXT_OVER_40_CHARS/);
 const common = commonFeedbackSchema.parse(composed);
 assert(!("meaningText" in common) && !("inviteText" in common) && !("hexadAudit" in common));

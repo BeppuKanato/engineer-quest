@@ -19,7 +19,7 @@ vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleK
   IntersectionObserver:class {constructor(callback){observer={callback};}observe(){}disconnect(){}},
   require:name=>{
     if(name==='react')return {...React,
-      useRef:value=>{const reference=mockHooks ? ()=>({current:marker}) : React.useRef;return reference(value);},
+      useRef:value=>{const reference=mockHooks ? ()=>({current:value===null?marker:value}) : React.useRef;return reference(value);},
       useEffect:fn=>{const effect=mockHooks ? callback=>effects.push(callback) : React.useEffect;return effect(fn);},
     };
     if(name==='@/lib/firebase')return {auth};
@@ -70,6 +70,36 @@ async function main(){
   assert.equal(records.find(r=>r.type==='ARRIVED').data.candidateId,'candidate-2');
   assert.equal(storage.has('feedback-v1-pending'),false);
   assert.deepEqual(records.filter(r=>r.type==='VIEWED').map(r=>r.data.candidateId),['candidate-2'],'offscreen candidates are not viewport-observed');
-  console.log('PASS: 1–3 candidate SSR, offline text, per-candidate presentation/view/selection/skip, phase route and arrival identity');
+  const route='/quest-board/post-1?returnCourse=course-origin#reply';
+  const candidate={...candidates[0],candidateId:'C8',actionId:22,actionHref:route};
+  const recommendationButton={getAttribute:name=>name==='data-feedback-href'?route:null,
+    hasAttribute:name=>name==='data-feedback-recommendation-cta',closest:()=>({getAttribute:()=>candidate.candidateId})};
+  const arrive = () => {
+    listeners.get('click')({target:{closest:()=>recommendationButton}});
+    window.location.href='https://fixture.invalid'+route;
+    window.location.search='?returnCourse=course-origin';
+    exportsObject.FeedbackDestination({ready:true,targetId:'post-1'});
+    const cleanup=effects.shift()(); effects.shift()(); return cleanup;
+  };
+  exportsObject.FeedbackObservation({id:'experiment2',href:route,candidates:[candidate]});effects.shift()();
+  let leave=arrive();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(records.some(r=>r.type==='CLICKED'&&r.data.explicitRecommendationCta&&r.data.candidateId==='C8'));
+  assert.equal(records.filter(r=>r.type==='ACTION_STARTED').length,0,'arrival is not a reply draft');
+  leave();
+  window.location.href='https://fixture.invalid/quest-board/post-1#reply';window.location.search='';
+  exportsObject.recordFeedbackActionStarted('board-reply-draft',{actionIds:[22],targetId:'post-1'});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(records.filter(r=>r.type==='ACTION_STARTED').length,0,'ordinary return to the same post is not attributed');
+  leave=arrive();
+  exportsObject.recordFeedbackActionStarted('board-reply-draft',{actionIds:[22],targetId:'post-2'});
+  exportsObject.recordFeedbackActionStarted('board-reply-draft',{actionIds:[22],targetId:'post-1'});
+  exportsObject.recordFeedbackActionStarted('board-reply-draft',{actionIds:[22],targetId:'post-1'});
+  await new Promise(resolve=>setImmediate(resolve));
+  const started=records.filter(r=>r.type==='ACTION_STARTED');
+  assert.equal(started.length,1,'the first observed action, never a mismatched target or duplicate');
+  assert.ok(records.some(r=>r.type==='CLICKED'&&r.data.choiceId===started[0].data.choiceId));
+  leave();
+  console.log('PASS: candidate SSR, presentation/click/arrival/start separation, same route identity, and no stale start attribution');
 }
 void main().catch(e=>{console.error(e);process.exitCode=1;});

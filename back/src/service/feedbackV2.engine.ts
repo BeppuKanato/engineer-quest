@@ -597,9 +597,16 @@ function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeo
   if (sentences.length !== 1 || /[\r\n]/.test(value)) return `${prefix}_TEXT_NOT_ONE_SENTENCE`;
   if (retiredRewardText.test(compact)) return `${prefix}_TEXT_RETIRED_REWARD`;
   const rewards = input.rewardContext.verifiedActionLinkedRewards;
-  if (!rewards.length && /(?:実績|バッジ|知識カード|報酬|獲得物).{0,14}(?:獲得|手に|増え|解除|開放|もら|得ら)|(?:獲得|手に|解除|開放).{0,14}(?:実績|バッジ|知識カード|報酬)/u.test(compact))
+  const namedMaterial = "(?:実績|バッジ|知識カード|報酬|獲得物)";
+  const acquisition = "(?:獲得(?:でき|し|する|すれ|を目指)|手に(?:入|でき)|増え|解除|開放|もら|得ら)";
+  const claimsAcquisition = new RegExp(`${namedMaterial}.{0,16}${acquisition}|${acquisition}.{0,12}${namedMaterial}`, "u").test(compact);
+  // "Already acquired card" is a material fact, not a promise of a reward.
+  const mentionsCardAcquisition = /知識カード.{0,14}(?:獲得でき|手に入|増え|得ら)|(?:新たに|新しい).{0,8}知識カード.{0,14}(?:獲得|得)/u.test(compact);
+  if (mentionsCardAcquisition || (claimsAcquisition && (!rewards.length || !rewards.some(r => !r.acquired))))
     return `${prefix}_TEXT_UNVERIFIED_REWARD`;
-  if (rewards.length && /(?:実績|バッジ|知識カード).{0,14}(?:もう|すぐ|必ず).{0,9}(?:得|獲得|手に)/u.test(compact))
+  if (claimsAcquisition && (
+    slot === "meaning" || !/条件(?:を(?:満た|確認)|の先)|達成す(?:れば|ると)|クリアす(?:れば|ると)/u.test(compact)
+    || /(?:すぐ|必ず|今回の(?:閲覧|設定)だけ)/u.test(compact)))
     return `${prefix}_TEXT_REWARD_GUARANTEE`;
   return null;
 }
