@@ -104,7 +104,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v34: quote-aware framing validation and targeted same-type correction.
 // v35: reject non-prose and standalone quoted questions in framing only.
 // v36: verified contextual reward and observed-strength framing.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v36";
+// v37: make the verified reward reference explicit in Player invitations.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v37";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -693,6 +694,10 @@ function requiredFrameType(input: ReturnType<typeof stage2Input>) {
 export function framePrompt(input: ReturnType<typeof stage2Input>, common: CommonFeedback, repair?: { issues: string[]; keep: Partial<Record<keyof typeof FRAME_SLOT_FIELDS, string>> }) {
   const personalized = input.hexadContext !== null;
   const required = requiredFrameType(input);
+  const contextReward = input.rewardContext.verifiedContextReward;
+  const playerRewards = required === "Player" ? [
+    ...input.rewardContext.verifiedActionLinkedRewards, ...(contextReward ? [contextReward] : []),
+  ].map(r => ({ id:r.rewardId, literal:r.conditionCode === "OWNED_CARD" ? "知識カード" : "実績", exactTitle:`「${r.rewardName}」` })) : [];
   return [
     ...stage2Persona(input.condition),
     "最終段階。commonFeedbackは完成済みの文章であり、書き換えない。この文章に添える意味づけ（meaningText）と誘い（inviteText）の2つだけを作成する。",
@@ -718,8 +723,18 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
       "hexadAudit.appliedTypesには実際に反映したタイプを、hexadAudit.slotsには意味づけ（meaning）と誘い（invite）それぞれに反映したタイプを記録する。appliedTypesは両者の和集合と一致させる。",
       ...(required ? [
         "指定された同じ一タイプの具体的な価値を両方の文に必ず示し、両方の監査スロットにそのタイプだけを記録する。事実を増やさずに、その価値が読める表現を探す。表現の多少のぎこちなさより、価値の違いが読み手に伝わることと事実が正確であることを優先する。",
+        ...(playerRewards.length ? [
+          "Playerの両欄には、下記の確認済み対象を指す表で指定した語（literal）またはかぎ括弧つきの実際の名称（exactTitle）を、文章の中に必ず入れる。IDやタイプ名は表示文に書かない。同じ報酬を指す語は両欄に繰り返してよい。重ねないのは価値づけの中身であって、報酬名ではない。「手応え」や「準備」だけでは報酬への言及にならない。",
+          "使用できる報酬：" + JSON.stringify(playerRewards),
+          ...(contextReward ? [
+            "別の最終ミッションの実績が共有され、推薦が解き直しなら、誘いの形の例は「最終ミッションの実績に備え、迷った判断を見直せます。」。実際の誤答や見直し点に合わせて短くし、ここで実績が得られる、実績の条件になる、別の課題に進む必要がある、とは書かない。",
+          ] : []),
+        ] : []),
         ...(repair ? [
           "前回の検証項目：" + repair.issues.join("、") + "。指摘された欄を、指定タイプの動機づけを保ったまま直す。文が長い・複数ある場合は、価値の中心を残して一文にまとめる。括弧や引用の内側の句読点は外側の文を終えない。根拠のない情報は削り、共通本文・推薦・条件は変えない。",
+          ...(repair.issues.some(i => i.endsWith("_PLAYER_REWARD_REFERENCE_REQUIRED")) ? [
+            "PLAYER_REWARD_REFERENCE_REQUIREDの欄は、上のIDで示した確認済みの同じ報酬に言及する語（literalまたはexactTitle）が文章に無かった。その欄に指定語を加え、事実を変えず、実績に備えるための具体的な価値を一文で示す。",
+          ] : []),
           "すでに適合した欄はそのまま返す：" + JSON.stringify(repair.keep),
         ] : []),
       ] : ["単一タイプ条件では指定されたタイプ以外を記録しない。適応が難しいスロットは一般的な学習価値を伝え、監査を空配列にしてrationaleに理由を書く。"]),
@@ -805,7 +820,9 @@ function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeo
     return `${prefix}_TEXT_UNVERIFIED_REWARD_REFERENCE`;
   if (contextual) {
     const practiceRewardClaim = /(?:問題集|解き直し|復習|練習|この一歩).{0,12}(?:だけで|を(?:終え|完了|クリア)|で|が条件).{0,15}(?:実績|バッジ|報酬).{0,10}(?:獲得|手に入|得ら|もら|になる)/u;
-    if (practiceRewardClaim.test(compact) || (claimsAcquisition && !/(?:最終ミッション|最終課題)/u.test(compact)))
+    const reversePracticeRewardClaim = /(?:実績|バッジ|報酬).{0,25}(?:問題集|解き直し|復習|練習|この一歩).{0,15}(?:だけで|で|を(?:終え|完了|クリア)|が条件|解き直す(?:と|だけで)).{0,14}(?:獲得|取得|手に入|得ら|もら)/u;
+    if (practiceRewardClaim.test(compact) || reversePracticeRewardClaim.test(compact)
+        || (claimsAcquisition && !/(?:最終ミッション|最終課題)/u.test(compact)))
       return `${prefix}_TEXT_CONTEXT_REWARD_NOT_PRACTICE_REWARD`;
   }
   if (claimsAcquisition && (

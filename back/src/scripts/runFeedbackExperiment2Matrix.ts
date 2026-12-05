@@ -276,7 +276,7 @@ async function main() {
     if (resume) assert.equal(await readFile(manifest,"utf8"),serialized,"Resume inputs/model do not match manifest");
     else await writeFile(manifest,serialized,{flag:"wx",mode:0o600});
   }
-  let generated=0, providerCalls=0;
+  let generated=0, providerCalls=0, compared=0;
   for (const scene of runScenes) {
     const file=dir?join(dir,`${scene.caseId}.json`):null;
     if (resume&&file) {
@@ -289,9 +289,10 @@ async function main() {
       }
     }
     if (generated>=runLimit) break;
-    const result=await generateExperiment2Variants(scene.input,variants,replay?.call ?? (fixture?scriptCall(scene):v2OpenAiCall))
+    const result=await generateExperiment2Variants(scene.input,variants,replay?.call ?? (fixture?scriptCall(scene):v2OpenAiCall), !!replay)
       .catch((error:unknown) => { throw new Error(`${scene.caseId}: ${error instanceof Error ? error.message : "UNKNOWN_EXPERIMENT2_SCENE_ERROR"}`); });
-    assert.equal(result.profiles.length,6);
+    const failures = result.failures ?? [];
+    assert.equal(result.profiles.length + failures.length,6);
     assert.ok(result.calls.length >= 9 && result.calls.length <= 15);
     if (replay) {
       const { actionId, targetId } = result.recommendation;
@@ -299,16 +300,23 @@ async function main() {
       assert.deepEqual({ candidateId, actionId, targetId }, replay.recommendation, "Replay must use the prior recommendation");
     }
     if (execute) providerCalls += result.calls.length - (replay ? 1 : 0);
-    assert.deepEqual(result.profiles.map(p=>p.selectedType),HEXAD_TYPES);
+    assert.deepEqual(result.profiles.map(p=>p.selectedType),HEXAD_TYPES.filter(t=>!failures.some(f=>f.selectedType===t)));
     const { caseId, courseId, phase, phaseKey, eventKind, eventId, dataSource, materialVersions } = scene;
     const scope = { caseId, courseId, phase, phaseKey, eventKind, eventId, dataSource, materialVersions };
     const report=JSON.stringify({mode,...scope,...result},null,2)+"\n";
-    if (file) await writeFile(file,report,{flag:"wx",mode:0o600});
+    const reportPath = file && failures.length ? join(dir!, `${scene.caseId}.incomplete.json`) : file;
+    if (reportPath) await writeFile(reportPath,report,{flag:"wx",mode:0o600});
     else console.log(report);
     generated++;
+    compared += result.profiles.length + 1;
+    if (failures.length) {
+      console.error("EQ_VARIANT_FAILURE " + JSON.stringify({ failures, sharedNoticeCount:result.sharedActionNotices.length }));
+      process.exitCode = 1;
+      continue;
+    }
     console.log(`OK ${scene.caseId}: 7 displays, one plan and one common body (${mode})`);
   }
-  console.log(JSON.stringify({mode, newScenes:generated, newComparisons:generated*7, providerCalls}));
+  console.log(JSON.stringify({mode, newScenes:generated, newComparisons:compared, providerCalls}));
 }
 
 if (require.main===module) void main().catch(e=>{

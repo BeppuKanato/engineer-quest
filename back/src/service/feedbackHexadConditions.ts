@@ -55,7 +55,7 @@ export type ResearchFeedbackCondition = "STANDARD" | "TOP_1" | "ROULETTE" | "MUL
 // v20 (2026-12-03): Player only. Rewards in rewardContext are future rewards;
 // v19 output claimed them as already obtained.
 // v23: motive-specific, grounded transfer without requiring a game feature.
-export const HEXAD_DEFINITION_VERSION = "hexad-framing-ja-2026-12-v26";
+export const HEXAD_DEFINITION_VERSION = "hexad-framing-ja-2026-12-v27";
 /** STANDARD framing: one learning value shared by every learner. */
 export const COMMON_VALUE_FRAMING = [
   "すべての学習者に共通の価値づけを使う。",
@@ -102,7 +102,7 @@ export const HEXAD_FRAMING_BLOCKS: Record<HexadType, string> = {
   Player: [
     "実際に獲得済みの知識カードや実績、条件を満たすと得られることが確認済みの実績に価値を置く。XPやレベル、ポイントには触れない。",
     "・意味づけ：共通に示された獲得済みのものの価値、または実在する未獲得の実績に向けて今回確かめたことの価値を伝える。未獲得のものを今回の成果と呼ばない。",
-    "・誘い：実績の達成条件やカードの所持状況を、新しい情報としてここに加えない。既に示された条件の先にある獲得、または手元のカードを使える価値を扱う。次の操作だけで報酬を得られるとは書かない。",
+    "・誘い：実績の達成条件やカードの所持状況を、新しい情報としてここに加えない。既に示された条件の先にある獲得、または手元のカードを使える価値を扱う。次の操作だけで報酬を得られるとは書かない。別ミッションの報酬を準備の価値として扱う場合は、両欄に共通で示された同じ実績の名称または「実績」を残しつつ、何を準備できたか／どの判断を次に見直せるかは書き分ける。",
     "共通で示された獲得済みのカードや実績を持っておける価値、または共通で示された実績の達成条件への準備に目を向ける。条件に向けた準備と、実際の獲得・進捗の更新は区別する。手元に残る知識そのものをカードや報酬と言い換えない。実在する対象を根拠にできない場合は監査で適用済みとは報告しない。",
   ].join("\n"),
 

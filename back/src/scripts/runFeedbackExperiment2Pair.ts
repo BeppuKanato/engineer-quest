@@ -22,6 +22,7 @@ export async function generateExperiment2Variants(
   input: FeedbackV2Input,
   variants: readonly { name: string; scores: HexadScores }[],
   call: V2LlmCall,
+  diagnosticPartial = false,
 ) {
   const standard = { ...input, hexad: null, experimentV2: resolveHexadCondition("STANDARD", null), recommendationPolicy: "fixed-plan" as const };
   const roulette = variants.map(v => ({ name: v.name, input: { ...standard, experimentV2: resolveHexadCondition("ROULETTE", v.scores) } }));
@@ -47,10 +48,11 @@ export async function generateExperiment2Variants(
   assert.deepEqual(commonFeedbackSchema.parse(a.composedFeedback), common);
   assert.deepEqual(calls.map(c => c.stage), ["support", "compose", "frame"]);
   const profiles = [];
+  const failures: Array<{ condition: string; selectedType: string | null; attempts: Array<{ attempt: number; issues: string[] }> }> = [];
   for (const r of roulette) {
     const before = calls.length;
     const attempts: Array<{ attempt: number; issues: string[] }> = [];
-    const b: Awaited<ReturnType<typeof generateFeedbackV2>> = await generateFeedbackV2(r.input, tracked, async raw => {
+    const b: Awaited<ReturnType<typeof generateFeedbackV2>> | null = await generateFeedbackV2(r.input, tracked, async raw => {
       const entry = raw as { stage: string; attempt?: number; issues?: unknown[] };
       if (entry.stage === "frame-adaptation-incomplete" && typeof entry.attempt === "number") {
         attempts.push({ attempt: entry.attempt, issues: (entry.issues ?? []).filter(
@@ -58,6 +60,10 @@ export async function generateExperiment2Variants(
       }
     }, plan, common).catch((error: unknown) => {
       if (error instanceof Error && error.message === "HEXAD_FRAMING_ATTEMPTS_EXHAUSTED") {
+        if (diagnosticPartial) {
+          failures.push({ condition: r.name, selectedType: r.input.experimentV2.audit.selectedType ?? null, attempts });
+          return null;
+        }
         throw new Error("EQ_VARIANT_FAILURE " + JSON.stringify({
           condition: r.name, selectedType: r.input.experimentV2.audit.selectedType,
           attempts, recommendedActionId: a.selection.actionId, recommendedTargetId: a.selection.targetId,
@@ -66,6 +72,7 @@ export async function generateExperiment2Variants(
       }
       throw error;
     });
+    if (!b) continue;
     assert.deepEqual(commonFeedbackSchema.parse(b.composedFeedback), common);
     assert.deepEqual(a.selection, b.selection);
     assert.deepEqual(a.validation, b.validation);
@@ -77,7 +84,7 @@ export async function generateExperiment2Variants(
       meaningText: b.composedFeedback.meaningText, inviteText: b.composedFeedback.inviteText,
       audit: b.hexadAudit, adaptationLimits: b.adaptationLimits });
   }
-  return { plan, common, calls, profiles,
+  return { plan, common, calls, profiles, ...(diagnosticPartial ? { failures } : {}),
     standard: { meaningText: a.composedFeedback.meaningText, inviteText: a.composedFeedback.inviteText, adaptationLimits: a.adaptationLimits },
     recommendation: a.selection, validation: a.validation, sharedActionNotices: a.actionNotices };
 }
