@@ -206,7 +206,9 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
       nextPhaseKey={nextPhaseKey}
       onAction={href => {
         if (!href) return false;
-        const target = new URL(href, window.location.origin).searchParams.get("phase");
+        const url = new URL(href, window.location.origin);
+        if (url.origin !== window.location.origin || url.pathname !== `/courses/roadmap/${encodeURIComponent(courseId)}/learn`) return false;
+        const target = url.searchParams.get("phase");
         if (!target) return false;
         if (target === nextPhaseKey) nav.goNext(); else nav.goToPhase(target);
         return true;
@@ -227,7 +229,9 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
         // 同じ /learn へのリンク遷移になり、画面が再マウントされず無反応に
         // 見える（2026-12-03 所有者レビュー E6）。
         if (!href) return false;
-        const target = new URL(href, window.location.origin).searchParams.get("phase");
+        const url = new URL(href, window.location.origin);
+        if (url.origin !== window.location.origin || url.pathname !== `/courses/roadmap/${encodeURIComponent(courseId)}/learn`) return false;
+        const target = url.searchParams.get("phase");
         if (!target) return false;
         nav.goToPhase(target);
         return true;

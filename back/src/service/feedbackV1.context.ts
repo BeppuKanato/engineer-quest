@@ -101,6 +101,24 @@ const definitions = [
   // 2026-12-04（所有者指示）: 問題集。中身はコードで選び（practiceSet.service.ts）、LLM は作らない。
   ["間違えた問題で練習する", "つまずいた問題の解き直しによる理解の確認", "この単元で初回に間違えた問題、またはアルドに「分からない」と答えた概念の問題がある"],
 ];
+const TOPIC_TERMS: Record<string, readonly string[]> = {
+  "breadth-first-search": ["BFS", "幅優先探索", "キュー", "訪問済み", "発見済み"],
+  "depth-first-search": ["DFS", "深さ優先探索", "スタック", "帰りがけ", "再帰"],
+  "binary-search": ["二分探索", "中央値", "探索範囲", "中央の値"],
+  "bubble-sort": ["バブルソート", "隣り合う", "隣接交換"],
+  "dijkstra": ["ダイクストラ", "最短経路", "優先度付きキュー"],
+  "astar": ["A*", "ヒューリスティック", "評価関数"],
+};
+const normalizeTopic = (text: string) => text.normalize("NFKC").toLowerCase().replace(/\s/g, "");
+function visibleRelatedPost(post: { title: string; body: string; visibility: string; courseId: string | null }, id: string, title: string) {
+  if (post.courseId !== id || post.visibility !== "PUBLIC" ||
+    (post.title === "この投稿は削除されました" && post.body === "この投稿は削除されました")) return false;
+  const terms = [...title.split(/[（(]/).slice(0, 1), ...Object.entries(TOPIC_TERMS).flatMap(([key, words]) => id.includes(key) ? words : []),
+    ...(conceptDefinitions.find(unit => unit.courseId === id)?.concepts.map(c => c.label) ?? [])];
+  const topic = normalizeTopic(`${post.title} ${post.body.slice(0,1000)}`);
+  return terms.some(term => normalizeTopic(term).length >= 2 && topic.includes(normalizeTopic(term)));
+}
+
 export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission" | "create" | "phase" | "unit", eventId: string, frozenExperiment?: Input["experimentV2"]) {
   const user = await prisma.user.findUnique({ where: { firebaseUid }, include: { hexadResponse: true, experimentAssignments: { where: { experimentKey: HEXAD_FEEDBACK_EXPERIMENT_KEY } }, experimentUnitAssignments: { where: { experimentKey: HEXAD_FEEDBACK_EXPERIMENT_KEY } } } });
   if (!user) throw new AppError(404, "USER_NOT_FOUND", "User not found");
@@ -126,7 +144,7 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
   // Set for the new-flow kinds; the phase event may name the next phase so the
   // "proceed" action (id 23) can be offered with a concrete target.
   let phaseEvent: { courseId: string; phaseKey: string; nextPhaseKey: string | null } | null = null;
-  let focalAnswerEvents: { eventType: string; payload: unknown }[] = [];
+  let focalAnswerEvents: { id: string; targetId: string | null; phaseKey: string | null; eventType: string; payload: unknown; serverTimestamp: Date }[] = [];
   if (kind === "mission") {
     // Mission completion events no longer exist; mission-kind feedback is redefined with the new flow.
     throw new AppError(404, "EVENT_NOT_FOUND", "Completion event not found");
@@ -142,7 +160,7 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     const currentIndex=unitStages.findIndex(p=>p.id===eventId.split(":")[1]);
     const allowedPhaseKeys=kind==="unit"?unitStages.map(p=>p.id):unitStages.slice(0,currentIndex+1).map(p=>p.id);
     const phaseRows=allCurrentPhaseRows.filter(p=>allowedPhaseKeys.includes(p.phaseKey));
-    const answerEvents = await prisma.learningEvent.findMany({ where: { userId: user.id, courseId, phaseKey:{in:allowedPhaseKeys},serverTimestamp: { lte: cutoff }, eventType: { in: ["answer_attempt", "assessment_snapshot", "assessment_evidence_missing", "implementation_test_result", "hint_open", "implementation_level_select", "implementation_complete"] } } });
+    const answerEvents = await prisma.learningEvent.findMany({ where: { userId: user.id, courseId, phaseKey:{in:allowedPhaseKeys},serverTimestamp: { lte: cutoff }, eventType: { in: ["answer_attempt", "assessment_snapshot", "assessment_evidence_missing", "implementation_test_result", "hint_open", "implementation_level_select", "implementation_complete"] } }, orderBy: [{ serverTimestamp: "asc" }, { id: "asc" }] });
     focalAnswerEvents = kind === "phase" ? answerEvents.filter(e => e.phaseKey === eventId.split(":")[1]) : answerEvents;
     const conceptSnapshot = aggregateConcepts(courseId, answerEvents, phaseRows, crypto.randomUUID());
     const phases = phaseRows.map(p => ({ id: p.phaseKey, status: p.status, summary: p.summary ?? null }));
@@ -181,7 +199,7 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     prisma.createQuest.findMany({ where: { isPublished: true }, include: { attempts: { where: { userId: user.id }, select: { status: true, bestScore: true, code: true } }, relatedCourses: true, requirements: { select: { id: true, title: true, description: true, kind: true } } } }),
     prisma.knowledgeCard.findMany({ where: { isPublished: true, userKnowledgeCards: { some: { userId: user.id } } } }),
     prisma.achievement.findMany({ where: { OR: [{ isSecret: false }, { userAchievements: { some: { userId: user.id } } }] }, include: { userAchievements: { where: { userId: user.id }, select: { id: true } } } }),
-    eventCourseId ? prisma.questPost.findMany({ where: { visibility: "PUBLIC", createdAt: { lte: cutoff }, courseId: eventCourseId }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 8, include: { comments: { where: { createdAt: { lte: cutoff } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 3 } } }) : Promise.resolve([]),
+    eventCourseId ? prisma.questPost.findMany({ where: { visibility: "PUBLIC", createdAt: { lte: cutoff }, courseId: eventCourseId, NOT: { title: "この投稿は削除されました", body: "この投稿は削除されました" } }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 24, include: { comments: { where: { createdAt: { lte: cutoff } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 3 } } }) : Promise.resolve([]),
     prisma.feedbackV1.findMany({ where: { userId: user.id, createdAt: { gte: assignment.assignedAt, lte: cutoff } }, orderBy: { createdAt: "asc" }, select: { id: true, result: true, interactions: true, status: true } }),
     prisma.unitLearningProgress.findMany({ where: { userId: user.id } }),
     prisma.phaseLearningProgress.findMany({ where: { userId: user.id } }),
@@ -264,16 +282,19 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     if (!a.isSecret && !acquired && (!current || current.progress < current.goal) && user.selectedTargetAchievementId !== a.id)
       add(14, a.id, `/achievements?focus=${encodeURIComponent(a.id)}`,a.title,details,facts);
   }
-  for (const p of posts) {
-    if (p.courseId !== eventCourseId || p.visibility !== "PUBLIC") continue;
+  const unitPosts = eventCourseId && focalUnit ? posts.filter(p => visibleRelatedPost(p, eventCourseId, focalUnit.title)).slice(0,8) : [];
+  const returnQuery = eventCourseId ? `returnCourse=${encodeURIComponent(eventCourseId)}${phaseEvent?.nextPhaseKey ? `&returnPhase=${encodeURIComponent(phaseEvent.nextPhaseKey)}` : ""}` : "";
+  for (const p of unitPosts) {
     const context = p.body.slice(0, 500);
-    add(17, p.id, `/quest-board/${encodeURIComponent(p.id)}`,p.title,context);
-    if (p.userId !== user.id) add(22, p.id, `/quest-board/${encodeURIComponent(p.id)}#reply`,p.title,context);
+    add(17, p.id, `/quest-board/${encodeURIComponent(p.id)}?${returnQuery}`,p.title,context);
+    if (p.userId !== user.id) add(22, p.id, `/quest-board/${encodeURIComponent(p.id)}?${returnQuery}#reply`,p.title,context);
   }
   if (eventCourseId && focalUnit) {
-    const doubts = focalAnswerEvents.some(e => e.eventType === "answer_attempt" && record(e.payload).correct === false);
-    const error = focalAnswerEvents.filter(e => e.eventType === "implementation_test_result").at(-1);
-    const failedTest = Array.isArray(record(error?.payload).results) &&
+    const orderedEvents = [...focalAnswerEvents].sort((a,b) => a.serverTimestamp.getTime() - b.serverTimestamp.getTime() || a.id.localeCompare(b.id));
+    const latestAnswers = new Map(orderedEvents.filter(e => e.eventType === "answer_attempt" && e.targetId).map(e => [`${e.phaseKey}:${e.targetId}`, e]));
+    const doubts = [...latestAnswers.values()].some(e => record(e.payload).correct === false);
+    const error = orderedEvents.filter(e => e.eventType === "implementation_test_result" || e.eventType === "implementation_complete").at(-1);
+    const failedTest = error?.eventType === "implementation_test_result" && Array.isArray(record(error?.payload).results) &&
       (record(error?.payload).results as unknown[]).some(r => record(r).passed === false);
     const explanations = await prisma.explanationResponse.findMany({
       where: { userId: user.id, courseId: eventCourseId, ...(phaseEvent ? { askedPhaseKey: phaseEvent.phaseKey } : {}), createdAt: { lte: cutoff } },
@@ -282,7 +303,7 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     });
     const latest = [...new Map(explanations.map(e => [e.promptId, e])).values()];
     const post = (id: number, category: string, reason: string) =>
-      add(id, category, `/quest-board/new?category=${category}&courseId=${encodeURIComponent(eventCourseId)}`, undefined, reason);
+      add(id, category, `/quest-board/new?category=${category}&courseId=${encodeURIComponent(eventCourseId)}&${returnQuery}`, undefined, reason);
     if (doubts || latest.some(e => e.status === "DONT_KNOW")) post(18, "QUESTION", "誤答または分からないという回答がある。具体的な疑問を記録から示せる場合に限り質問として勧める。");
     if (failedTest) post(19, "ERROR_HELP", "今回の実装の最新テストで不合格がある。出力や失敗条件を確認して相談する。");
     if (latest.some(e => e.status === "ANSWERED" && e.text?.trim())) post(20, "MEMO", "今回の学習で自分の言葉による説明を記入した。共有できる具体的な工夫や規則が記録にある場合だけ勧める。");
@@ -357,7 +378,7 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
   } : {
     courses, units, quests: quests.map(({ attempts, id, title, description, scenario, requirements, relatedCourses }) => ({ id, title, description, scenario, requirements, relatedCourses, attempts: attempts.map(({ code, ...a }) => ({ ...a, hasSavedCode: Boolean(code) })) })), cards: cards.map(c => ({ ...withoutFields(c, ["createdAt", "updatedAt"]), acquired: true, viewed: history.some(h => h.interactions.some(i => i.type === "ARRIVED" && (i.data as Record<string, unknown>).targetId === c.id)) ? "observed_arrival" : "not_observed" })),
     achievementProgress, achievements: achievements.map(({ userAchievements, ...a }) => ({ ...a, acquired: userAchievements.length > 0, isTarget: a.id === user.selectedTargetAchievementId })), legacyRecommendations: legacyCreateHistory.map(h => ({ ...h, targetId: "not_recorded", presentation: "not_observed", viewing: "not_observed", arrival: "not_observed" })),
-    posts: posts.map(p => ({ id: p.id, category: p.category, title: p.title, body: p.body, code: p.code, courseId: p.courseId, isSelf: p.userId === user.id, comments: p.comments.map(c => ({ id: c.id, body: c.body, isSelf: c.userId === user.id })) })), history: historyView,
+    posts: unitPosts.map(p => ({ id: p.id, category: p.category, title: p.title, body: p.body, code: p.code, courseId: p.courseId, isSelf: p.userId === user.id, comments: p.comments.map(c => ({ id: c.id, body: c.body, isSelf: c.userId === user.id })) })), history: historyView,
   };
   if(kind==="phase"||kind==="unit") {
     learning=enrichLearningMaterials(learning);
@@ -381,9 +402,9 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     const currentPhaseKey=kind==="phase"?eventId.split(":")[1]:null;
     const explanations=currentPhaseKey?buildFeedbackExplanations(currentPhaseKey,await prisma.explanationResponse.findMany({where:{userId:user.id,courseId,askedPhaseKey:currentPhaseKey,createdAt:{lte:cutoff}},orderBy:[{createdAt:"asc"},{id:"asc"}],select:{id:true,promptId:true,askedPhaseKey:true,status:true,text:true,createdAt:true}})):undefined;
     learning={...record(learning),...(aiConsultations?{aiConsultations}:{}),...(explanations?{explanations}:{}),relatedConceptHistory:related,relatedHistoryStatus:related.length?"observed":"no-related-answer-evidence",
-      referencePosts: posts.map(p=>({id:p.id,courseId:p.courseId,title:p.title,body:p.body,code:p.code,
+      referencePosts: unitPosts.map(p=>({id:p.id,courseId:p.courseId,title:p.title,body:p.body,code:p.code,
         comments:p.comments.map(c=>({body:c.body})),role:"参考資料。本人の理解の証拠ではない。"})),
-      referencePostsStatus:posts.length?"available":"no-public-posts",
+      referencePostsStatus:unitPosts.length?"available":"no-public-posts",
       capturedAt:cutoff.toISOString()};
   }
   const input = prepareEvidenceInput({ learning, targets, actions, hexad, state, bigGoal, stageGoals, experimentV2 });

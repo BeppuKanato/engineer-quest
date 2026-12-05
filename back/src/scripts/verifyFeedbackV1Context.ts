@@ -34,7 +34,7 @@ async function main() {
   let postQueries=0;
   db.questPost={findMany:async({where}:{where:{visibility:string;courseId:string;createdAt:{lte:Date}}})=>{
     postQueries++;assert.equal(where.visibility,"PUBLIC");assert.equal(where.courseId,courseId);assert(where.createdAt.lte instanceof Date);
-    return [{id:"public-reference",courseId,userId:"peer",category:"MEMO",visibility:"PUBLIC",title:"図の見直し方",body:"REFERENCE_BODY",code:null,comments:[{body:"REFERENCE_COMMENT"}]}];
+    return [{id:"public-reference",courseId,userId:"peer",category:"MEMO",visibility:"PUBLIC",title:"幅優先探索：キューの見直し方",body:"REFERENCE_BODY",code:null,comments:[{body:"REFERENCE_COMMENT"}]}];
   }};
   (achievements as {getAchievementsByUser:unknown}).getAchievementsByUser=async()=>({groups:[]});
   (goals as {getActiveBigGoal:unknown}).getActiveBigGoal=async(userId:string)=>{

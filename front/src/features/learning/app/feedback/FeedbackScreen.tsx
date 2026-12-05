@@ -765,13 +765,15 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
       <Box sx={{ maxWidth: 1060, mx: "auto", px: 2, py: 1.5, display: "flex", alignItems: "center", gap: 2 }}>
         {topCandidate?.actionHref ? (
           <Button variant="contained" sx={{ ...primaryButtonSx, flex: 1, minHeight: 52, maxWidth: 760 }}
+            data-feedback-href={topCandidate.actionHref} data-feedback-candidate-id={topCandidate.candidateId}
             onClick={() => { dwellRef.current?.flushAll(); if (!onAction?.(topCandidate.actionHref) && topCandidate.actionHref) window.location.href = topCandidate.actionHref; }}>
             {topCandidate.actionLabel}
           </Button>
         ) : leadIsExplain && topCandidate ? (
           <Button variant="contained" sx={{ ...primaryButtonSx, flex: 1, minHeight: 52, maxWidth: 760 }}
+            data-feedback-capability="explain-reasoning" data-feedback-candidate-id={topCandidate.candidateId}
             onClick={() => { dwellRef.current?.flushAll(); openConsultationWithTopic(topCandidate.nextStep, { capabilityId: candidateCapabilities[0], feedbackResultId: result?.id ?? null }); }}>
-            アルドに説明してみる
+            アルドに相談する
           </Button>
         ) : null}
         <Button data-feedback-skip variant="outlined" onClick={() => { dwellRef.current?.flushAll(); onProceed(); }}

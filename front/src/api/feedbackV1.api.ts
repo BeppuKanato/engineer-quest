@@ -14,7 +14,7 @@ export type ConceptSnapshot = {
     implementation: null | { completed: true | "unknown"; testsPassed: boolean | "unknown"; testRuns: number | "unknown"; hintUsage: unknown; inputLevel: string };
   }[];
 };
-export type FeedbackCandidate = { candidateId: string; nextStep: string; reason: string; actionLabel: string; actionHref: string | null };
+export type FeedbackCandidate = { candidateId: string; actionId?: number | null; nextStep: string; reason: string; actionLabel: string; actionHref: string | null };
 export type FeedbackGoalSnapshot = {
   displayText: string;
   status: string;

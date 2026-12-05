@@ -1,6 +1,7 @@
 "use client";
 
-import { FeedbackDestination } from "@/app/component/feedbackV1";
+import { FeedbackDestination, recordFeedbackActionStarted } from "@/app/component/feedbackV1";
+import { feedbackUnitReturn, ReturnToFeedbackUnit } from "../_components/ReturnToFeedbackUnit";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import SendIcon from "@mui/icons-material/Send";
 import {
@@ -140,6 +141,11 @@ export default function NewQuestPostPage() {
     "タイトル"
   );
   const bodyError = getLengthError(body, bodyMinLength, bodyMaxLength, "本文");
+  const observeDraft = (value: string) => {
+    const id = { QUESTION: 18, ERROR_HELP: 19, MEMO: 20 }[category as "QUESTION" | "ERROR_HELP" | "MEMO"];
+    if (value.trim() && id && courseId === new URLSearchParams(window.location.search).get("courseId"))
+      recordFeedbackActionStarted("board-draft", { actionIds: [id] });
+  };
   const canSubmit =
     !titleError &&
     !bodyError &&
@@ -218,7 +224,8 @@ export default function NewQuestPostPage() {
       play("saveSuccess");
       setSuccessSnackbarOpen(true);
       setIsNavigatingAfterSubmit(true);
-      router.push(`/quest-board/${encodeURIComponent(result.postId)}`);
+      const origin = feedbackUnitReturn(window.location.search);
+      router.push(`/quest-board/${encodeURIComponent(result.postId)}${origin ? `?${origin.query}` : ""}`);
     } catch (error) {
       console.error(error);
       setErrorMessage(
@@ -238,6 +245,7 @@ export default function NewQuestPostPage() {
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "#f7f8fc" }}>
       <AppHeader /><FeedbackDestination failed={!!optionsError} ready={!isOptionsLoading && !optionsError} />
+      <Container sx={{ pt: 2 }}><ReturnToFeedbackUnit /></Container>
       <PageTransitionOverlay
         open={isNavigatingAfterSubmit}
         title="投稿詳細へ移動しています"
@@ -309,7 +317,7 @@ export default function NewQuestPostPage() {
               <TextField
                 label="タイトル"
                 value={title}
-                onChange={(event) => setTitle(event.target.value)}
+                onChange={(event) => { const value = event.target.value; setTitle(value); observeDraft(value); }}
                 error={Boolean(titleError && title.length > 0)}
                 helperText={
                   title.length > 0
@@ -329,7 +337,7 @@ export default function NewQuestPostPage() {
                   label="本文"
                   value={body}
                   placeholder={bodyPlaceholders[category]}
-                  onChange={(event) => setBody(event.target.value)}
+                  onChange={(event) => { const value = event.target.value; setBody(value); observeDraft(value); }}
                   error={Boolean(bodyError && body.length > 0)}
                   helperText={
                     body.length > 0

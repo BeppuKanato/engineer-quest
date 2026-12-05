@@ -483,7 +483,7 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
   </Stack>;
 }
 
-export type FeedbackV1InteractionType = "PRESENTED" | "VIEWED" | "CLICKED" | "VISIBLE_DURATION" | "REUSED" | "NAVIGATION_SELECTED" | "ARRIVED" | "ARRIVAL_FAILED";
+export type FeedbackV1InteractionType = "PRESENTED" | "VIEWED" | "CLICKED" | "VISIBLE_DURATION" | "REUSED" | "NAVIGATION_SELECTED" | "ARRIVED" | "ARRIVAL_FAILED" | "ACTION_STARTED";
 
 /**
  * フィードバックへのインタラクション記録（既存の /interactions/log 経路。
@@ -496,21 +496,52 @@ export async function logFeedbackV1Interaction(id: string, type: FeedbackV1Inter
   await fetcher(`/feedback-v1/${encodeURIComponent(id)}/interactions/log`, { method: "POST", token: await user.getIdToken(), body: JSON.stringify({ id: crypto.randomUUID(), type, data: { occurredAt: new Date().toISOString(), ...data } }) }).catch(() => {});
 }
 
+type FeedbackChoice = {
+  id: string; href: string | null; expected: string | null; selectedAt: string; choiceId: string;
+  candidateId: string | null; actionId?: number | null; capabilityId?: string | null;
+};
+const ACTION_SCOPE = "feedback-v1-action-scope";
+function choiceFromStorage(key: string): FeedbackChoice | null {
+  try {
+    const item = JSON.parse(sessionStorage.getItem(key) ?? "null") as FeedbackChoice | null;
+    return item && item.candidateId && Math.abs(Date.now() - Date.parse(item.selectedAt)) <= 30 * 60_000 ? item : null;
+  } catch { return null; }
+}
+
+/** Track only a meaningful user action, not mounting, viewport or navigation. */
+export function recordFeedbackActionStarted(start: "board-draft" | "board-reply-draft" | "achievement-target-saved" | "aldo-consultation-sent" | "practice-answer-saved", options: {
+  actionIds?: readonly number[]; targetId?: string; feedbackId?: string; evidenceId?: string;
+} = {}) {
+  const choice = choiceFromStorage(ACTION_SCOPE);
+  if (!choice) return;
+  if (start === "aldo-consultation-sent") {
+    if (choice.capabilityId !== "explain-reasoning" || choice.id !== options.feedbackId) return;
+  } else if (choice.href !== canonicalRoute(window.location.href) || !choice.actionId || !options.actionIds?.includes(choice.actionId)) return;
+  const url = new URL(window.location.href);
+  if (options.targetId && options.targetId !== url.searchParams.get("focus") && options.targetId !== decodeURIComponent(url.pathname.split("/").at(-1) ?? "")) return;
+  sessionStorage.removeItem(ACTION_SCOPE);
+  void logFeedbackV1Interaction(choice.id, "ACTION_STARTED", {
+    candidateId: choice.candidateId, choiceId: choice.choiceId, actionId: choice.actionId ?? null, capabilityId: choice.capabilityId ?? null,
+    evidence: start, evidenceId: options.evidenceId ?? null, ruleVersion: "user-action-v1",
+  });
+}
+
 export function FeedbackObservation({ id, href, candidates }: { id: string; href?: string | null; candidates?: FeedbackCandidate[] }) {
   const marker = useRef<HTMLSpanElement>(null);
   const serialized = JSON.stringify(candidates ?? [{candidateId:"candidate-1",actionHref:href ?? null}]);
   useEffect(() => {
-    const items = JSON.parse(serialized) as {candidateId:string;actionHref:string|null}[];
+    const items = JSON.parse(serialized) as {candidateId:string;actionHref:string|null;actionId?:number|null}[];
     const scope = marker.current?.closest("[data-feedback-scope]") ?? marker.current?.parentElement;
     const log = async (type: string, data: Record<string, unknown> = {}) => {
       const user = auth.currentUser;
       if (!user) return;
       await fetcher(`/feedback-v1/${encodeURIComponent(id)}/interactions/log`, { method: "POST", token: await user.getIdToken(), body: JSON.stringify({ id: crypto.randomUUID(), type, data: { occurredAt: new Date().toISOString(), ...data } }) }).catch(() => {});
     };
-    const presented = items.map((item,index)=>({candidateId:item.candidateId,order:index+1,href:item.actionHref ? canonicalRoute(item.actionHref) : null}));
+    const presented = items.map((item,index)=>({candidateId:item.candidateId,actionId:item.actionId??null,order:index+1,href:item.actionHref ? canonicalRoute(item.actionHref) : null}));
     for (const item of presented) void log("PRESENTED", item);
     sessionStorage.setItem("feedback-v1-active", JSON.stringify({ id, expected: href ? canonicalRoute(href) : null, candidates:presented }));
     sessionStorage.removeItem("feedback-v1-pending");
+    sessionStorage.removeItem(ACTION_SCOPE);
     const viewed = new Set<string>();
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
@@ -531,7 +562,8 @@ export function FeedbackObservation({ id, href, candidates }: { id: string; href
       if (!target) return;
       const rawRoute = target.getAttribute("href") ?? target.getAttribute("data-feedback-href");
       const skip = target.hasAttribute("data-feedback-skip");
-      if (!rawRoute && !skip) return;
+      const capabilityId = target.getAttribute("data-feedback-capability");
+      if (!rawRoute && !skip && !capabilityId) return;
       const route = rawRoute ? canonicalRoute(rawRoute) : null;
       const candidateId = target.closest("[data-feedback-candidate-id]")?.getAttribute("data-feedback-candidate-id");
       const matching = presented.filter(c=>c.href && c.href===route);
@@ -541,8 +573,12 @@ export function FeedbackObservation({ id, href, candidates }: { id: string; href
       const selectedAt = new Date().toISOString();
       void log(chosen ? "CLICKED" : "NAVIGATION_SELECTED", { href: route, expected, isRecommendation: !!chosen || matching.length>0, candidateId:chosen?.candidateId ?? null,
         notSelectedCandidateIds:!chosen && matching.length>1 && !skip ? [] : presented.filter(c=>c.candidateId!==chosen?.candidateId).map(c=>c.candidateId), choiceId, selectedAt, skipped:skip });
+      const selected: FeedbackChoice = { id, href: route, expected, candidateId:chosen?.candidateId ?? null,
+        actionId: chosen?.actionId ?? null, capabilityId, selectedAt, choiceId };
+      sessionStorage.removeItem(ACTION_SCOPE);
+      if (chosen && capabilityId === "explain-reasoning") sessionStorage.setItem(ACTION_SCOPE, JSON.stringify(selected));
       if (!route || sessionStorage.getItem("feedback-v1-pending")) return;
-      sessionStorage.setItem("feedback-v1-pending", JSON.stringify({ id, href: route, expected, candidateId:chosen?.candidateId ?? null, selectedAt, choiceId }));
+      sessionStorage.setItem("feedback-v1-pending", JSON.stringify(selected));
     };
     document.addEventListener("visibilitychange", flush);
     document.addEventListener("click", click, true);
@@ -557,13 +593,16 @@ export function FeedbackDestination({ ready, targetId, failed = false, actualRou
     if (!ready && !failed) return;
     const raw = sessionStorage.getItem("feedback-v1-pending");
     if (!raw || !auth.currentUser) return;
-    const pending = JSON.parse(raw) as { id: string; href: string; expected: string | null; selectedAt: string; choiceId: string };
+    const pending = JSON.parse(raw) as FeedbackChoice;
     const actual = canonicalRoute(actualRoute ?? window.location.href);
     if (pending.href !== actual) return;
     // For a specific card, collection-list rendering alone is not an arrival.
     const cardId = new URLSearchParams(window.location.search).get("cardId");
     if (!failed && cardId && cardId !== targetId) return;
+    const focus = new URLSearchParams(window.location.search).get("focus");
+    if (!failed && focus && focus !== targetId) return;
     sessionStorage.removeItem("feedback-v1-pending");
+    if (!failed && pending.candidateId && actual === pending.expected) sessionStorage.setItem(ACTION_SCOPE, JSON.stringify(pending));
     void auth.currentUser.getIdToken().then(token => fetcher(`/feedback-v1/${encodeURIComponent(pending.id)}/interactions/log`, { method: "POST", token, body: JSON.stringify({ id: crypto.randomUUID(), type: failed ? "ARRIVAL_FAILED" : "ARRIVED", data: { ...pending, actual, targetId: targetId ?? null, matches: pending.expected === actual, occurredAt: new Date().toISOString(), ruleVersion: "first-selection-v1" } }) })).catch(() => {});
   }, [ready, targetId, failed, actualRoute]);
   return null;
