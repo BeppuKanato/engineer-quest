@@ -100,7 +100,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v28 (2026-12-05): canonical route progress in the shared current-state line.
 // v31: ground value transfer in shared learning facts (not feature IDs).
 // v32: frame-only checks for unsupported reward references and completed-learning claims.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v32";
+// v33: require two framed slots in single-type experimental conditions.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v33";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -635,6 +636,7 @@ export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
     "nextGoalText：改善（なければ強み）の先にある到達点として、次にできるようになることを一文で示す。画面や教材への移動、手順、理由は書かない。",
     "recommendations：nextStepTextは具体的な行動から書き始める。最初の一文で、何を開き・何を解き・何を確かめるのかが分かる形にし、目標や現在地の言い換え、前置きから始めない。行動の後に、取り組みで注目する点（着眼点）を続ける。reasonTextには、その行動がなぜ役立つかを、改善（なければ強み）の内容と学習記録を受けて書く（例：強みで確認した規則を広げるため、改善で崩れた箇所を確かめ直すため）。reasonText全体は120字以内を目安とする。目標や手順をそのまま言い換えただけの理由にしない。",
     "【教材の正確さ】",
+    "前のノードや操作の起点は、その回答と同じ設問の図・コード・解説で関係が確認できる場合だけ明記する。別の設問・回答・例をつなぎ合わせて出発点や辺を推測しない。確認できなければ、正しい規則と学習者が選んだ対象を伝え、起点は書かない。",
     "図やコードの処理は、何をいつ行うかを区別する。候補に入れることと取り出して調べることは別の操作。まだ調べていない場所を次に取り出すなら「スタックに残っていた場所を取り出す」と書き、前に調べた場所に移ったかのように「戻る」と書かない。DFSの隣を逆順で積む処理は、積む順とあとで末尾から取り出す順の関係として説明し、reversed(...)とstack.pop()の呼び出し順を入れ替える話にしない。",
     "単元終了ではappContext.finalImplementationTestがあれば、最後に実行したテストのうち確認できた件数と通過件数として扱う。全件通過なら成果を称賛する。この値は全試行や未実行の入力には当てはまらない。nullなら完了とテストの内訳を混同しない。以前の誤答は時点を明示し、通過だけからコードの修正箇所や理解の定着を断定しない。初回の失敗と再試行の結果が両方観測できる場合は、その違いを伝えてよい。",
     "別単元を勧めるreasonTextでは、次の教材だけを取り上げ、承認済みの行動で何が分かるかを説明してよい。接続の説明が必要な場合だけ前の教材に触れ、前後それぞれが何を扱うかと、次の教材の前提を明示する。",
@@ -646,8 +648,14 @@ export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
   ].join("\n");
 }
 /** The two slots only. The common text is frozen input, never rewritten. */
-export function framePrompt(input: ReturnType<typeof stage2Input>, common: CommonFeedback) {
+function requiredFrameType(input: ReturnType<typeof stage2Input>) {
+  return (input.condition === "TOP_1" || input.condition === "ROULETTE") && input.hexadContext?.kind === "single"
+    ? input.hexadContext.type : null;
+}
+
+export function framePrompt(input: ReturnType<typeof stage2Input>, common: CommonFeedback, retry = false) {
   const personalized = input.hexadContext !== null;
+  const required = requiredFrameType(input);
   return [
     ...stage2Persona(input.condition),
     "最終段階。commonFeedbackは完成済みの文章であり、書き換えない。この文章に添える意味づけ（meaningText）と誘い（inviteText）の2つだけを作成する。",
@@ -658,7 +666,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     "価値を伝えるための短い言い換えでも、観測された操作や順番は変えない。例えば、スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」と書く。幅優先探索ではキューに先に入れたものを先に取り出し、1を足す相手は現在のノードそのものではなくその距離である。距離の更新そのものがキューから取り出す順番を決めるとは書かない。手順や式を正確に保てないときは、共通本文の対象名（距離の更新など）を使い、手順を説明し直さない。取り組めば理解できる、必ず正解できる、これが唯一の書き方だ、とは保証しない。",
     "誘いは、推薦理由や次の目標をそのまま言い換えず、すでに伝えた情報から、その一歩で得られる価値を具体的に一つ示す。複数の取り組みの一部に触れる場合は、推薦全体がその一部だけであるように見せない。",
     "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧とexpectedPracticeにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧にあっても、学習者が共通本文か共通通知で既に知れる事実だけを使う。自分の着眼点を持つ価値と、教材のモードや手順を選べるという機能の事実を区別する。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、expectedPracticeにあることだけを使う。",
-    "学んだ具体的な考え方が別の場面でも役立ちうることは、今そこに人や機能があるという事実ではない。元の技能と使い道に自然なつながりがある場合だけ、可能性として価値を示す。根拠が弱ければ無理に適応せず、同じ長さの自然で具体的な学習上の価値を伝え、該当スロットの監査を空にする。",
+    "学んだ具体的な考え方が別の場面でも役立ちうることは、今そこに人や機能があるという事実ではない。元の技能と使い道に自然なつながりがある場合だけ、可能性として価値を示す。元の技能を土台にできる具体的な価値を探し、根拠のない事実を足さない。",
     "一人で学ぶ場面でも、今回の技能が誰かのつまずきを解く手がかりになりうることや、異なる考えを理解するよりどころになりうることは、その技能に結びつく限り価値として扱える。実際に教えた・交流したと書かず、相手の存在や反応を仮定せず、共有・会話を新しい行動として求めない。アルドは人ではない。",
     "新しい手順、条件、実績名、機能、人の存在など行動判断に必要な情報をスロットで初めて伝えない。必要な事実はcommonFeedbackかsharedActionNoticesにあり、ここでは新しい情報ではなく、その価値を伝える。",
     "XP・報酬ポイント・レベルには言及しない。知識カード・実績の名、所持、利用、獲得は、共通通知にある同じ対象と状態だけを使う。関連しそうなカードを作らない。獲得済みのカードを新しい獲得として書かない。AI相談を他者交流やノーヒント支援と書かない。投稿への反応や他者に役立ったことを約束しない。",
@@ -667,8 +675,12 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     "学習の記録から分からない難しさ、努力、考え方（暗記かどうかなど）を断定しない。存在しない機能・報酬・他者を作らず、新しい課題や手順を加えない。commonFeedbackと矛盾させない。",
     ...(personalized ? [
       "hexadContextで与えられたタイプの価値だけを使う。学習者がその価値観を持つとは断定しない。",
-      "各スロットを別々に読み、タイプ名・得点・監査を隠しても、具体的な動機づけの違いが文だけで分かるか確かめる。普通の学習上の利点と言い換え程度の差しかないなら、学習上の利点を自然に伝えて監査を空にする。誘いの根拠を、意味づけにも使えるとはみなさない。二欄で同じ利益を言い換えただけなら、二つの独立した適応として監査しない。",
-      "hexadAudit.appliedTypesには実際に反映したタイプを、hexadAudit.slotsには意味づけ（meaning）と誘い（invite）それぞれに反映したタイプを記録する。appliedTypesは両者の和集合と一致させる。単一タイプ条件では指定されたタイプ以外を記録しない。適応が難しいスロットは空配列とし、rationaleに理由を書く。MULTIでも同じ。",
+      "各スロットを別々に読み、タイプ名・得点・監査を隠しても、具体的な動機づけの違いが文だけで分かるか確かめる。普通の学習上の利点を言い換えたり、タイプを表す言葉だけを足したりして適応としない。意味づけでは既に確かめられた価値、誘いでは次の行動で確かめられる別の価値を伝える。",
+      "hexadAudit.appliedTypesには実際に反映したタイプを、hexadAudit.slotsには意味づけ（meaning）と誘い（invite）それぞれに反映したタイプを記録する。appliedTypesは両者の和集合と一致させる。",
+      ...(required ? [
+        "指定された同じ一タイプの具体的な価値を両方の文に必ず示し、両方の監査スロットにそのタイプだけを記録する。事実を増やさずに、その価値が読める表現を探す。表現の多少のぎこちなさより、価値の違いが読み手に伝わることと事実が正確であることを優先する。",
+        ...(retry ? ["前の文面は、両欄で指定タイプを表現する条件、または事実・文の制約を満たさなかった。共通本文と推薦を変更せずに、両欄を作り直す。"] : []),
+      ] : ["単一タイプ条件では指定されたタイプ以外を記録しない。適応が難しいスロットは一般的な学習価値を伝え、監査を空配列にしてrationaleに理由を書く。"]),
     ] : ["hexadAuditはnullとする。"]),
     JSON.stringify({
       commonFeedback: common,
@@ -701,10 +713,11 @@ function frameGroundingIssue(value: string, visibleFacts: string, activity: read
 
 function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeof FRAME_SLOT_FIELDS, value: string): string | null {
   const compact = value.normalize("NFKC").trim();
-  const sentences = compact.split(/[。！？!?]+|\.(?=\s|$)/).map(s => s.trim()).filter(Boolean);
+  const first = firstCompleteSentence(compact);
+  const remaining = compact.slice(first.length).replace(/^[。！？!?]+/u, "").trim();
   const prefix = slot.toUpperCase();
   if ([...value].length > FRAME_SLOT_LIMITS[slot]) return `${prefix}_TEXT_OVER_${FRAME_SLOT_LIMITS[slot]}_CHARS`;
-  if (sentences.length !== 1 || /[\r\n]/.test(value)) return `${prefix}_TEXT_NOT_ONE_SENTENCE`;
+  if (!first || remaining || /[\r\n]/.test(value)) return `${prefix}_TEXT_NOT_ONE_SENTENCE`;
   if (retiredRewardText.test(compact)) return `${prefix}_TEXT_RETIRED_REWARD`;
   const rewards = input.rewardContext.verifiedActionLinkedRewards;
   const namedMaterial = "(?:実績|バッジ|知識カード|報酬|獲得物)";
@@ -739,7 +752,21 @@ function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeo
   return null;
 }
 
-/** Both arms use the same neutral fallback without a second model call.
+/** Preserve nested quotation contents instead of stopping inside a title/example. */
+function firstCompleteSentence(value: string): string {
+  const text = value.trim();
+  const closers = new Map([["「","」"],["『","』"],["（","）"],["(",")"],["【","】"]]);
+  const open: string[] = [];
+  for (const [i, char] of [...text].entries()) {
+    const close = closers.get(char);
+    if (close) open.push(close);
+    else if (open.at(-1) === char) open.pop();
+    else if (!open.length && (/[。！？!?]/u.test(char) || (char === "." && /^(?:\s|$)/u.test([...text].slice(i+1).join(""))))) return [...text].slice(0,i+1).join("");
+  }
+  return open.length ? "" : text;
+}
+
+/** Legacy and STANDARD can use neutral repairs; single-type generation rejects repaired slots.
  * This guard covers explicitly detectable violations, not semantic proof. */
 function repairFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedback, raw: z.infer<typeof framedSlotsSchema>) {
   const limits: string[] = [];
@@ -753,8 +780,7 @@ function repairFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedba
     const issue = frameSlotIssue(input, slot, slots[field]) ?? (groundingIssue && `${slot.toUpperCase()}_${groundingIssue}`);
     if (!issue) continue;
     limits.push(issue);
-    const fallback = (slot === "meaning" ? common.strength : common.recommendations[0]?.reasonText ?? "")
-      .split(/(?<=[。！？!?])/)[0]?.trim() ?? "";
+    const fallback = firstCompleteSentence(slot === "meaning" ? common.strength : common.recommendations[0]?.reasonText ?? "");
     slots[field] = fallback && !frameSlotIssue(input, slot, fallback) && !frameGroundingIssue(fallback, visibleFacts, activity) ? fallback
       : slot === "meaning" ? "今回の取り組みが、考え方を振り返る手がかりになります。"
       : "次の取り組みで、今回の考え方が使えるか確かめられます。";
@@ -937,8 +963,28 @@ export async function generateFeedbackV2(
   validateStage2({ ...compositionInput, condition: "STANDARD", hexadContext: null },
     { ...common, meaningText: "-", inviteText: "-", hexadAudit: null });
   await log(validatedCommon ? { stage: "common-text-reused", promptVersion: FEEDBACK_V2_PROMPT_VERSION } : { stage: "common-text-validated", promptVersion: FEEDBACK_V2_PROMPT_VERSION, planningKey, supportKey: feedbackSupportKey(supported), common });
-  const rawSlots = framedSlotsSchema.parse(await run("frame", framePrompt(compositionInput, common), framedSlotsSchema));
-  const { slots, limits } = repairFrame(compositionInput, common, rawSlots);
+  const required = requiredFrameType(compositionInput);
+  const maxFrameAttempts = required ? 2 : 1;
+  let framed: ReturnType<typeof repairFrame> | undefined;
+  for (let attempt = 1; attempt <= maxFrameAttempts; attempt++) {
+    const raw = await run("frame", framePrompt(compositionInput, common, attempt > 1), framedSlotsSchema);
+    const parsed = framedSlotsSchema.safeParse(raw);
+    if (!parsed.success && !required) throw parsed.error;
+    const candidate = parsed.success ? repairFrame(compositionInput, common, parsed.data) : undefined;
+    const audit = candidate?.slots.hexadAudit;
+    const complete = !required || (audit?.appliedTypes.length === 1 && audit.appliedTypes[0] === required
+      && audit.slots.meaning.length === 1 && audit.slots.meaning[0] === required
+      && audit.slots.invite.length === 1 && audit.slots.invite[0] === required);
+    if (candidate && complete) {
+      framed = candidate;
+      break;
+    }
+    await log({ stage:"frame-adaptation-incomplete", attempt, maxFrameAttempts,
+      promptVersion:FEEDBACK_V2_PROMPT_VERSION, selectedType:required,
+      issues:candidate ? [...candidate.limits, "HEXAD_BOTH_SLOTS_REQUIRED"] : ["FRAME_INVALID_SCHEMA"] });
+  }
+  if (!framed) throw new Error("HEXAD_FRAMING_ATTEMPTS_EXHAUSTED");
+  const { slots, limits } = framed;
   const composed = validateStage2(compositionInput, composedFeedbackSchema.parse({ ...common, ...slots }));
   const result = { ...toLegacyFeedbackShape(input, supported, composed, candidates),
     actionNotices: discloseActionFacts(compositionInput),

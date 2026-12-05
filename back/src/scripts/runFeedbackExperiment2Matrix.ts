@@ -185,7 +185,7 @@ function scriptCall(scene: Scene): V2LlmCall {
     const profile=stage==="frame" ? ["STANDARD",...HEXAD_TYPES][frame++] : null;
     const output=stage==="support" ? support : stage==="compose" ? compose : {
       meaningText:"探索の手順を振り返る手がかりになりました。",inviteText:"次の場面で探索の順序を確かめよう。",
-      hexadAudit:profile==="STANDARD" ? null : {appliedTypes:[],rationale:"構造だけを確認する自動テスト用の値です。",slots:{meaning:[],invite:[]}},
+      hexadAudit:profile==="STANDARD" || !profile ? null : {appliedTypes:[profile],rationale:"構造だけを確認する自動テスト用の値です。",slots:{meaning:[profile],invite:[profile]}},
     };
     return {output,model:"SCRIPTED_FIXTURE",responseId:`${scene.caseId}-${stage}-${profile??""}`,usage:null};
   };
@@ -196,7 +196,7 @@ async function main() {
   if (args.includes("--help")) {
     console.log("feedback:matrix-exp2 -- [--cases=PRIVATE_JSON] [--fixture|--execute] [--limit=N] [--scene=SCENE_ID ...] [--out=PRIVATE_DIR] [--resume]\n"+
       "Default preview: no provider calls. --fixture tests mechanics with scripted outputs, not language quality.\n"+
-      "--execute requires explicit --limit (1–8), --out, OPENAI_API_KEY and OPENAI_MODEL. Each scene takes nine provider calls.\n"+
+      "--execute requires explicit --limit (1–8), --out, OPENAI_API_KEY and OPENAI_MODEL. Each scene takes 9–15 provider calls (up to one framing retry per HEXAD type).\n"+
       "--cases optional: [{caseId,input}] for the eight BFS/DFS scene IDs. Use anonymized authorized snapshots only.\n"+
       "--scene limits this run to named scenes (e.g. --scene=bfs-phase-3 --scene=dfs-phase-5) without changing the resume manifest.");
     return;
@@ -218,7 +218,7 @@ async function main() {
   const stamp={ mode, stage1:FEEDBACK_V2_STAGE1_PROMPT_VERSION, stage2:FEEDBACK_V2_PROMPT_VERSION,
     model:execute?process.env.OPENAI_MODEL?.trim():null, variants:["STANDARD",...HEXAD_TYPES],
     scenes:scenes.map(({input,...scope})=>({...scope,planningKey:feedbackPlanningKey(input),candidateCount:availableFeedbackCandidates(input).length})) };
-  console.log(JSON.stringify({...stamp, requestedScenes:runScenes.map(scene=>scene.caseId), maxNewScenes:runLimit, maxNewStimuli:runLimit*7, callsIfExecuted:runLimit*9, maxNewProviderCalls:execute?runLimit*9:0},null,2));
+  console.log(JSON.stringify({...stamp, requestedScenes:runScenes.map(scene=>scene.caseId), maxNewScenes:runLimit, maxNewStimuli:runLimit*7, minCallsIfExecuted:runLimit*9, maxNewProviderCalls:execute?runLimit*15:0},null,2));
   if (!fixture&&!execute) return;
   if (dir) {
     await mkdir(dir,{recursive:true,mode:0o700});
@@ -227,22 +227,24 @@ async function main() {
     if (resume) assert.equal(await readFile(manifest,"utf8"),serialized,"Resume inputs/model do not match manifest");
     else await writeFile(manifest,serialized,{flag:"wx",mode:0o600});
   }
-  let generated=0;
+  let generated=0, providerCalls=0;
   for (const scene of runScenes) {
     const file=dir?join(dir,`${scene.caseId}.json`):null;
     if (resume&&file) {
       const prior=await readFile(file,"utf8").catch((e:NodeJS.ErrnoException)=>{if(e.code!=="ENOENT")throw e; return null;});
       if (prior) {
         const report = JSON.parse(prior) as { caseId?: string; mode?: string; profiles?: unknown[]; calls?: unknown[] };
-        if (report.caseId !== scene.caseId || report.mode !== mode || report.profiles?.length !== 6 || report.calls?.length !== 9)
+        if (report.caseId !== scene.caseId || report.mode !== mode || report.profiles?.length !== 6 || !report.calls || report.calls.length < 9 || report.calls.length > 15)
           throw new Error(`Invalid existing scene output: ${scene.caseId}`);
         continue;
       }
     }
     if (generated>=runLimit) break;
-    const result=await generateExperiment2Variants(scene.input,variants,fixture?scriptCall(scene):v2OpenAiCall);
+    const result=await generateExperiment2Variants(scene.input,variants,fixture?scriptCall(scene):v2OpenAiCall)
+      .catch((error:unknown) => { throw new Error(`${scene.caseId}: ${error instanceof Error ? error.message : "UNKNOWN_EXPERIMENT2_SCENE_ERROR"}`); });
     assert.equal(result.profiles.length,6);
-    assert.equal(result.calls.length,9);
+    assert.ok(result.calls.length >= 9 && result.calls.length <= 15);
+    if (execute) providerCalls += result.calls.length;
     assert.deepEqual(result.profiles.map(p=>p.selectedType),HEXAD_TYPES);
     const { caseId, courseId, phase, phaseKey, eventKind, eventId, dataSource, materialVersions } = scene;
     const scope = { caseId, courseId, phase, phaseKey, eventKind, eventId, dataSource, materialVersions };
@@ -252,7 +254,7 @@ async function main() {
     generated++;
     console.log(`OK ${scene.caseId}: 7 displays, one plan and one common body (${mode})`);
   }
-  console.log(JSON.stringify({mode, newScenes:generated, newComparisons:generated*7, providerCalls:execute?generated*9:0}));
+  console.log(JSON.stringify({mode, newScenes:generated, newComparisons:generated*7, providerCalls}));
 }
 
 if (require.main===module) void main().catch(e=>{

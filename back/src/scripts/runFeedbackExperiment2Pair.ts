@@ -45,18 +45,22 @@ export async function generateExperiment2Variants(
   });
   assert.ok(plan && common,"validated shared plan and text were not frozen");
   assert.deepEqual(commonFeedbackSchema.parse(a.composedFeedback), common);
+  assert.deepEqual(calls.map(c => c.stage), ["support", "compose", "frame"]);
   const profiles = [];
   for (const r of roulette) {
+    const before = calls.length;
     const b = await generateFeedbackV2(r.input, tracked, async () => {}, plan, common);
     assert.deepEqual(commonFeedbackSchema.parse(b.composedFeedback), common);
     assert.deepEqual(a.selection, b.selection);
     assert.deepEqual(a.validation, b.validation);
     assert.deepEqual(a.actionNotices, b.actionNotices);
+    const variantCalls = calls.slice(before);
+    assert.ok(variantCalls.length >= 1 && variantCalls.length <= 2 && variantCalls.every(c => c.stage === "frame"),
+      "A variant can only frame its frozen common text, with at most one retry");
     profiles.push({ name: r.name, selectedType: r.input.experimentV2.audit.selectedType,
       meaningText: b.composedFeedback.meaningText, inviteText: b.composedFeedback.inviteText,
       audit: b.hexadAudit, adaptationLimits: b.adaptationLimits });
   }
-  assert.deepEqual(calls.map(c => c.stage), ["support", "compose", ...Array.from({ length: 1 + variants.length }, () => "frame")]);
   return { plan, common, calls, profiles,
     standard: { meaningText: a.composedFeedback.meaningText, inviteText: a.composedFeedback.inviteText, adaptationLimits: a.adaptationLimits },
     recommendation: a.selection, validation: a.validation, sharedActionNotices: a.actionNotices };
@@ -73,7 +77,7 @@ async function main() {
   if (argv.includes("--help")) {
     console.log("feedback:compare-exp2 -- --cases=FILE [--fixture|--execute --limit=N] [--out=NEW_FILE]\n" +
       "Cases: [{ caseId, input: feedbackV1.input, scores: six HEXAD scores, fixture?: { support, compose, standard, roulette } }]\n" +
-      "Default preview. --fixture uses scripted output only. --execute makes four provider calls per case, requires OPENAI_API_KEY, OPENAI_MODEL and --out.");
+      "Default preview. --fixture uses scripted output only. --execute makes four to five provider calls per case, requires OPENAI_API_KEY, OPENAI_MODEL and --out.");
     return;
   }
   if (argv.some(a => !/^--(cases=.+|fixture|execute|limit=[0-9]+|out=.+)$/.test(a))) throw new Error("Invalid argument. Use --help.");
@@ -90,7 +94,7 @@ async function main() {
   }
   const cases = caseList.parse(JSON.parse(await readFile(casesPath,"utf8"))).slice(0, limit);
   const mode = execute ? "LIVE_PROVIDER" : fixture ? "SCRIPTED_FIXTURE" : "PREVIEW_NO_CALLS";
-  console.log(JSON.stringify({ mode, cases: cases.map(c => c.caseId), plannedProviderCalls: execute ? 4 * cases.length : 0 }));
+  console.log(JSON.stringify({ mode, cases: cases.map(c => c.caseId), maxProviderCalls: execute ? 5 * cases.length : 0 }));
   if (!execute && !fixture) return;
   const results = [];
   for (const c of cases) {
