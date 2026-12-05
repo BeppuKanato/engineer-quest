@@ -122,6 +122,10 @@ const composed: ComposedFeedbackResult = {
     slots:{meaning:["Achiever"],invite:["Achiever"]}},
 };
 assert.equal(validateStage2(input, composed).recommendations[0].candidateId,"C1");
+assert.throws(() => validateStage2(input,{...composed,inviteText:"四択を見直そう。正解でXPを得られます。"}), /V2_INVITE_TEXT_NOT_ONE_SENTENCE/);
+assert.throws(() => validateStage2(input,{...composed,inviteText:"復習で経験値を稼げます。"}), /V2_INVITE_TEXT_RETIRED_REWARD/);
+assert.throws(() => validateStage2(input,{...composed,inviteText:"復習で実績を獲得できます。"}), /V2_INVITE_TEXT_UNVERIFIED_REWARD/);
+assert.throws(() => validateStage2(input,{...composed,inviteText:"あ".repeat(41)}), /V2_INVITE_TEXT_OVER_40_CHARS/);
 const common = commonFeedbackSchema.parse(composed);
 assert(!("meaningText" in common) && !("inviteText" in common) && !("hexadAudit" in common));
 const typedFrame = framePrompt(input, common);
@@ -210,7 +214,7 @@ const multi: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("MULTI"
 const multiFacts=stage2Input(multi,validateStage1(multi,plan,candidates),candidates);
 assert.equal(multiFacts.hexadContext?.kind,"multi");
 assert.equal(validateStage2(multiFacts,{...composed,hexadAudit:{appliedTypes:["Achiever","Socialiser"],rationale:"双方を考慮",slots:{meaning:["Achiever","Socialiser"],invite:["Achiever"]}}}).hexadAudit?.appliedTypes.length,2);
-console.log("PASS: contract (Stage1 v12/support-plan-v4, Stage2 v26 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v13/support-plan-v4, Stage2 v27 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });

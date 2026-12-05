@@ -25,7 +25,7 @@ router.all("/:kind/:eventId", async (req, res, next) => {
 });
 router.post("/:id/interactions/log", async (req, res, next) => {
   try {
-    const data = z.object({ id: z.string().uuid(), type: z.enum(["PRESENTED", "VIEWED", "CLICKED", "VISIBLE_DURATION", "REUSED", "NAVIGATION_SELECTED", "ARRIVED", "ARRIVAL_FAILED", "ACTION_STARTED"]), data: z.record(z.unknown()) }).parse(req.body);
+    const data = z.object({ id: z.string().uuid(), type: z.enum(["PRESENTED", "VIEWED", "CLICKED", "VISIBLE_DURATION", "REUSED", "NAVIGATION_SELECTED", "ARRIVED", "ARRIVAL_FAILED", "ACTION_STARTED", "FRAMING_VIEWPORT"]), data: z.record(z.unknown()) }).parse(req.body);
     const row = await prisma.feedbackV1.findFirst({ where: { id: req.params.id, userId: (await prisma.user.findUnique({ where: { firebaseUid: req.authUser?.firebaseUid }, select: { id: true } }))?.id ?? "" } });
     if (!row) throw new AppError(404, "FEEDBACK_NOT_FOUND", "Feedback not found");
     await prisma.feedbackV1Interaction.upsert({ where: { id: data.id }, create: { id: data.id, feedbackId: row.id, type: data.type, data: JSON.parse(JSON.stringify(data.data)) }, update: {} });

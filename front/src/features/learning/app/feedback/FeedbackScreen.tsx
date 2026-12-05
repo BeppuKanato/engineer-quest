@@ -350,7 +350,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
             <Box sx={{ bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2.25 }}>
               {f.praiseHeadline && <Typography sx={{ fontSize: 22, fontWeight: 900, lineHeight: 1.5, mb: 1, color: playerTokens.text }}>{f.praiseHeadline}</Typography>}
               <Typography sx={{ fontSize: 18, lineHeight: 1.8, color: playerTokens.text }}>{praise}</Typography>
-              {f.meaningText && <Typography sx={{ fontSize: 18, lineHeight: 1.8, mt: 1.5, fontWeight: 700, color: playerTokens.text }}>{f.meaningText}</Typography>}
+              {f.meaningText && <Typography data-feedback-framing-slot="meaning" sx={{ fontSize: 18, lineHeight: 1.8, mt: 1.5, fontWeight: 700, color: playerTokens.text }}>{f.meaningText}</Typography>}
             </Box>
           </Rise>
         </>) : (
@@ -754,7 +754,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
             </Box>
           )}
         </Box>
-        {showBottomBar && <Box sx={{ height: 92, flexShrink: 0 }} />}
+        {showBottomBar && <Box sx={{ height: f?.actionNotices?.length ? 160 : 92, flexShrink: 0 }} />}
       </motion.div>
     )}
     </AnimatePresence>
@@ -762,16 +762,21 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
       initial={reduce ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
       transition={{ delay: reduce ? 0 : 0.35, duration: 0.35 }}
       style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 30, backgroundColor: "#fff", borderTop: "1px solid #dbe3ef", boxShadow: "0 -4px 16px rgba(15, 23, 42, 0.06)" }}>
+      {!!f?.actionNotices?.length && <Box id="feedback-common-action-notices" sx={{ maxWidth: 1060, mx: "auto", px: 2, pt: 1, maxHeight: "25vh", overflowY: "auto" }}>
+        {f.actionNotices.map(notice => <Typography key={notice} sx={{ fontSize: 13, color: playerTokens.text, lineHeight: 1.45 }}>{notice}</Typography>)}
+      </Box>}
       <Box sx={{ maxWidth: 1060, mx: "auto", px: 2, py: 1.5, display: "flex", alignItems: "center", gap: 2 }}>
         {topCandidate?.actionHref ? (
           <Button variant="contained" sx={{ ...primaryButtonSx, flex: 1, minHeight: 52, maxWidth: 760 }}
-            data-feedback-href={topCandidate.actionHref} data-feedback-candidate-id={topCandidate.candidateId}
+            data-feedback-href={topCandidate.actionHref} data-feedback-candidate-id={topCandidate.candidateId} data-feedback-recommendation-cta
+            aria-describedby={f?.actionNotices?.length ? "feedback-common-action-notices" : undefined}
             onClick={() => { dwellRef.current?.flushAll(); if (!onAction?.(topCandidate.actionHref) && topCandidate.actionHref) window.location.href = topCandidate.actionHref; }}>
             {topCandidate.actionLabel}
           </Button>
         ) : leadIsExplain && topCandidate ? (
           <Button variant="contained" sx={{ ...primaryButtonSx, flex: 1, minHeight: 52, maxWidth: 760 }}
-            data-feedback-capability="explain-reasoning" data-feedback-candidate-id={topCandidate.candidateId}
+            data-feedback-capability="explain-reasoning" data-feedback-candidate-id={topCandidate.candidateId} data-feedback-recommendation-cta
+            aria-describedby={f?.actionNotices?.length ? "feedback-common-action-notices" : undefined}
             onClick={() => { dwellRef.current?.flushAll(); openConsultationWithTopic(topCandidate.nextStep, { capabilityId: candidateCapabilities[0], feedbackResultId: result?.id ?? null }); }}>
             アルドに相談する
           </Button>

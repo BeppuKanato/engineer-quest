@@ -43,11 +43,12 @@ export async function generateExperiment2Pair(input: FeedbackV2Input, scores: He
   assert.deepEqual(commonFeedbackSchema.parse(b.composedFeedback), common);
   assert.deepEqual(a.selection, b.selection);
   assert.deepEqual(a.validation, b.validation);
+  assert.deepEqual(a.actionNotices, b.actionNotices);
   return { selectedType: roulette.experimentV2.audit.selectedType, plan, common, calls,
     standard: { meaningText: a.composedFeedback.meaningText, inviteText: a.composedFeedback.inviteText, adaptationLimits: a.adaptationLimits },
     roulette: { meaningText: b.composedFeedback.meaningText, inviteText: b.composedFeedback.inviteText,
       audit: b.hexadAudit, adaptationLimits: b.adaptationLimits },
-    recommendation: a.selection, validation: a.validation };
+    recommendation: a.selection, validation: a.validation, sharedActionNotices: a.actionNotices };
 }
 
 async function main() {

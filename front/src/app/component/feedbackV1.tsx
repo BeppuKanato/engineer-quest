@@ -16,7 +16,7 @@ function canonicalRoute(route: string) {
   const url = new URL(route, window.location.origin);
   if (url.origin !== window.location.origin) return url.origin;
   const params = new URLSearchParams();
-  for (const key of ["cardId", "focus", "category", "missionId", "courseId", "phase", "review", "targetId", "new"]) {
+  for (const key of ["cardId", "focus", "category", "missionId", "courseId", "phase", "review", "targetId", "new", "returnCourse", "returnPhase"]) {
     const value = url.searchParams.get(key); if (value !== null) params.set(key, value);
   }
   return url.pathname + (params.size ? `?${params.toString()}` : "") + url.hash;
@@ -421,7 +421,7 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
       {/* fix3（2026-12-01）：nextStep（誘い）は指導者の文書として、常に見出し
           として出す。アルドの吹き出しへ差し込む仕組み（旧 leadHeading）は廃止。 */}
       {destination && <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={1.3}>
-        <Typography component="h3" sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere", color: "#111827" }}>{headline}</Typography>
+        <Typography component="h3" data-feedback-framing-slot={invite ? "invite" : undefined} sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere", color: "#111827" }}>{headline}</Typography>
       </StageReveal>}
       <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={destination ? 2.0 : 1.3}>
       <Paper component="article" variant="outlined" data-feedback-candidate-id={lead.candidateId} sx={{ p: 2, borderRadius: 2 }}>
@@ -436,7 +436,7 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
           </Box>
           <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.6, mt: 0.5, overflowWrap: "anywhere", color: "#111827" }}>{destination}</Typography>
         </Box>}
-        {!destination && <Typography component="h3" sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere", color: "#111827" }}>{headline}</Typography>}
+        {!destination && <Typography component="h3" data-feedback-framing-slot={invite ? "invite" : undefined} sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere", color: "#111827" }}>{headline}</Typography>}
         {/* 誘いが見出しを担う場合だけ、行動文をカード内に行動の見出しとして
             続ける（到達点の帯がある場合はその下、無い場合は誘いの直下）。
             誘いが無い場合はこの行自体が出ない。 */}
@@ -483,7 +483,7 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
   </Stack>;
 }
 
-export type FeedbackV1InteractionType = "PRESENTED" | "VIEWED" | "CLICKED" | "VISIBLE_DURATION" | "REUSED" | "NAVIGATION_SELECTED" | "ARRIVED" | "ARRIVAL_FAILED" | "ACTION_STARTED";
+export type FeedbackV1InteractionType = "PRESENTED" | "VIEWED" | "CLICKED" | "VISIBLE_DURATION" | "REUSED" | "NAVIGATION_SELECTED" | "ARRIVED" | "ARRIVAL_FAILED" | "ACTION_STARTED" | "FRAMING_VIEWPORT";
 
 /**
  * フィードバックへのインタラクション記録（既存の /interactions/log 経路。
@@ -498,7 +498,7 @@ export async function logFeedbackV1Interaction(id: string, type: FeedbackV1Inter
 
 type FeedbackChoice = {
   id: string; href: string | null; expected: string | null; selectedAt: string; choiceId: string;
-  candidateId: string | null; actionId?: number | null; capabilityId?: string | null;
+  candidateId: string | null; actionId?: number | null; capabilityId?: string | null; explicitRecommendationCta?: boolean;
 };
 const ACTION_SCOPE = "feedback-v1-action-scope";
 function choiceFromStorage(key: string): FeedbackChoice | null {
@@ -513,7 +513,7 @@ export function recordFeedbackActionStarted(start: "board-draft" | "board-reply-
   actionIds?: readonly number[]; targetId?: string; feedbackId?: string; evidenceId?: string;
 } = {}) {
   const choice = choiceFromStorage(ACTION_SCOPE);
-  if (!choice) return;
+  if (!choice?.explicitRecommendationCta) return;
   if (start === "aldo-consultation-sent") {
     if (choice.capabilityId !== "explain-reasoning" || choice.id !== options.feedbackId) return;
   } else if (choice.href !== canonicalRoute(window.location.href) || !choice.actionId || !options.actionIds?.includes(choice.actionId)) return;
@@ -543,15 +543,49 @@ export function FeedbackObservation({ id, href, candidates }: { id: string; href
     sessionStorage.removeItem("feedback-v1-pending");
     sessionStorage.removeItem(ACTION_SCOPE);
     const viewed = new Set<string>();
+    const visibleFrames = new Map<Element, "meaning" | "invite">();
+    const shownFrames = new Set<string>();
+    function checkVisibleFrames() {
+      if (document.visibilityState !== "visible") return;
+      for (const [node, slot] of visibleFrames) {
+        if (shownFrames.has(slot)) continue;
+        const rect = node.getBoundingClientRect();
+        const visible = rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
+        if (!visible) continue;
+        // Staged sections can intersect while still transparent. Check all
+        // ancestors and exclude content obscured by the fixed controls.
+        let shown = true;
+        for (let current: Element | null = node; current; current = current.parentElement) {
+          const style = window.getComputedStyle(current);
+          if (Number(style.opacity) < 0.9 || style.visibility !== "visible" || style.display === "none") { shown = false; break; }
+        }
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        if (!shown || !hit || !node.contains(hit)) continue;
+        shownFrames.add(slot);
+        void log("FRAMING_VIEWPORT", { slot, candidateId:presented[0]?.candidateId ?? null, definition:"readable_viewport_not_read_confirmation" });
+      }
+    }
+    let frameTimer: ReturnType<typeof setInterval> | undefined;
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
+        if (entry.target.hasAttribute?.("data-feedback-framing-slot")) {
+          const slot = entry.target.getAttribute("data-feedback-framing-slot");
+          if (entry.isIntersecting && (slot === "meaning" || slot === "invite")) visibleFrames.set(entry.target, slot);
+          else visibleFrames.delete(entry.target);
+          continue;
+        }
         const candidateId = entry.target.getAttribute("data-feedback-candidate-id") ?? "candidate-1";
         if (!viewed.has(candidateId) && entry.isIntersecting && document.visibilityState === "visible") {
           viewed.add(candidateId); void log("VIEWED", {candidateId,definition:"viewport_intersection_not_read_confirmation"});
         }
       }
+      if (visibleFrames.size && !frameTimer) frameTimer = setInterval(checkVisibleFrames, 150);
+      if (!visibleFrames.size && frameTimer) { clearInterval(frameTimer); frameTimer = undefined; }
     });
-    const nodes = scope?.querySelectorAll("[data-feedback-candidate-id]");
+    const nodes = scope?.querySelectorAll("[data-feedback-candidate-id]:not(button)");
+    scope?.querySelectorAll("[data-feedback-framing-slot]")?.forEach(node => {
+      if (node.hasAttribute("data-feedback-framing-slot")) observer.observe(node);
+    });
     if (nodes?.length) nodes.forEach(node=>observer.observe(node));
     else if (marker.current) observer.observe(marker.current);
     let start = document.visibilityState === "visible" ? performance.now() : null;
@@ -571,10 +605,12 @@ export function FeedbackObservation({ id, href, candidates }: { id: string; href
       const expected = chosen?.href ?? presented[0]?.href ?? null;
       const choiceId = crypto.randomUUID();
       const selectedAt = new Date().toISOString();
-      void log(chosen ? "CLICKED" : "NAVIGATION_SELECTED", { href: route, expected, isRecommendation: !!chosen || matching.length>0, candidateId:chosen?.candidateId ?? null,
+      const explicitRecommendationCta = target.hasAttribute("data-feedback-recommendation-cta");
+      void log(chosen ? "CLICKED" : "NAVIGATION_SELECTED", { href: route, expected, explicitRecommendationCta, isRecommendation: !!chosen || matching.length>0, candidateId:chosen?.candidateId ?? null,
         notSelectedCandidateIds:!chosen && matching.length>1 && !skip ? [] : presented.filter(c=>c.candidateId!==chosen?.candidateId).map(c=>c.candidateId), choiceId, selectedAt, skipped:skip });
       const selected: FeedbackChoice = { id, href: route, expected, candidateId:chosen?.candidateId ?? null,
-        actionId: chosen?.actionId ?? null, capabilityId, selectedAt, choiceId };
+        actionId: chosen?.actionId ?? null, capabilityId, selectedAt, choiceId,
+        explicitRecommendationCta };
       sessionStorage.removeItem(ACTION_SCOPE);
       if (chosen && capabilityId === "explain-reasoning") sessionStorage.setItem(ACTION_SCOPE, JSON.stringify(selected));
       if (!route || sessionStorage.getItem("feedback-v1-pending")) return;
@@ -582,13 +618,21 @@ export function FeedbackObservation({ id, href, candidates }: { id: string; href
     };
     document.addEventListener("visibilitychange", flush);
     document.addEventListener("click", click, true);
-    return () => { observer.disconnect(); flush(); document.removeEventListener("visibilitychange", flush); document.removeEventListener("click", click, true); };
+    return () => { if (frameTimer) clearInterval(frameTimer); observer.disconnect(); flush(); document.removeEventListener("visibilitychange", flush); document.removeEventListener("click", click, true); };
   }, [id, href, serialized]);
   return <span ref={marker} aria-hidden="true" />;
 }
 
 // Mount only after the target data/state was successfully rendered.
 export function FeedbackDestination({ ready, targetId, failed = false, actualRoute }: { ready: boolean; targetId?: string | null; failed?: boolean; actualRoute?: string }) {
+  const visitChoice = useRef<string | null>(null);
+  useEffect(() => {
+    const clearVisit = () => {
+      if (visitChoice.current && choiceFromStorage(ACTION_SCOPE)?.choiceId === visitChoice.current) sessionStorage.removeItem(ACTION_SCOPE);
+    };
+    window.addEventListener("pagehide", clearVisit);
+    return () => { clearVisit(); window.removeEventListener("pagehide", clearVisit); };
+  }, []);
   useEffect(() => {
     if (!ready && !failed) return;
     const raw = sessionStorage.getItem("feedback-v1-pending");
@@ -602,7 +646,10 @@ export function FeedbackDestination({ ready, targetId, failed = false, actualRou
     const focus = new URLSearchParams(window.location.search).get("focus");
     if (!failed && focus && focus !== targetId) return;
     sessionStorage.removeItem("feedback-v1-pending");
-    if (!failed && pending.candidateId && actual === pending.expected) sessionStorage.setItem(ACTION_SCOPE, JSON.stringify(pending));
+    if (!failed && pending.candidateId && pending.explicitRecommendationCta && actual === pending.expected) {
+      visitChoice.current = pending.choiceId;
+      sessionStorage.setItem(ACTION_SCOPE, JSON.stringify(pending));
+    }
     void auth.currentUser.getIdToken().then(token => fetcher(`/feedback-v1/${encodeURIComponent(pending.id)}/interactions/log`, { method: "POST", token, body: JSON.stringify({ id: crypto.randomUUID(), type: failed ? "ARRIVAL_FAILED" : "ARRIVED", data: { ...pending, actual, targetId: targetId ?? null, matches: pending.expected === actual, occurredAt: new Date().toISOString(), ruleVersion: "first-selection-v1" } }) })).catch(() => {});
   }, [ready, targetId, failed, actualRoute]);
   return null;

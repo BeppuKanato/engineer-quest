@@ -7,6 +7,8 @@ export function summarizeReaction(events: { type: string; data: unknown }[]) {
     order: rows.find(e=>e.type==="PRESENTED" && e.data.candidateId===candidateId)?.data.order ?? null,
     viewportObserved: rows.some(e=>e.type==="VIEWED" && e.data.candidateId===candidateId),
     firstSelected: first?.data.candidateId===candidateId,
+    firstSelectionStarted: first?.data.candidateId===candidateId && rows.some(e =>
+      e.type === "ACTION_STARTED" && e.data.candidateId === candidateId && !!first.data.choiceId && e.data.choiceId === first.data.choiceId),
     explicitlyNotSelected: Array.isArray(first?.data.notSelectedCandidateIds) && first.data.notSelectedCandidateIds.includes(candidateId),
   })).sort((a,b)=>Number(a.order ?? Number.MAX_SAFE_INTEGER)-Number(b.order ?? Number.MAX_SAFE_INTEGER) || a.candidateId.localeCompare(b.candidateId));
   const base = { candidates, ruleVersion: "first-selection-v1", presented: rows.some(e => e.type === "PRESENTED"), viewportObserved: rows.some(e => e.type === "VIEWED") };

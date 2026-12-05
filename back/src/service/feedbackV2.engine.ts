@@ -411,16 +411,13 @@ const ALDO_CAVEAT = "アルドはAIです。実装中に相談を送信すると
 
 /** Material learner-visible facts are attached to the shared educational
  * reason by code, never offered only to a personalized frame. */
-function discloseActionFacts(input: ReturnType<typeof stage2Input>, common: CommonFeedback): CommonFeedback {
+function discloseActionFacts(input: ReturnType<typeof stage2Input>): string[] {
   const action = input.approvedCandidates[0]?.action;
   const disclosures = input.rewardContext.verifiedActionLinkedRewards.map(r =>
     r.conditionCode === "OWNED_CARD" ? `獲得済みの知識カード「${r.rewardName}」を見られます。`
       : `実績「${r.rewardName}」（${r.acquired ? "獲得済み" : "未獲得"}）の条件：${r.conditionText}。`);
   if (action?.kind === "self_action" && action.capabilityId === "explain-reasoning") disclosures.push(ALDO_CAVEAT);
-  if (!disclosures.length) return common;
-  return { ...common, recommendations: common.recommendations.map(r => ({
-    ...r, reasonText: [r.reasonText, ...disclosures.filter(fact => !r.reasonText.includes(fact))].join(" "),
-  })) };
+  return disclosures;
 }
 
 /** Affordance facts shared by both arms; codes record verified affordances
@@ -565,7 +562,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     "価値は、framingまたはhexadContextの方向に沿い、かつ、今回終えた学習またはexpectedPracticeの行動をすれば実際に得られること・できることだけから選ぶ。その行動でできないことを、できるように書かない。",
     "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧とexpectedPracticeにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、expectedPracticeにあることだけを使う。",
     "価値を裏付ける事実が弱い場合は、将来の他者や報酬を持ち出さず、同じ長さの自然で具体的な学習上の価値を伝える。該当スロットの監査は空配列にする。",
-    "新しい手順、条件、実績名、機能、人の存在など行動判断に必要な情報をスロットで初めて伝えない。必要な事実はcommonFeedbackにあり、ここでは新しい情報ではなく、その価値を伝える。",
+    "新しい手順、条件、実績名、機能、人の存在など行動判断に必要な情報をスロットで初めて伝えない。必要な事実はcommonFeedbackかsharedActionNoticesにあり、ここでは新しい情報ではなく、その価値を伝える。",
     "XP・報酬ポイント・レベルには言及しない。獲得済みのカードを新しい獲得として書かない。AI相談を他者交流やノーヒント支援と書かない。投稿への反応や他者に役立ったことを約束しない。",
 
     "どの単元にもそのまま付けられる決まり文句を避け、commonFeedbackにある具体的な場面・処理・考え方に結びつける。2つの文で同じことを繰り返さない。",
@@ -576,6 +573,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     ] : ["hexadAuditはnullとする。"]),
     JSON.stringify({
       commonFeedback: common,
+      sharedActionNotices: discloseActionFacts(input),
       approvedCandidates: input.approvedCandidates,
       activityFacts: input.approvedCandidates.map(c => ({
         candidateId: c.candidateId,
@@ -587,8 +585,55 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     }),
   ].join("\n");
 }
+const FRAME_SLOT_LIMITS = { meaning: 80, invite: 40 } as const;
+const FRAME_SLOT_FIELDS = { meaning: "meaningText", invite: "inviteText" } as const;
+const retiredRewardText = /(?:\bXP\b|経験値|報酬ポイント|ポイント.{0,8}(?:獲得|貯ま|もら)|レベル(?:アップ|が上が|を上げ))/iu;
+
+function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeof FRAME_SLOT_FIELDS, value: string): string | null {
+  const compact = value.normalize("NFKC").trim();
+  const sentences = compact.split(/[。！？!?]+|\.(?=\s|$)/).map(s => s.trim()).filter(Boolean);
+  const prefix = slot.toUpperCase();
+  if ([...value].length > FRAME_SLOT_LIMITS[slot]) return `${prefix}_TEXT_OVER_${FRAME_SLOT_LIMITS[slot]}_CHARS`;
+  if (sentences.length !== 1 || /[\r\n]/.test(value)) return `${prefix}_TEXT_NOT_ONE_SENTENCE`;
+  if (retiredRewardText.test(compact)) return `${prefix}_TEXT_RETIRED_REWARD`;
+  const rewards = input.rewardContext.verifiedActionLinkedRewards;
+  if (!rewards.length && /(?:実績|バッジ|知識カード|報酬|獲得物).{0,14}(?:獲得|手に|増え|解除|開放|もら|得ら)|(?:獲得|手に|解除|開放).{0,14}(?:実績|バッジ|知識カード|報酬)/u.test(compact))
+    return `${prefix}_TEXT_UNVERIFIED_REWARD`;
+  if (rewards.length && /(?:実績|バッジ|知識カード).{0,14}(?:もう|すぐ|必ず).{0,9}(?:得|獲得|手に)/u.test(compact))
+    return `${prefix}_TEXT_REWARD_GUARANTEE`;
+  return null;
+}
+
+/** Both arms use the same neutral fallback without a second model call.
+ * This guard covers explicitly detectable violations, not semantic proof. */
+function repairFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedback, raw: z.infer<typeof framedSlotsSchema>) {
+  const limits: string[] = [];
+  const slots = { ...raw, hexadAudit: raw.hexadAudit ? { ...raw.hexadAudit, slots: { ...raw.hexadAudit.slots } } : null };
+  for (const slot of ["meaning", "invite"] as const) {
+    const field = FRAME_SLOT_FIELDS[slot];
+    const issue = frameSlotIssue(input, slot, slots[field]);
+    if (!issue) continue;
+    limits.push(issue);
+    const fallback = (slot === "meaning" ? common.strength : common.recommendations[0]?.reasonText ?? "")
+      .split(/(?<=[。！？!?])/)[0]?.trim() ?? "";
+    slots[field] = fallback && !frameSlotIssue(input, slot, fallback) ? fallback
+      : slot === "meaning" ? "今回の取り組みが、考え方を振り返る手がかりになります。"
+      : "今回の考え方を、次の取り組みで確かめましょう。";
+    if (slots.hexadAudit) slots.hexadAudit.slots[slot] = [];
+  }
+  if (slots.hexadAudit && limits.length) {
+    slots.hexadAudit.appliedTypes = [...new Set([...slots.hexadAudit.slots.meaning, ...slots.hexadAudit.slots.invite])];
+    slots.hexadAudit.rationale += " 形式または根拠の制約により、該当箇所は共通の学習内容から補った。";
+  }
+  return { slots, limits };
+}
+
 export function validateStage2(input: ReturnType<typeof stage2Input>, output: ComposedFeedbackResult) {
   const approved = new Set(input.approvedCandidates.map(x => x.candidateId));
+  for (const slot of ["meaning", "invite"] as const) {
+    const issue = frameSlotIssue(input, slot, output[FRAME_SLOT_FIELDS[slot]]);
+    if (issue) throw new Error("V2_" + issue);
+  }
   const seen = new Set<string>();
   for (const c of output.recommendations) {
     if (!approved.has(c.candidateId)) throw new Error("V2_CANDIDATE_NOT_APPROVED");
@@ -636,8 +681,8 @@ export function validateStage2(input: ReturnType<typeof stage2Input>, output: Co
 /** Code-owned audit; excluded from learner/classifier text. Slot length
  * overruns (and reasonText overruns past the ~120-char target) are recorded
  * here for prompt revision (per the two-slot spec,
- * over-length slots are a prompt-tuning target, never a generation failure
- * or a silent truncation). */
+ * over-length slots are repaired with a common fallback before showing them,
+ * not silently truncated). */
 export function adaptationLimits(input: ReturnType<typeof stage2Input>, output: ComposedFeedbackResult): string[] {
   const limits: string[] = [];
   if (output.hexadAudit?.slots.meaning.length === 0) limits.push("MEANING_GENERAL_VALUE_FALLBACK");
@@ -742,16 +787,18 @@ export async function generateFeedbackV2(
   if (supported.discardedEvidenceIds) await log({ stage: "source-id-validation",
     discardedCount: supported.discardedEvidenceIds });
   const compositionInput = stage2Input(input, supported, candidates);
-  const common = discloseActionFacts(compositionInput, commonFeedbackSchema.parse(validatedCommon
-    ?? await run("compose", stage2Prompt(compositionInput), commonFeedbackSchema)));
+  const common = commonFeedbackSchema.parse(validatedCommon
+    ?? await run("compose", stage2Prompt(compositionInput), commonFeedbackSchema));
   // Validate the common text as a STANDARD result BEFORE it can be frozen.
   validateStage2({ ...compositionInput, condition: "STANDARD", hexadContext: null },
     { ...common, meaningText: "-", inviteText: "-", hexadAudit: null });
-  await log(validatedCommon ? { stage: "common-text-reused" } : { stage: "common-text-validated", common });
-  const slots = framedSlotsSchema.parse(await run("frame", framePrompt(compositionInput, common), framedSlotsSchema));
+  await log(validatedCommon ? { stage: "common-text-reused", promptVersion: FEEDBACK_V2_PROMPT_VERSION } : { stage: "common-text-validated", promptVersion: FEEDBACK_V2_PROMPT_VERSION, common });
+  const rawSlots = framedSlotsSchema.parse(await run("frame", framePrompt(compositionInput, common), framedSlotsSchema));
+  const { slots, limits } = repairFrame(compositionInput, common, rawSlots);
   const composed = validateStage2(compositionInput, composedFeedbackSchema.parse({ ...common, ...slots }));
   const result = { ...toLegacyFeedbackShape(input, supported, composed, candidates),
-    adaptationLimits: adaptationLimits(compositionInput, composed) };
+    actionNotices: discloseActionFacts(compositionInput),
+    adaptationLimits: [...new Set([...limits, ...adaptationLimits(compositionInput, composed)])] };
   await log({ stage:"validation", valid:true,
     approvedCandidates:supported.approvedCandidates.map(x=>x.candidateId),
     usedCandidates:composed.recommendations.map(x=>x.candidateId),

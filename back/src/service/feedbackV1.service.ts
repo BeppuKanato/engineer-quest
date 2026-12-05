@@ -3,7 +3,7 @@ import { prisma } from "../lib/prisma";
 import { AppError } from "../error/appError";
 import { buildFeedbackV1Context } from "./feedbackV1.context";
 import { generate, validateSelection, type Input } from "./feedbackV1.engine";
-import { generateFeedbackV2, supportPlanSchema, FEEDBACK_V2_STAGE1_PROMPT_VERSION, type FeedbackV2Input, type SupportPlanResult } from "./feedbackV2.engine";
+import { generateFeedbackV2, supportPlanSchema, commonFeedbackSchema, FEEDBACK_V2_STAGE1_PROMPT_VERSION, FEEDBACK_V2_PROMPT_VERSION, type CommonFeedback, type FeedbackV2Input, type SupportPlanResult } from "./feedbackV2.engine";
 import { enqueueFeedbackTask, tasksEnabled, type FeedbackTaskPayload } from "./feedbackV1.tasks";
 const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v));
 /** Only a fully validated plan from this same feedback event and prompt version
@@ -27,6 +27,17 @@ async function reusableStage1(feedbackId: string): Promise<SupportPlanResult | u
   const parsed = supportPlanSchema.safeParse(audit.plan);
   return parsed.success ? parsed.data : undefined;
 }
+async function reusableCommon(feedbackId: string): Promise<CommonFeedback | undefined> {
+  const record = await prisma.feedbackV1Call.findFirst({
+    where: { feedbackId, data: { path: ["stage"], equals: "common-text-validated" } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { data: true },
+  });
+  const entry = record?.data;
+  if (!entry || typeof entry !== "object" || Array.isArray(entry) || entry.promptVersion !== FEEDBACK_V2_PROMPT_VERSION) return undefined;
+  const parsed = commonFeedbackSchema.safeParse(entry.common);
+  return parsed.success ? parsed.data : undefined;
+}
 const generateForExperiment = async (
   input: Input,
   generator: typeof generate,
@@ -35,7 +46,7 @@ const generateForExperiment = async (
 ) => {
   if (generator === generate && input.experimentV2) {
     const previous = feedbackId ? await reusableStage1(feedbackId) : undefined;
-    return generateFeedbackV2(input as FeedbackV2Input, undefined, log, previous);
+    return generateFeedbackV2(input as FeedbackV2Input, undefined, log, previous, previous && feedbackId ? await reusableCommon(feedbackId) : undefined);
   }
   return generator(input, undefined, log);
 };
@@ -330,9 +341,11 @@ function response(row: { id: string; status: string; createdAt: Date; generatedA
     inviteText?: string;
   } | null } | null)?.composedFeedback ?? null;
   const structured = composed?.schemaVersion === "feedback-result-v2" || composed?.schemaVersion === "feedback-result-v3" || composed?.schemaVersion === "feedback-result-v4" || composed?.schemaVersion === "feedback-result-v5" || composed?.schemaVersion === "feedback-result-v6" ? composed : null;
+  const notices = (result as { actionNotices?: unknown } | null)?.actionNotices;
+  const actionNotices = Array.isArray(notices) ? notices.filter((x): x is string => typeof x === "string") : [];
   const isV4 = composed?.schemaVersion === "feedback-result-v4";
   return { conceptSnapshot: learning?.conceptSnapshot ?? null, goalSnapshot, id: row.id, status: row.status, stage, source: "GENERATED", requestedAt: row.createdAt.toISOString(), completedAt: row.generatedAt?.toISOString() ?? null,
-    feedback: result ? { praise: structured?.praise ?? null, praiseHeadline: structured?.praiseHeadline ?? null, meaningText: structured?.meaningText ?? null, strength: structured?.strength ?? null, strengthHeadline: structured?.strengthHeadline ?? null, improvement: structured?.improvement ?? null, improvementHeadline: structured?.improvementHeadline ?? null, currentState: structured ? structured.currentState ?? null : result.analysis.currentState, inviteText: structured?.inviteText ?? null, explanation: result.feedbackText ?? null, nextGoal: isV4 ? null : result.selection.nextGoal, nextStep: result.selection.nextStep, reason: result.selection.reason, actionType: "V1_ACTION", actionLabel: result.selection.actionLabel, actionHref: result.validation.actionHref, recommendations: (result.selection.candidates ?? [result.selection]).map((candidate, index) => ({
+    feedback: result ? { actionNotices, praise: structured?.praise ?? null, praiseHeadline: structured?.praiseHeadline ?? null, meaningText: structured?.meaningText ?? null, strength: structured?.strength ?? null, strengthHeadline: structured?.strengthHeadline ?? null, improvement: structured?.improvement ?? null, improvementHeadline: structured?.improvementHeadline ?? null, currentState: structured ? structured.currentState ?? null : result.analysis.currentState, inviteText: structured?.inviteText ?? null, explanation: result.feedbackText ?? null, nextGoal: isV4 ? null : result.selection.nextGoal, nextStep: result.selection.nextStep, reason: result.selection.reason, actionType: "V1_ACTION", actionLabel: result.selection.actionLabel, actionHref: result.validation.actionHref, recommendations: (result.selection.candidates ?? [result.selection]).map((candidate, index) => ({
       candidateId: result.validation.candidates?.[index]?.candidateId ?? `candidate-${index+1}`,
       actionId: candidate.actionId,
       nextStep: candidate.nextStep, reason: candidate.reason, actionLabel: candidate.actionLabel,

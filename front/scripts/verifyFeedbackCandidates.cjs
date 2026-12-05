@@ -6,13 +6,13 @@ const candidates=[{candidateId:'candidate-1',nextStep:'図で追う',reason:'順
   {candidateId:'candidate-2',nextStep:'別の図で追う',reason:'違いを確かめるため',actionLabel:'別の図を見る',actionHref:'/learn?phase=two'},
   {candidateId:'candidate-3',nextStep:'理由を頭の中で整理する',reason:'規則を結びつけるため',actionLabel:'整理する',actionHref:null}];
 const nodes=candidates.map(c=>({getAttribute:()=>c.candidateId}));
-const scope={querySelectorAll:()=>nodes};
+const scope={querySelectorAll:selector=>selector.startsWith("[data-feedback-candidate-id]") ? nodes : []};
 const marker={closest:()=>scope};
 let mockHooks=false, observer;
 const exportsObject={};
 const auth={currentUser:{getIdToken:async()=>'fixture-token'}};
 const document={visibilityState:'visible',addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:()=>{}};
-const window={location:{origin:'https://fixture.invalid',href:'https://fixture.invalid/learn',search:''}};
+const window={addEventListener(){},removeEventListener(){},location:{origin:'https://fixture.invalid',href:'https://fixture.invalid/learn',search:''}};
 const sessionStorage={setItem:(key,value)=>storage.set(key,value),getItem:key=>storage.get(key)||null,removeItem:key=>storage.delete(key)};
 vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,{
   exports:exportsObject, document, window, sessionStorage, URL, URLSearchParams, performance, crypto:require('node:crypto').webcrypto,
@@ -65,7 +65,7 @@ async function main(){
   await new Promise(resolve=>setImmediate(resolve));
   const skipped=records.find(r=>r.type==='NAVIGATION_SELECTED' && r.data.skipped);
   assert.equal(skipped.data.skipped,true);assert.equal(skipped.data.notSelectedCandidateIds.length,3);
-  exportsObject.FeedbackDestination({ready:true,targetId:'two',actualRoute:'/learn?phase=one'});effects.shift()();
+  exportsObject.FeedbackDestination({ready:true,targetId:'two',actualRoute:'/learn?phase=one'});effects.shift()();effects.shift()();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(records.find(r=>r.type==='ARRIVED').data.candidateId,'candidate-2');
   assert.equal(storage.has('feedback-v1-pending'),false);

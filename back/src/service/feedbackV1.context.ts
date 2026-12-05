@@ -263,23 +263,34 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
   for (const card of relevantCards) for (const id of [9, 10]) add(id, card.id, `/knowledge-cards?cardId=${encodeURIComponent(card.id)}`, card.title, card.description);
   if (relevantCards.length) add(11, "collection", "/knowledge-cards", undefined, "今回の学習に関連する獲得済みの知識カードがある。");
   add(12, "history", "/history");
+  const displayedAchievementRows = achievementProgress.groups.flatMap(g => g.achievements);
   for (const a of achievements) {
     const directlyRelated = eventCourseId && (a.courseId === eventCourseId || a.conditionUnitIds?.includes(eventCourseId));
     const questRelated = currentQuestId && a.createQuestId === currentQuestId;
     if (!directlyRelated && !questRelated) continue;
     // In a phase scene, a phase-scoped condition must refer to the active
     // scene or the actual normal next scene, not an arbitrary future phase.
-    if (phaseEvent && a.phaseKey && a.phaseKey !== phaseEvent.phaseKey && a.phaseKey !== phaseEvent.nextPhaseKey) continue;
+    if (phaseEvent && a.phaseKey && !a.phaseKey.split(",").some(key => [phaseEvent.phaseKey, phaseEvent.nextPhaseKey].includes(key.trim()))) continue;
     const acquired = a.userAchievements.length > 0;
-    const current = achievementProgress.groups.flatMap(g => g.achievements).find(p => p.id === a.id);
-    const conditionText = conditionLabel(a);
+    const current = displayedAchievementRows.find(p => p.id === a.id);
+    if (!current) continue; // The list/destination uses this same visibility surface.
+    const series = displayedAchievementRows.filter(p => p.seriesKey === current.seriesKey).sort((x,y)=>x.level-y.level);
+    const nextLevel = series.find(p => p.status !== "achieved");
+    const displayed = nextLevel ?? series.at(-1);
+    if (displayed?.id !== a.id) continue; // Focus selects a series, not an arbitrary level.
+    const solutionExcluded = ["UNIT_COMPLETE", "UNIT_COMPLETED_COUNT", "UNIT_GROUP_COMPLETE",
+      "PHASE_NO_HINT_COMPLETE", "PHASE_FULL_NO_HINT_COMPLETE"].includes(a.conditionType)
+      || (a.conditionType === "PHASE_COMPLETED" && !!a.phaseKey?.endsWith("-implementation"));
+    const label = conditionLabel(a);
+    if (!label) continue;
+    const conditionText = solutionExcluded ? `${label}（解法例を見たクリアは対象外）` : label;
     const facts: NonNullable<Target["facts"]> = { achievement: {
       conditionText, conditionCode: `${a.conditionType}/${a.conditionValue}`, courseId: a.courseId, phaseKey: a.phaseKey,
       conditionUnitIds: a.conditionUnitIds, acquired,
     } };
     const details = `${a.description}。条件：${conditionText}。状態：${acquired ? "獲得済み" : "未獲得"}。`;
     add(13, a.id, `/achievements?focus=${encodeURIComponent(a.id)}`,a.title,details,facts);
-    if (!a.isSecret && !acquired && (!current || current.progress < current.goal) && user.selectedTargetAchievementId !== a.id)
+    if (!a.isSecret && !acquired && nextLevel?.id === a.id && current.progress < current.goal && user.selectedTargetAchievementId !== a.id)
       add(14, a.id, `/achievements?focus=${encodeURIComponent(a.id)}`,a.title,details,facts);
   }
   const unitPosts = eventCourseId && focalUnit ? posts.filter(p => visibleRelatedPost(p, eventCourseId, focalUnit.title)).slice(0,8) : [];

@@ -1,0 +1,728 @@
+[
+  {
+    "caseId": "achievement-challenge",
+    "input": {
+      "learning": {
+        "id": "case-event",
+        "unit": {
+          "id": "course-algorithm-breadth-first-search-v1",
+          "title": "幅優先探索",
+          "status": "IN_PROGRESS"
+        },
+        "answers": [
+          {
+            "id": "synthetic-answer",
+            "correct": true,
+            "answer": "発見済みを記録してキューに入れる"
+          }
+        ]
+      },
+      "bigGoal": null,
+      "state": {},
+      "hexad": null,
+      "actions": [
+        {
+          "id": 13,
+          "label": "実績の条件を確認する",
+          "purpose": "探索の手順を振り返る",
+          "condition": "対象の画面を利用できる",
+          "targetIds": [
+            "achievement-demo"
+          ]
+        }
+      ],
+      "targets": {
+        "13": [
+          {
+            "id": "achievement-demo",
+            "href": "/achievements?focus=achievement-demo",
+            "name": "「幅優先探索の実践」",
+            "learningContent": "実績の条件を確認する",
+            "facts": {
+              "achievement": {
+                "conditionText": "幅優先探索の最終課題を完了",
+                "conditionCode": "UNIT_COMPLETE/None",
+                "courseId": "course-algorithm-breadth-first-search-v1",
+                "phaseKey": null,
+                "conditionUnitIds": [],
+                "acquired": false
+              }
+            }
+          }
+        ]
+      }
+    },
+    "scores": {
+      "Achiever": 28,
+      "Philanthropist": 4,
+      "Socialiser": 4,
+      "FreeSpirit": 4,
+      "Player": 4,
+      "Disruptor": 4
+    },
+    "fixture": {
+      "support": {
+        "schemaVersion": "support-plan-v4",
+        "supportPlan": {
+          "educationalGoal": "探索の順序を説明する",
+          "currentStateSummary": "訪問済みの記録を選んだ",
+          "feedbackLevels": [
+            "FP"
+          ],
+          "feedbackLevelReason": "規則の確認が中心",
+          "explanationJudgements": [],
+          "feedUp": "探索順の理由",
+          "feedBack": "訪問済みを記録した",
+          "feedForward": "実績の条件を確認する",
+          "improvementTarget": null,
+          "uncertainty": [],
+          "evidenceIds": [
+            "synthetic-answer"
+          ]
+        },
+        "approvedCandidates": [
+          {
+            "candidateId": "C1",
+            "educationalReason": "探索順の理由を整理する",
+            "expectedPractice": "実績の条件を確認する",
+            "evidenceIds": [
+              "synthetic-answer"
+            ]
+          }
+        ]
+      },
+      "compose": {
+        "schemaVersion": "feedback-result-v6",
+        "praise": "幅優先探索の動きを確認できましたね。",
+        "praiseHeadline": "探索の動きを確認",
+        "strength": "発見済みを記録してから、キューに入れる処理を選びました。",
+        "strengthHeadline": "訪問済みを先に記録",
+        "improvement": null,
+        "improvementHeadline": null,
+        "currentState": "幅優先探索の動きの確認を終えたところです。",
+        "nextGoalText": "訪問済みを記録する理由を説明できるようになる。",
+        "recommendations": [
+          {
+            "candidateId": "C1",
+            "nextStepText": "実績の条件を確認する。",
+            "reasonText": "調べる順番と訪問済みの記録がどうつながるか整理できます。"
+          }
+        ]
+      },
+      "standard": {
+        "meaningText": "訪問済みを記録する順番を、図を使って振り返れます。",
+        "inviteText": "探索の順序を決める根拠を整理しよう。",
+        "hexadAudit": null
+      },
+      "roulette": {
+        "meaningText": "自分の探索手順を確かめる土台ができました。",
+        "inviteText": "実装で次の課題を越える力を確かめよう。",
+        "hexadAudit": {
+          "appliedTypes": [
+            "Achiever"
+          ],
+          "rationale": "共通の観測事実に基づいて両方に反映。",
+          "slots": {
+            "meaning": [
+              "Achiever"
+            ],
+            "invite": [
+              "Achiever"
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "caseId": "achievement-reward",
+    "input": {
+      "learning": {
+        "id": "case-event",
+        "unit": {
+          "id": "course-algorithm-breadth-first-search-v1",
+          "title": "幅優先探索",
+          "status": "IN_PROGRESS"
+        },
+        "answers": [
+          {
+            "id": "synthetic-answer",
+            "correct": true,
+            "answer": "発見済みを記録してキューに入れる"
+          }
+        ]
+      },
+      "bigGoal": null,
+      "state": {},
+      "hexad": null,
+      "actions": [
+        {
+          "id": 13,
+          "label": "実績の条件を確認する",
+          "purpose": "探索の手順を振り返る",
+          "condition": "対象の画面を利用できる",
+          "targetIds": [
+            "achievement-demo"
+          ]
+        }
+      ],
+      "targets": {
+        "13": [
+          {
+            "id": "achievement-demo",
+            "href": "/achievements?focus=achievement-demo",
+            "name": "「幅優先探索の実践」",
+            "learningContent": "実績の条件を確認する",
+            "facts": {
+              "achievement": {
+                "conditionText": "幅優先探索の最終課題を完了",
+                "conditionCode": "UNIT_COMPLETE/None",
+                "courseId": "course-algorithm-breadth-first-search-v1",
+                "phaseKey": null,
+                "conditionUnitIds": [],
+                "acquired": false
+              }
+            }
+          }
+        ]
+      }
+    },
+    "scores": {
+      "Achiever": 4,
+      "Philanthropist": 4,
+      "Socialiser": 4,
+      "FreeSpirit": 4,
+      "Player": 28,
+      "Disruptor": 4
+    },
+    "fixture": {
+      "support": {
+        "schemaVersion": "support-plan-v4",
+        "supportPlan": {
+          "educationalGoal": "探索の順序を説明する",
+          "currentStateSummary": "訪問済みの記録を選んだ",
+          "feedbackLevels": [
+            "FP"
+          ],
+          "feedbackLevelReason": "規則の確認が中心",
+          "explanationJudgements": [],
+          "feedUp": "探索順の理由",
+          "feedBack": "訪問済みを記録した",
+          "feedForward": "実績の条件を確認する",
+          "improvementTarget": null,
+          "uncertainty": [],
+          "evidenceIds": [
+            "synthetic-answer"
+          ]
+        },
+        "approvedCandidates": [
+          {
+            "candidateId": "C1",
+            "educationalReason": "探索順の理由を整理する",
+            "expectedPractice": "実績の条件を確認する",
+            "evidenceIds": [
+              "synthetic-answer"
+            ]
+          }
+        ]
+      },
+      "compose": {
+        "schemaVersion": "feedback-result-v6",
+        "praise": "幅優先探索の動きを確認できましたね。",
+        "praiseHeadline": "探索の動きを確認",
+        "strength": "発見済みを記録してから、キューに入れる処理を選びました。",
+        "strengthHeadline": "訪問済みを先に記録",
+        "improvement": null,
+        "improvementHeadline": null,
+        "currentState": "幅優先探索の動きの確認を終えたところです。",
+        "nextGoalText": "訪問済みを記録する理由を説明できるようになる。",
+        "recommendations": [
+          {
+            "candidateId": "C1",
+            "nextStepText": "実績の条件を確認する。",
+            "reasonText": "調べる順番と訪問済みの記録がどうつながるか整理できます。"
+          }
+        ]
+      },
+      "standard": {
+        "meaningText": "訪問済みを記録する順番を、図を使って振り返れます。",
+        "inviteText": "探索の順序を決める根拠を整理しよう。",
+        "hexadAudit": null
+      },
+      "roulette": {
+        "meaningText": "探索の順番を振り返る材料がそろいました。",
+        "inviteText": "条件の先で手にできる実績を確かめよう。",
+        "hexadAudit": {
+          "appliedTypes": [
+            "Player"
+          ],
+          "rationale": "誘いに反映。意味づけは観測の範囲でした。",
+          "slots": {
+            "meaning": [],
+            "invite": [
+              "Player"
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "caseId": "aldo-explore",
+    "input": {
+      "learning": {
+        "id": "case-event",
+        "unit": {
+          "id": "course-algorithm-breadth-first-search-v1",
+          "title": "幅優先探索",
+          "status": "IN_PROGRESS"
+        },
+        "answers": [
+          {
+            "id": "synthetic-answer",
+            "correct": true,
+            "answer": "発見済みを記録してキューに入れる"
+          }
+        ]
+      },
+      "bigGoal": null,
+      "state": {},
+      "hexad": null,
+      "actions": [],
+      "targets": {}
+    },
+    "scores": {
+      "Achiever": 4,
+      "Philanthropist": 4,
+      "Socialiser": 4,
+      "FreeSpirit": 28,
+      "Player": 4,
+      "Disruptor": 4
+    },
+    "fixture": {
+      "support": {
+        "schemaVersion": "support-plan-v4",
+        "supportPlan": {
+          "educationalGoal": "探索の順序を説明する",
+          "currentStateSummary": "訪問済みの記録を選んだ",
+          "feedbackLevels": [
+            "FP"
+          ],
+          "feedbackLevelReason": "規則の確認が中心",
+          "explanationJudgements": [],
+          "feedUp": "探索順の理由",
+          "feedBack": "訪問済みを記録した",
+          "feedForward": "アルドに、キューから取り出す順番の疑問を相談する",
+          "improvementTarget": null,
+          "uncertainty": [],
+          "evidenceIds": [
+            "synthetic-answer"
+          ]
+        },
+        "approvedCandidates": [
+          {
+            "candidateId": "C2",
+            "educationalReason": "探索順の理由を整理する",
+            "expectedPractice": "アルドに、キューから取り出す順番の疑問を相談する",
+            "evidenceIds": [
+              "synthetic-answer"
+            ]
+          }
+        ]
+      },
+      "compose": {
+        "schemaVersion": "feedback-result-v6",
+        "praise": "幅優先探索の動きを確認できましたね。",
+        "praiseHeadline": "探索の動きを確認",
+        "strength": "発見済みを記録してから、キューに入れる処理を選びました。",
+        "strengthHeadline": "訪問済みを先に記録",
+        "improvement": null,
+        "improvementHeadline": null,
+        "currentState": "幅優先探索の動きの確認を終えたところです。",
+        "nextGoalText": "訪問済みを記録する理由を説明できるようになる。",
+        "recommendations": [
+          {
+            "candidateId": "C2",
+            "nextStepText": "アルドに、キューから取り出す順番の疑問を相談する。",
+            "reasonText": "調べる順番と訪問済みの記録がどうつながるか整理できます。"
+          }
+        ]
+      },
+      "standard": {
+        "meaningText": "訪問済みを記録する順番を、図を使って振り返れます。",
+        "inviteText": "探索の順序を決める根拠を整理しよう。",
+        "hexadAudit": null
+      },
+      "roulette": {
+        "meaningText": "図から自分で動きを予想する手がかりを得ました。",
+        "inviteText": "自分で選んだ疑問から、考えを掘り下げよう。",
+        "hexadAudit": {
+          "appliedTypes": [
+            "FreeSpirit"
+          ],
+          "rationale": "共通の観測事実に基づいて両方に反映。",
+          "slots": {
+            "meaning": [
+              "FreeSpirit"
+            ],
+            "invite": [
+              "FreeSpirit"
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "caseId": "aldo-reconsider",
+    "input": {
+      "learning": {
+        "id": "case-event",
+        "unit": {
+          "id": "course-algorithm-breadth-first-search-v1",
+          "title": "幅優先探索",
+          "status": "IN_PROGRESS"
+        },
+        "answers": [
+          {
+            "id": "synthetic-answer",
+            "correct": true,
+            "answer": "発見済みを記録してキューに入れる"
+          }
+        ]
+      },
+      "bigGoal": null,
+      "state": {},
+      "hexad": null,
+      "actions": [],
+      "targets": {}
+    },
+    "scores": {
+      "Achiever": 4,
+      "Philanthropist": 4,
+      "Socialiser": 4,
+      "FreeSpirit": 4,
+      "Player": 4,
+      "Disruptor": 28
+    },
+    "fixture": {
+      "support": {
+        "schemaVersion": "support-plan-v4",
+        "supportPlan": {
+          "educationalGoal": "探索の順序を説明する",
+          "currentStateSummary": "訪問済みの記録を選んだ",
+          "feedbackLevels": [
+            "FP"
+          ],
+          "feedbackLevelReason": "規則の確認が中心",
+          "explanationJudgements": [],
+          "feedUp": "探索順の理由",
+          "feedBack": "訪問済みを記録した",
+          "feedForward": "アルドに、キューから取り出す順番の疑問を相談する",
+          "improvementTarget": null,
+          "uncertainty": [],
+          "evidenceIds": [
+            "synthetic-answer"
+          ]
+        },
+        "approvedCandidates": [
+          {
+            "candidateId": "C2",
+            "educationalReason": "探索順の理由を整理する",
+            "expectedPractice": "アルドに、キューから取り出す順番の疑問を相談する",
+            "evidenceIds": [
+              "synthetic-answer"
+            ]
+          }
+        ]
+      },
+      "compose": {
+        "schemaVersion": "feedback-result-v6",
+        "praise": "幅優先探索の動きを確認できましたね。",
+        "praiseHeadline": "探索の動きを確認",
+        "strength": "発見済みを記録してから、キューに入れる処理を選びました。",
+        "strengthHeadline": "訪問済みを先に記録",
+        "improvement": null,
+        "improvementHeadline": null,
+        "currentState": "幅優先探索の動きの確認を終えたところです。",
+        "nextGoalText": "訪問済みを記録する理由を説明できるようになる。",
+        "recommendations": [
+          {
+            "candidateId": "C2",
+            "nextStepText": "アルドに、キューから取り出す順番の疑問を相談する。",
+            "reasonText": "調べる順番と訪問済みの記録がどうつながるか整理できます。"
+          }
+        ]
+      },
+      "standard": {
+        "meaningText": "訪問済みを記録する順番を、図を使って振り返れます。",
+        "inviteText": "探索の順序を決める根拠を整理しよう。",
+        "hexadAudit": null
+      },
+      "roulette": {
+        "meaningText": "取り出す順番を決めた前提を見直せるところまで来ました。",
+        "inviteText": "順番の前提を疑い、次の検証点を整理しよう。",
+        "hexadAudit": {
+          "appliedTypes": [
+            "Disruptor"
+          ],
+          "rationale": "共通の観測事実に基づいて両方に反映。",
+          "slots": {
+            "meaning": [
+              "Disruptor"
+            ],
+            "invite": [
+              "Disruptor"
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "caseId": "board-help",
+    "input": {
+      "learning": {
+        "id": "case-event",
+        "unit": {
+          "id": "course-algorithm-breadth-first-search-v1",
+          "title": "幅優先探索",
+          "status": "IN_PROGRESS"
+        },
+        "answers": [
+          {
+            "id": "synthetic-answer",
+            "correct": true,
+            "answer": "発見済みを記録してキューに入れる"
+          }
+        ]
+      },
+      "bigGoal": null,
+      "state": {},
+      "hexad": null,
+      "actions": [
+        {
+          "id": 22,
+          "label": "訪問済みを記録する順番について、公開投稿に返信する",
+          "purpose": "探索の手順を振り返る",
+          "condition": "対象の画面を利用できる",
+          "targetIds": [
+            "synthetic-post"
+          ]
+        }
+      ],
+      "targets": {
+        "22": [
+          {
+            "id": "synthetic-post",
+            "href": "/quest-board/synthetic-post#reply",
+            "name": "キューと訪問済みの順番",
+            "learningContent": "訪問済みを記録する順番について、公開投稿に返信する"
+          }
+        ]
+      }
+    },
+    "scores": {
+      "Achiever": 4,
+      "Philanthropist": 28,
+      "Socialiser": 4,
+      "FreeSpirit": 4,
+      "Player": 4,
+      "Disruptor": 4
+    },
+    "fixture": {
+      "support": {
+        "schemaVersion": "support-plan-v4",
+        "supportPlan": {
+          "educationalGoal": "探索の順序を説明する",
+          "currentStateSummary": "訪問済みの記録を選んだ",
+          "feedbackLevels": [
+            "FP"
+          ],
+          "feedbackLevelReason": "規則の確認が中心",
+          "explanationJudgements": [],
+          "feedUp": "探索順の理由",
+          "feedBack": "訪問済みを記録した",
+          "feedForward": "訪問済みを記録する順番について、公開投稿に返信する",
+          "improvementTarget": null,
+          "uncertainty": [],
+          "evidenceIds": [
+            "synthetic-answer"
+          ]
+        },
+        "approvedCandidates": [
+          {
+            "candidateId": "C1",
+            "educationalReason": "探索順の理由を整理する",
+            "expectedPractice": "訪問済みを記録する順番について、公開投稿に返信する",
+            "evidenceIds": [
+              "synthetic-answer"
+            ]
+          }
+        ]
+      },
+      "compose": {
+        "schemaVersion": "feedback-result-v6",
+        "praise": "幅優先探索の動きを確認できましたね。",
+        "praiseHeadline": "探索の動きを確認",
+        "strength": "発見済みを記録してから、キューに入れる処理を選びました。",
+        "strengthHeadline": "訪問済みを先に記録",
+        "improvement": null,
+        "improvementHeadline": null,
+        "currentState": "幅優先探索の動きの確認を終えたところです。",
+        "nextGoalText": "訪問済みを記録する理由を説明できるようになる。",
+        "recommendations": [
+          {
+            "candidateId": "C1",
+            "nextStepText": "訪問済みを記録する順番について、公開投稿に返信する。",
+            "reasonText": "調べる順番と訪問済みの記録がどうつながるか整理できます。"
+          }
+        ]
+      },
+      "standard": {
+        "meaningText": "訪問済みを記録する順番を、図を使って振り返れます。",
+        "inviteText": "探索の順序を決める根拠を整理しよう。",
+        "hexadAudit": null
+      },
+      "roulette": {
+        "meaningText": "訪問済みを記録する理由を、自分の言葉で整理できました。",
+        "inviteText": "考えを言葉にして、相手の手がかりを渡そう。",
+        "hexadAudit": {
+          "appliedTypes": [
+            "Philanthropist"
+          ],
+          "rationale": "誘いに反映。意味づけは観測の範囲でした。",
+          "slots": {
+            "meaning": [],
+            "invite": [
+              "Philanthropist"
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "caseId": "board-social",
+    "input": {
+      "learning": {
+        "id": "case-event",
+        "unit": {
+          "id": "course-algorithm-breadth-first-search-v1",
+          "title": "幅優先探索",
+          "status": "IN_PROGRESS"
+        },
+        "answers": [
+          {
+            "id": "synthetic-answer",
+            "correct": true,
+            "answer": "発見済みを記録してキューに入れる"
+          }
+        ]
+      },
+      "bigGoal": null,
+      "state": {},
+      "hexad": null,
+      "actions": [
+        {
+          "id": 22,
+          "label": "訪問済みを記録する順番について、公開投稿に返信する",
+          "purpose": "探索の手順を振り返る",
+          "condition": "対象の画面を利用できる",
+          "targetIds": [
+            "synthetic-post"
+          ]
+        }
+      ],
+      "targets": {
+        "22": [
+          {
+            "id": "synthetic-post",
+            "href": "/quest-board/synthetic-post#reply",
+            "name": "キューと訪問済みの順番",
+            "learningContent": "訪問済みを記録する順番について、公開投稿に返信する"
+          }
+        ]
+      }
+    },
+    "scores": {
+      "Achiever": 4,
+      "Philanthropist": 4,
+      "Socialiser": 28,
+      "FreeSpirit": 4,
+      "Player": 4,
+      "Disruptor": 4
+    },
+    "fixture": {
+      "support": {
+        "schemaVersion": "support-plan-v4",
+        "supportPlan": {
+          "educationalGoal": "探索の順序を説明する",
+          "currentStateSummary": "訪問済みの記録を選んだ",
+          "feedbackLevels": [
+            "FP"
+          ],
+          "feedbackLevelReason": "規則の確認が中心",
+          "explanationJudgements": [],
+          "feedUp": "探索順の理由",
+          "feedBack": "訪問済みを記録した",
+          "feedForward": "訪問済みを記録する順番について、公開投稿に返信する",
+          "improvementTarget": null,
+          "uncertainty": [],
+          "evidenceIds": [
+            "synthetic-answer"
+          ]
+        },
+        "approvedCandidates": [
+          {
+            "candidateId": "C1",
+            "educationalReason": "探索順の理由を整理する",
+            "expectedPractice": "訪問済みを記録する順番について、公開投稿に返信する",
+            "evidenceIds": [
+              "synthetic-answer"
+            ]
+          }
+        ]
+      },
+      "compose": {
+        "schemaVersion": "feedback-result-v6",
+        "praise": "幅優先探索の動きを確認できましたね。",
+        "praiseHeadline": "探索の動きを確認",
+        "strength": "発見済みを記録してから、キューに入れる処理を選びました。",
+        "strengthHeadline": "訪問済みを先に記録",
+        "improvement": null,
+        "improvementHeadline": null,
+        "currentState": "幅優先探索の動きの確認を終えたところです。",
+        "nextGoalText": "訪問済みを記録する理由を説明できるようになる。",
+        "recommendations": [
+          {
+            "candidateId": "C1",
+            "nextStepText": "訪問済みを記録する順番について、公開投稿に返信する。",
+            "reasonText": "調べる順番と訪問済みの記録がどうつながるか整理できます。"
+          }
+        ]
+      },
+      "standard": {
+        "meaningText": "訪問済みを記録する順番を、図を使って振り返れます。",
+        "inviteText": "探索の順序を決める根拠を整理しよう。",
+        "hexadAudit": null
+      },
+      "roulette": {
+        "meaningText": "訪問済みを記録する理由を、自分の言葉で整理できました。",
+        "inviteText": "相手の考えと自分の考えを照らし合わせよう。",
+        "hexadAudit": {
+          "appliedTypes": [
+            "Socialiser"
+          ],
+          "rationale": "誘いに反映。意味づけは観測の範囲でした。",
+          "slots": {
+            "meaning": [],
+            "invite": [
+              "Socialiser"
+            ]
+          }
+        }
+      }
+    }
+  }
+]
