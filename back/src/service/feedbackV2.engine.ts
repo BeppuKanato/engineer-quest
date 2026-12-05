@@ -114,7 +114,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v44: focus contextual Player frames on the separate conditional acquisition.
 // v45: compact contextual reward outcomes with separate retrospective preparation.
 // v46: put the contextual Player earned-outcome language next to the output.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v46";
+// v47: prioritize verified app acquisition; distinguish observed learning gains.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v47";
 export type InviteMaxChars = 40 | 80;
 export type FeedbackV2Options = { inviteMaxChars?: InviteMaxChars };
 export const DEFAULT_INVITE_MAX_CHARS: InviteMaxChars = 40;
@@ -709,7 +710,8 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
   const required = requiredFrameType(input);
   const targetLength = inviteMaxChars === 40 ? "24〜32" : "45〜65";
   const contextReward = input.rewardContext.verifiedContextReward;
-  const futureReward = !!contextReward || input.rewardContext.verifiedActionLinkedRewards.some(r => !r.acquired);
+  const futureReward = input.rewardContext.verifiedActionLinkedRewards.some(r => !r.acquired);
+  const ownedReward = input.rewardContext.verifiedActionLinkedRewards.some(r => r.acquired);
   return [
     ...stage2Persona(input.condition),
     "最終段階。commonFeedbackは完成済みの文章であり、書き換えない。この文章に添える意味づけ（meaningText）と誘い（inviteText）の2つだけを作成する。",
@@ -740,9 +742,15 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
           "Philanthropistの各欄を単独で読んでも、何の学習上の判断が、同じ点で困る別の学習者などの理解をどう助けうるかが分かるようにする。「疑問を解く手がかり」だけでは誰のためか不明なので、援助を受けうる人を文の中で示す。実際の相手の存在・交流・助けた結果は断定しない。",
         ] : []),
         ...(required === "Player" ? [
-          ...(!contextReward ? [
-            "Playerで残すのは、何を得て手元に残せるか、次に何が増えて今後も持ち帰れるかという具体的な価値である。共通本文から、具体的な判断手順・見分け方・成果のいずれか一つを選び、どんな場面で使える何が残るかを明示する。「次にも使える見方」「見分ける手がかり」と呼び替えるだけでは、持ち帰る中身がない。何を基準にどの判断ができるのか、またはその後も使える判断の仕方を一つだけ具体化する。次に行う作業を列挙したり、見つける箇所を二つ並べたりせず、作業のあと自分に何が残るかを伝える。共通で確認済みの実績やカードが今回の学びと自然に結びつくなら、その実在する成果・準備を使えるが、必須ではない。単に手応えや一般的な有用性を述べたり、未記録の獲得物や実績上の進捗に見せたりしない。",
-          ] : []),
+          ...(contextReward ? [] : futureReward ? [
+            "共通通知で確認できる未獲得の実績・報酬が推薦行動につながる場合は、抽象的な学習上の利点より、条件を満たすと何を獲得できるかを優先する。意味づけは称賛・強みにある観測済みのことを、獲得に向けた準備として示す。誘いは共通通知の条件が成り立つ先にある獲得物を示す。",
+            "推薦が次のフェーズなら、条件を満たして完了したときだけ獲得できる。開く、始める、実績の閲覧や目標設定をするだけでは得られない。今回すでに得たとも、完了すれば条件に関係なく必ず得るとも書かない。",
+          ] : ownedReward ? [
+            "共通通知で獲得済みと確認できる知識カードまたは実績の価値を示す。今回得たと断定できるのはこの回の記録がある場合だけ。誘いは、手元のカード等を使える価値を具体化し、新たに獲得できるとは書かない。",
+          ] : [
+            "共通で確認できるアプリ内報酬がない場合、報酬や獲得物を作らない。意味づけで知識を得たと書けるのは、称賛・強みが示す観測済みの具体的な規則、見分け方、判断基準に限る。何が分かるようになったのかを一つ示し、未解決の問いを理解済みにしたり、一度の観測から技能の習得を断定したりしない。",
+            "誘いは、推薦された行動でどの具体的な知識や判断基準を得られる可能性があるかを示す。単に「手元に残る」「手応えを得る」「役に立つ」と置き換えない。学習で得る知識はカードや実績ではない。同じ言い切りや語尾を繰り返すのではなく、場面に自然な文を選ぶ。",
+          ]),
           ...(contextReward ? [] : futureReward ? [
             "今回は共通で確認済みの未獲得報酬がある。自然につながるなら、共通通知の条件を満たすことで何が手に入るかを価値の中心にする。意味づけは、すでに確認できた学びが獲得へのどんな準備になったか。誘いは推薦された行動と条件を満たした先にある報酬との関係を示す。推薦ボタンで確認や目標設定をすることと、実際に条件を達成して獲得することを区別する。",
           ] : [

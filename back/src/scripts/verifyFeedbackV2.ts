@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v46");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v47");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -288,7 +288,7 @@ const playerInput: FeedbackV2Input = {...rewardlessPlayer,
   actions:[{id:9,label:"カードを読む",purpose:"比べ方を復習する",condition:"所持済み",targetIds:["owned-card"]}],
   targets:{9:[{id:"owned-card",href:"/knowledge-cards?cardId=owned-card",name:"探索の比較",learningContent:"探索の比較を復習する"}]},
 };
-const playerAudit = {appliedTypes:["Player"],rationale:"構造回帰",slots:{meaning:["Player"],invite:["Player"]}};
+const playerAudit: NonNullable<ComposedFeedbackResult["hexadAudit"]> = {appliedTypes:["Player"],rationale:"構造回帰",slots:{meaning:["Player"],invite:["Player"]}};
 const completePlayer = {meaningText:"比べ方を確認できたことで、手元の知識カードを次の探索にも使えます。",
   inviteText:"知識カードを使って、残す側の判断を振り返れます。",hexadAudit:playerAudit};
 const withMissingSlot = {...completePlayer,hexadAudit:{...playerAudit,slots:{meaning:["Player"],invite:[]}}};
@@ -668,10 +668,41 @@ for (const falseDenial of [
 const truePracticeDenial = "この問題集では実績が得られません。";
 const allowedDenial = await capFramed(practiceStandard,{...playerPrep,inviteText:truePracticeDenial,hexadAudit:null},40);
 assert.equal(allowedDenial.composedFeedback.inviteText,truePracticeDenial);
+const learnedSpecific = {...portablePlayer,
+  meaningText:"図とコードを対応づけて選べたことで、処理の流れを追う具体的な判断基準を得ました。",
+  inviteText:"隣接情報が未登録のときの判断基準を、解き直しで確かめられます。",
+};
+const learnedNoAward = await practiceFrame(noRewardPractice,learnedSpecific);
+assert.equal(learnedNoAward.composedFeedback.meaningText,learnedSpecific.meaningText);
+assert(learnedNoAward.adaptationLimits.includes("PLAYER_NO_VERIFIED_REWARD_CONTEXT"));
+assert.deepEqual(learnedNoAward.actionNotices,[]);
+await assert.rejects(()=>practiceFrame(noRewardPractice,{...learnedSpecific,
+  meaningText:"隣の情報がないときの処理を理解できたことで、判断基準を得ました。"},collectIssues),
+  /HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+assert(activeIssues.includes("MEANING_TEXT_UNRESOLVED_TOPIC_ASSERTED_AS_LEARNED"));
+const directPlayer = {...linkedRewardInput,experimentV2:playerCondition};
+const directRows = availableFeedbackCandidates(directPlayer);
+const direct = directRows.find(c=>c.action.kind==="navigation" && c.action.actionId===23)!;
+const directPlan = {...plan,supportPlan:{...plan.supportPlan,improvementTarget:null,evidenceIds:[],uncertainty:[]},
+  approvedCandidates:[{...plan.approvedCandidates[0],candidateId:direct.candidateId,evidenceIds:[]}]};
+const directFacts = stage2Input(directPlayer,validateStage1(directPlayer,directPlan,directRows),directRows);
+const directCommon = {...common,improvement:null,improvementHeadline:null,
+  recommendations:[{...common.recommendations[0],candidateId:direct.candidateId}]};
+const nextPhasePrompt=framePrompt(directFacts,directCommon);
+assert(nextPhasePrompt.includes("推薦が次のフェーズなら、条件を満たして完了したときだけ獲得できる"));
+assert(!nextPhasePrompt.includes("知識を得たと書けるのは"));
+assert.equal(directFacts.rewardContext.verifiedActionLinkedRewards[0].rewardName,"実装達成");
+assert.equal(directFacts.rewardContext.verifiedContextReward,undefined);
+const directComposed={...directCommon,meaningText:"比較の判断は、実装を終えて実績を得るための準備です。",
+  inviteText:"解法例を見ずに実装をクリアすれば、実績を獲得できます。",hexadAudit:playerAudit};
+assert.doesNotThrow(()=>validateStage2(directFacts,directComposed));
+assert.throws(()=>validateStage2(directFacts,{...directComposed,inviteText:"次のフェーズを開くだけで実績が手に入ります。"}),/INVITE_TEXT_REWARD_GUARANTEE/);
 const noRewardFacts = stage2Input(noRewardPractice,validateStage1(noRewardPractice,practicePlan,availableFeedbackCandidates(noRewardPractice)),
   availableFeedbackCandidates(noRewardPractice));
 const noRewardFramePrompt = framePrompt(noRewardFacts,practiceCommon);
-assert(noRewardFramePrompt.includes("目指せる報酬を作らない"));
+assert(noRewardFramePrompt.includes("共通で確認できるアプリ内報酬がない場合、報酬や獲得物を作らない"));
+assert(noRewardFramePrompt.includes("知識を得たと書けるのは、称賛・強みが示す観測済み"));
+assert(noRewardFramePrompt.includes("学習で得る知識はカードや実績ではない"));
 assert(!noRewardFramePrompt.includes("具体的な報酬を目指す価値を優先"));
 const philInput = {...practiceInput,experimentV2:resolveHexadCondition("TOP_1",{...scores,Philanthropist:28},"Philanthropist")};
 const philAudit = {appliedTypes:["Philanthropist"],rationale:"構造回帰",slots:{meaning:["Philanthropist"],invite:["Philanthropist"]}};
@@ -865,7 +896,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v46 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v47 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
