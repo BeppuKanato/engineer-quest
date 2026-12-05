@@ -690,6 +690,9 @@ const directCommon = {...common,improvement:null,improvementHeadline:null,
   recommendations:[{...common.recommendations[0],candidateId:direct.candidateId}]};
 const nextPhasePrompt=framePrompt(directFacts,directCommon);
 assert(nextPhasePrompt.includes("推薦が次のフェーズなら、条件を満たして完了したときだけ獲得できる"));
+assert(nextPhasePrompt.includes("実績を得るための準備"));
+assert(nextPhasePrompt.includes("解法例を見ずに実装をクリアすれば、実績を獲得できます"));
+assert(!nextPhasePrompt.includes("自然につながるなら"));
 assert(!nextPhasePrompt.includes("知識を得たと書けるのは"));
 assert.equal(directFacts.rewardContext.verifiedActionLinkedRewards[0].rewardName,"実装達成");
 assert.equal(directFacts.rewardContext.verifiedContextReward,undefined);
