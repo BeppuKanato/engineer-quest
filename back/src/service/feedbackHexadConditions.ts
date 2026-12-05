@@ -55,7 +55,7 @@ export type ResearchFeedbackCondition = "STANDARD" | "TOP_1" | "ROULETTE" | "MUL
 // v20 (2026-12-03): Player only. Rewards in rewardContext are future rewards;
 // v19 output claimed them as already obtained.
 // v23: motive-specific, grounded transfer without requiring a game feature.
-export const HEXAD_DEFINITION_VERSION = "hexad-framing-ja-2026-12-v25";
+export const HEXAD_DEFINITION_VERSION = "hexad-framing-ja-2026-12-v26";
 /** STANDARD framing: one learning value shared by every learner. */
 export const COMMON_VALUE_FRAMING = [
   "すべての学習者に共通の価値づけを使う。",
@@ -83,7 +83,7 @@ export const HEXAD_FRAMING_BLOCKS: Record<HexadType, string> = {
 
   Philanthropist: [
       "この学習者は、先に進んだ自分の学びや工夫が、困っている初学者や後輩の助けになること（利他的な貢献・恩送り）に動機づけられる傾向がある。",
-      "・意味づけ（meaningText、80字以内）：今回整理できた判断を受けて、同じ課題に取り組む人が具体的にどこで迷い、その判断が何を整理する助けになりうるかを伝える。受け手の存在や実際の困りごとは断定しない。実際に共有したことは記録がある場合だけ述べる。架空の他者・感謝・交流の事実は作らない。他者のための努力を義務づけない。「君は優しい人だ」のような評価はしない。",
+      "・意味づけ（meaningText、80字以内）：称賛か強みに明示された、今回実際に整理できた判断だけを受けて、同じ課題に取り組む人が具体的にどこで迷い、その判断が何を整理する助けになりうるかを伝える。受け手の存在や実際の困りごとは断定しない。解けなかった点まで本人が説明できるとは言わない。実際に共有したことは記録がある場合だけ述べる。架空の他者・感謝・交流の事実は作らない。他者のための努力を義務づけない。「君は優しい人だ」のような評価はしない。",
       "・誘い（inviteText、40字以内）：承認済みの行動で分かることのうち、他の人のどんな疑問を解く支えになりうるかを伝える。返信やメモの投稿は承認済みの場合だけ言及し、一般的な「人に教えられる」を足さず、前の文と異なる判断や、相手がその判断を使う目的に焦点を当てる。同じ利益を語尾だけ変えて繰り返すなら二重に適応と数えない。",
     ].join("\n"),
 

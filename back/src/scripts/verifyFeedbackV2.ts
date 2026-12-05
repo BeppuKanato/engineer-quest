@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v35");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v36");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -260,7 +260,7 @@ for (const prompt of [standardFrame, typedFrame]) {
   assert(prompt.includes("スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」"));
 }
 assert.throws(()=>validateStage2(standardFacts,composed),/V2_STANDARD_HEXAD_LEAK/);
-assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v25");
+assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v26");
 const soloCondition = (type: "Socialiser" | "Philanthropist" | "FreeSpirit") =>
   ({...standard, experimentV2:resolveHexadCondition("TOP_1",{...scores,[type]:28},type)});
 const soloFrame = async (type: "Socialiser" | "Philanthropist" | "FreeSpirit", meaningText: string, inviteText: string) =>
@@ -281,10 +281,15 @@ assert.deepEqual(socialTransfer.composedFeedback.hexadAudit?.slots,{meaning:["So
 assert.deepEqual(helpTransfer.composedFeedback.hexadAudit?.slots,{meaning:["Philanthropist"],invite:["Philanthropist"]});
 assert.deepEqual(socialTransfer.composedFeedback.recommendations,helpTransfer.composedFeedback.recommendations);
 const phantomCard = "手元のスタックの知識カードが役立ちます。";
-const playerInput = {...standard,experimentV2:resolveHexadCondition("TOP_1",{...scores,Player:28},"Player")};
+const playerCondition = resolveHexadCondition("TOP_1",{...scores,Player:28},"Player");
+const rewardlessPlayer = {...standard,experimentV2:playerCondition};
+const playerInput: FeedbackV2Input = {...rewardlessPlayer,
+  actions:[{id:9,label:"カードを読む",purpose:"比べ方を復習する",condition:"所持済み",targetIds:["owned-card"]}],
+  targets:{9:[{id:"owned-card",href:"/knowledge-cards?cardId=owned-card",name:"探索の比較",learningContent:"探索の比較を復習する"}]},
+};
 const playerAudit = {appliedTypes:["Player"],rationale:"構造回帰",slots:{meaning:["Player"],invite:["Player"]}};
-const completePlayer = {meaningText:"比べ方を次の探索にも使える形で手元に残せます。",
-  inviteText:"残す側の判断を、別の探索でも使える考え方として身につけられます。",hexadAudit:playerAudit};
+const completePlayer = {meaningText:"比べ方を確認できたことで、手元の知識カードを次の探索にも使えます。",
+  inviteText:"知識カードを使って、残す側の判断を振り返れます。",hexadAudit:playerAudit};
 const withMissingSlot = {...completePlayer,hexadAudit:{...playerAudit,slots:{meaning:["Player"],invite:[]}}};
 const badPlayer = {...completePlayer,meaningText:phantomCard,inviteText:phantomCard,
   hexadAudit:{appliedTypes:[],rationale:"適応なし",slots:{meaning:[],invite:[]}}};
@@ -314,6 +319,86 @@ for (const [input, failed] of [[playerInput,withMissingSlot], [playerInput,badPl
   })), /HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
   assert.equal(frames,2);
 }
+const bfsCourse = "course-algorithm-breadth-first-search-v1";
+const phase = "bfs-consolidation";
+const practiceId = "practice-set:synthetic-practice";
+const upcomingAchievement = {
+  id:"ach-phase-bfs-implementation-clear",href:"/achievements?focus=ach-phase-bfs-implementation-clear",
+  name:"最終ミッションクリア",facts:{achievement:{courseId:bfsCourse,phaseKey:"bfs-implementation",
+    conditionUnitIds:[],acquired:false,conditionCode:"PHASE_COMPLETED/null",
+    conditionText:"指定されたフェーズを完了（解法例を見たクリアは対象外）"}},
+};
+const pastAttempt = {number:1,confirmed:true,correct:false,answer:"エラーになる"};
+const practiceInput: FeedbackV2Input = {...rewardlessPlayer,
+  learning:{...base.learning as object,id:`phase-event:${bfsCourse}:${phase}`,unit:{id:bfsCourse},currentPhase:{id:phase},
+    conceptSnapshot:{concepts:[{kind:"assessment",conceptId:"bfs:consolidation",evidence:[
+      {phaseKey:phase,questionId:"missing-adjacency-b",attempts:[pastAttempt]},
+    ]}]}},
+  actions:[{id:24,label:"問題を解き直す",purpose:"過去の誤答を復習",condition:"利用可能",targetIds:[practiceId]}],
+  targets:{24:[{id:practiceId,href:"/practice/synthetic-practice",name:"解き直しの問題集（2問）",learningContent:"初回で間違えた問題を確認"}],13:[upcomingAchievement]},
+};
+const practiceRows = availableFeedbackCandidates(practiceInput);
+const practicePlan = {...plan,approvedCandidates:[{...plan.approvedCandidates[0],candidateId:practiceRows.find(c=>c.action.kind==="navigation" && c.action.actionId===24)!.candidateId}]};
+const practiceCommon = {...common,praise:"コードの順番を確認できました。",strength:"図とコードの流れを対応づけて選べています。",
+  improvement:"隣の情報がない箇所をエラーと答えたので、空リストの扱いを確認しましょう。",
+  improvementHeadline:"隣の情報がない場所の扱い",recommendations:[{...common.recommendations[0],candidateId:practicePlan.approvedCandidates[0].candidateId}]};
+const noticesForPractice = (source:FeedbackV2Input) => feedbackActionNotices(source,{actionId:24,targetId:practiceId,capabilityId:null});
+const exactNotice = noticesForPractice(practiceInput);
+assert.equal(exactNotice.length,1);
+assert(exactNotice[0].includes("別の最終ミッション") && exactNotice[0].includes("この問題集は実績の条件ではなく"));
+assert(exactNotice[0].includes("解法例を見たクリアは対象外"));
+for(const changes of [{acquired:true},{courseId:"unrelated"},{phaseKey:"bfs-check"},{conditionCode:"PHASE_NO_HINT_COMPLETE/null"},{conditionText:"要件不明"}]) {
+  const invalid = {...upcomingAchievement,facts:{achievement:{...upcomingAchievement.facts.achievement,...changes}}};
+  assert.deepEqual(noticesForPractice({...practiceInput,targets:{...practiceInput.targets,13:[invalid]}}),[]);
+}
+assert.deepEqual(noticesForPractice({...practiceInput,targets:{...practiceInput.targets,13:[]}}),[]);
+const playerPrep = {meaningText:"コードの流れをつかめた分、最終ミッションの実績に向けて準備が進みました。",
+  inviteText:"最終ミッションの実績に備え、迷った判断を見直せます。",hexadAudit:playerAudit};
+const neutralPlayer = {...playerPrep,meaningText:"今回の手応えが次の確認につながります。",inviteText:"できたところを確かめられます。"};
+const practiceFrame = async (source:FeedbackV2Input, raw:unknown, log:(entry:unknown)=>Promise<void> = async()=>{}) =>
+  generateFeedbackV2(source,async stage=>({
+    output:stage==="support" ? practicePlan : stage==="compose" ? practiceCommon : raw,
+    model:"scripted",responseId:"v36-reward-context",usage:null,
+  }),log);
+const practiceStandard = {...practiceInput,experimentV2:standard.experimentV2};
+const [playerPracticeResult, standardPracticeResult] = await Promise.all([
+  practiceFrame(practiceInput,playerPrep),
+  practiceFrame(practiceStandard,{...neutralPlayer,hexadAudit:null}),
+]);
+assert.equal(playerPracticeResult.selection.actionId,24);
+assert.equal(standardPracticeResult.selection.actionId,24);
+assert.deepEqual(playerPracticeResult.composedFeedback.recommendations,standardPracticeResult.composedFeedback.recommendations);
+assert.deepEqual(playerPracticeResult.actionNotices,exactNotice);
+assert.deepEqual(standardPracticeResult.actionNotices,exactNotice);
+const practiceFacts = stage2Input(practiceInput,validateStage1(practiceInput,practicePlan,practiceRows),practiceRows);
+assert.deepEqual(practiceFacts.rewardContext.verifiedActionLinkedRewards,[]);
+assert.equal(practiceFacts.rewardContext.verifiedContextReward?.rewardId,upcomingAchievement.id);
+assert(!stage1Prompt(practiceInput,practiceRows).includes("verifiedContextReward"));
+assert(!stage2Prompt(practiceFacts).includes("verifiedContextReward"));
+const activeIssues:string[] = [];
+const collectIssues = async(entry:unknown) => {
+  const item = entry as {stage:string;issues?:string[]};
+  if(item.stage==="frame-adaptation-incomplete" && item.issues) activeIssues.push(...item.issues);
+};
+await assert.rejects(()=>practiceFrame(practiceInput,neutralPlayer,collectIssues),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+assert(activeIssues.includes("MEANING_PLAYER_REWARD_REFERENCE_REQUIRED") && activeIssues.includes("INVITE_PLAYER_REWARD_REFERENCE_REQUIRED"));
+await assert.rejects(()=>practiceFrame({...practiceInput,targets:{...practiceInput.targets,13:[]}},playerPrep,collectIssues),
+  /HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+await assert.rejects(()=>practiceFrame(practiceInput,{...playerPrep,inviteText:"解き直しで実績を獲得できます。"},collectIssues),
+  /HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+assert(activeIssues.includes("INVITE_TEXT_CONTEXT_REWARD_NOT_PRACTICE_REWARD"));
+const philInput = {...practiceInput,experimentV2:resolveHexadCondition("TOP_1",{...scores,Philanthropist:28},"Philanthropist")};
+const philAudit = {appliedTypes:["Philanthropist"],rationale:"構造回帰",slots:{meaning:["Philanthropist"],invite:["Philanthropist"]}};
+const goodPhil = {meaningText:"コードの流れを順に追う視点は、流れを見失った人への手がかりにもなります。",
+  inviteText:"空リストの扱いを確かめれば、同じ箇所で迷う人への助けにもなります。",hexadAudit:philAudit};
+const badPhil = {...goodPhil,meaningText:"隣の情報がないときの処理まで整理できたことは、同じ箇所で迷う人が状況を整理する助けになりそうです。"};
+await assert.rejects(()=>practiceFrame(philInput,badPhil,collectIssues),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+assert(activeIssues.includes("MEANING_TEXT_UNRESOLVED_TOPIC_ASSERTED_AS_LEARNED"));
+assert.equal((await practiceFrame(philInput,goodPhil)).composedFeedback.inviteText,goodPhil.inviteText);
+const validAdjacentMeaning = "コードの流れを整理できたことは、隣の情報がないときの処理を次に見直す土台になります。";
+assert.equal((await practiceFrame(philInput,{...goodPhil,meaningText:validAdjacentMeaning})).composedFeedback.meaningText,validAdjacentMeaning);
+const neutralOnBadFact = await practiceFrame(practiceStandard,{...badPhil,hexadAudit:null});
+assert.notEqual(neutralOnBadFact.composedFeedback.meaningText,badPhil.meaningText);
 const quotedEvidence = "「キューから次に取り出すのはどれ？」を自分で判断できたのは、順番を追う力がついた証です。";
 for (const meaningText of [
   quotedEvidence, "『「どれ？」と聞く』場面を読み直す機会です。", '「どれ？」と "queue.pop()?" の対応を確かめられます。',
@@ -442,7 +527,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v35 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v36 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });

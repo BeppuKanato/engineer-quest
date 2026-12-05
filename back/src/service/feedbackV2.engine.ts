@@ -103,7 +103,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v33: require two framed slots in single-type experimental conditions.
 // v34: quote-aware framing validation and targeted same-type correction.
 // v35: reject non-prose and standalone quoted questions in framing only.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v35";
+// v36: verified contextual reward and observed-strength framing.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v36";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -429,13 +430,40 @@ export type VerifiedActionLinkedReward = {
   acquired: boolean;
 };
 
+type VerifiedContextReward = Omit<VerifiedActionLinkedReward, "candidateId"> & { phaseName: string };
+
+function upcomingPracticeReward(input: Input, action: ResolvedCandidate["action"] | undefined): VerifiedContextReward | undefined {
+  if (action?.kind !== "navigation" || action.actionId !== 24 || !action.targetId.startsWith("practice-set:")) return;
+  const learning = obj(input.learning);
+  const courseId = obj(learning.unit).id;
+  const current = obj(learning.currentPhase).id;
+  if (typeof courseId !== "string" || typeof current !== "string" || learning.id !== `phase-event:${courseId}:${current}`) return;
+  const phases = conceptDefinitions.find(c => c.courseId === courseId)?.phases ?? [];
+  const currentIndex = phases.findIndex(p => p.id === current);
+  const next = currentIndex >= 0 ? phases[currentIndex+1] : undefined;
+  if (!next || next.phase !== 7 || !next.id.endsWith("-implementation")) return;
+  // #13 contains only the catalogue rows exposed to this learner in the
+  // same UI. Do not use a seed, a hidden series level, or any other course.
+  const target = (input.targets[13] ?? []).find(t => {
+    const a = t.facts?.achievement;
+    return !!t.name?.trim() && !!a && a.acquired === false && a.courseId === courseId
+      && a.phaseKey === next.id && a.conditionCode.startsWith("PHASE_COMPLETED/")
+      && a.conditionText.includes("解法例を見たクリアは対象外");
+  });
+  const a = target?.facts?.achievement;
+  if (target?.name && a) return {
+    rewardId:target.id,rewardName:target.name,phaseName:next.formalName,
+    conditionText:a.conditionText,conditionCode:a.conditionCode,acquired:false,
+  };
+}
+
 /** A reward can be mentioned only when its exact target/condition is frozen
  * and disclosed in the common output; never infer from names or owned totals. */
 export function buildRewardContext(
   input: Input,
   validated: Pick<SupportPlanResult, "approvedCandidates">,
   all: ResolvedCandidate[],
-): { verifiedActionLinkedRewards: VerifiedActionLinkedReward[]; status: "provided" | "not-provided" } {
+): { verifiedActionLinkedRewards: VerifiedActionLinkedReward[]; verifiedContextReward?: VerifiedContextReward; status: "provided" | "not-provided" } {
   const candidate = all.find(c => c.candidateId === validated.approvedCandidates[0]?.candidateId);
   const action = candidate?.action;
   const reward = candidate?.targetFacts?.achievement;
@@ -458,17 +486,24 @@ export function buildRewardContext(
         conditionText: a.conditionText, conditionCode: a.conditionCode, acquired: false });
     }
   }
-  return { verifiedActionLinkedRewards: rewards, status: rewards.length ? "provided" : "not-provided" };
+  const context = upcomingPracticeReward(input, action);
+  return { verifiedActionLinkedRewards: rewards, ...(context ? { verifiedContextReward:context } : {}),
+    status: rewards.length || context ? "provided" : "not-provided" };
 }
 
 const ALDO_CAVEAT = "アルドはAIです。実装中に相談を送信すると、その挑戦のノーヒント条件に影響する場合があります。";
 
 /** Material learner-visible facts are attached to the shared educational
  * reason by code, never offered only to a personalized frame. */
-function disclosuresFor(rewards: VerifiedActionLinkedReward[], action: ResolvedCandidate["action"] | undefined): string[] {
-  const disclosures = rewards.map(r =>
+function disclosuresFor(context: ReturnType<typeof buildRewardContext>, action: ResolvedCandidate["action"] | undefined): string[] {
+  const disclosures = context.verifiedActionLinkedRewards.map(r =>
     r.conditionCode === "OWNED_CARD" ? `獲得済みの知識カード「${r.rewardName}」を見られます。`
       : `実績「${r.rewardName}」（${r.acquired ? "獲得済み" : "未獲得"}）の条件：${r.conditionText}。`);
+  if (context.verifiedContextReward) {
+    const r = context.verifiedContextReward;
+    const mission = r.phaseName.includes("最終ミッション") ? "別の最終ミッション" : `別の最終ミッション「${r.phaseName}」`;
+    disclosures.push(`実績「${r.rewardName}」（未獲得）の条件：${mission}を完了（解法例を見たクリアは対象外）。この問題集は実績の条件ではなく、解き直しでは獲得できません。`);
+  }
   if (action?.kind === "self_action" && action.capabilityId === "explain-reasoning") disclosures.push(ALDO_CAVEAT);
   return disclosures.sort((a,b)=>a.localeCompare(b,"ja"));
 }
@@ -476,7 +511,7 @@ function disclosuresFor(rewards: VerifiedActionLinkedReward[], action: ResolvedC
 function discloseActionFacts(input: ReturnType<typeof stage2Input>): string[] {
   const action = input.approvedCandidates[0]?.action;
   // Navigation URLs are deliberately stripped from compose/framing input.
-  return disclosuresFor(input.rewardContext.verifiedActionLinkedRewards, action?.kind === "self_action" ? action : undefined);
+  return disclosuresFor(input.rewardContext, action?.kind === "self_action" ? action : undefined);
 }
 
 /** Rebuild only the code-owned notices for the selected action, against a fresh
@@ -488,7 +523,7 @@ export function feedbackActionNotices(input: Input, selected: Pick<Selection,"ac
     : c.action.capabilityId === selected.capabilityId);
   if (!candidate) return [];
   const plan = { approvedCandidates: [{candidateId:candidate.candidateId,educationalReason:"",expectedPractice:"",evidenceIds:[]}] };
-  return disclosuresFor(buildRewardContext(input,plan,candidates).verifiedActionLinkedRewards,candidate.action);
+  return disclosuresFor(buildRewardContext(input,plan,candidates),candidate.action);
 }
 
 /** Affordance facts shared by both arms; codes record verified affordances
@@ -668,6 +703,8 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     "価値を伝えるための短い言い換えでも、観測された操作や順番は変えない。例えば、スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」と書く。幅優先探索ではキューに先に入れたものを先に取り出し、1を足す相手は現在のノードそのものではなくその距離である。距離の更新そのものがキューから取り出す順番を決めるとは書かない。手順や式を正確に保てないときは、共通本文の対象名（距離の更新など）を使い、手順を説明し直さない。取り組めば理解できる、必ず正解できる、これが唯一の書き方だ、とは保証しない。",
     "誘いは、推薦理由や次の目標をそのまま言い換えず、すでに伝えた情報から、その一歩で得られる価値を具体的に一つ示す。複数の取り組みの一部に触れる場合は、推薦全体がその一部だけであるように見せない。",
     "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧とexpectedPracticeにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧にあっても、学習者が共通本文か共通通知で既に知れる事実だけを使う。自分の着眼点を持つ価値と、教材のモードや手順を選べるという機能の事実を区別する。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、expectedPracticeにあることだけを使う。",
+    "意味づけで他者への貢献を述べる場合も、すでにできた基礎は称賛・強みで観測された判断に限る。改善欄にあるつまずきに対し、本人が確かめた・説明できた・教えられるなどと先回りしない。誘いでは、次に理解が深まれば同じ点につまずく人への手がかりにもなりうる、と可能性を示せる。",
+    "verifiedContextRewardは、推薦の問題集と別の最終ミッションの実績である。両条件に同じ条件が表示される。問題集では獲得できず、実績の条件でもない。既に報酬を獲得したとは書かない。Playerでは両欄で具体的な実績に触れ、終えた学習とこれからの解き直しをそれぞれ別の準備として価値づけられる場合だけそう書く。最終ミッションに進むよう追加指示しない。",
     "学んだ具体的な考え方が別の場面でも役立ちうることは、今そこに人や機能があるという事実ではない。元の技能と使い道に自然なつながりがある場合だけ、可能性として価値を示す。元の技能を土台にできる具体的な価値を探し、根拠のない事実を足さない。",
     "一人で学ぶ場面でも、今回の技能が誰かのつまずきを解く手がかりになりうることや、異なる考えを理解するよりどころになりうることは、その技能に結びつく限り価値として扱える。実際に教えた・交流したと書かず、相手の存在や反応を仮定せず、共有・会話を新しい行動として求めない。アルドは人ではない。",
     "新しい手順、条件、実績名、機能、人の存在など行動判断に必要な情報をスロットで初めて伝えない。必要な事実はcommonFeedbackかsharedActionNoticesにあり、ここでは新しい情報ではなく、その価値を伝える。",
@@ -738,7 +775,9 @@ function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeo
     if (!quoted.includes(close) && /[?？][?!！？]*$/u.test(quoted)) return `${prefix}_TEXT_BARE_QUOTED_QUESTION`;
   }
   if (retiredRewardText.test(compact)) return `${prefix}_TEXT_RETIRED_REWARD`;
-  const rewards = input.rewardContext.verifiedActionLinkedRewards;
+  const linkedRewards = input.rewardContext.verifiedActionLinkedRewards;
+  const contextual = input.rewardContext.verifiedContextReward;
+  const rewards = contextual ? [...linkedRewards, contextual] : linkedRewards;
   const namedMaterial = "(?:実績|バッジ|知識カード|報酬|獲得物)";
   const acquisition = "(?:獲得(?:でき|し|する|すれ|を目指)|手に(?:入|でき)|増え|解除|開放|もら|得ら)";
   const claimsAcquisition = new RegExp(`${namedMaterial}.{0,16}${acquisition}|${acquisition}.{0,12}${namedMaterial}`, "u").test(compact);
@@ -764,6 +803,11 @@ function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeo
     && !rewards.some(r => r.acquired && r.conditionCode !== "OWNED_CARD");
   if (!refIsVerified || newName || unexpectedQualifier || unsupportedPossession)
     return `${prefix}_TEXT_UNVERIFIED_REWARD_REFERENCE`;
+  if (contextual) {
+    const practiceRewardClaim = /(?:問題集|解き直し|復習|練習|この一歩).{0,12}(?:だけで|を(?:終え|完了|クリア)|で|が条件).{0,15}(?:実績|バッジ|報酬).{0,10}(?:獲得|手に入|得ら|もら|になる)/u;
+    if (practiceRewardClaim.test(compact) || (claimsAcquisition && !/(?:最終ミッション|最終課題)/u.test(compact)))
+      return `${prefix}_TEXT_CONTEXT_REWARD_NOT_PRACTICE_REWARD`;
+  }
   if (claimsAcquisition && (
     slot === "meaning" || !/条件(?:を(?:満た|確認)|の先)|達成す(?:れば|ると)|クリアす(?:れば|ると)/u.test(compact)
     || /(?:すぐ|必ず|今回の(?:閲覧|設定)だけ)/u.test(compact)))
@@ -813,9 +857,51 @@ function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedb
   const activity = input.approvedCandidates.flatMap(c => actionFacts(c.action));
   const visibleFacts = [...Object.values(common).filter((v): v is string => typeof v === "string"),
     ...common.recommendations.flatMap(r => [r.nextStepText, r.reasonText]), ...discloseActionFacts(input)].join("\n");
+  // The actual adjacent-list regression paraphrased the unresolved
+  // criterion, so compare the narrow topic as well as exact headlines.
+  const missingAdjacency = /(?:隣の情報が(?:ない|未登録)|未登録(?:のキー|キー)|存在しないキー|空リストの扱い)/u;
+  const practiceHistory = input.contextFacts.filter(f => f.sourceId.startsWith("question-history-"));
+  const lastMissedAdjacency = practiceHistory.some(f => {
+    let q: ReturnType<typeof obj>;
+    try { q = obj(JSON.parse(f.statement ?? "null")); }
+    catch { return false; } // No observation to ground a missed answer.
+    if (q.questionId !== "missing-adjacency-b" || !Array.isArray(q.attempts)) return false;
+    const latest = q.attempts.map(obj).filter(a => a.confirmed === true)
+      .sort((a,b) => Number(a.number) - Number(b.number)).at(-1);
+    return latest?.correct === false;
+  });
   function issue(slot: FrameSlot, text: string) {
+    const compact = text.normalize("NFKC");
+    const prefix = slot.toUpperCase();
+    const directIssue = frameSlotIssue(input, slot, text);
+    if (directIssue) return directIssue;
+    if (slot === "meaning") {
+      const topic = common.improvementHeadline?.normalize("NFKC").trim();
+      const observed = `${common.praise} ${common.strength}`.normalize("NFKC");
+      const explicitMastery = /(?:説明できた|理解できた|分かった|わかった|身につけた|確かめられた|確かめた|整理できた|処理できた|習得した)/u;
+      const assertsUnresolved = compact.split(/[、。；;]/u).some(clause => {
+        const masteryAt = clause.search(explicitMastery);
+        if (masteryAt < 0) return false;
+        const subject = clause.slice(Math.max(0,masteryAt - 40),masteryAt);
+        return (topic && topic.length >= 3 && !observed.includes(topic) && subject.includes(topic))
+          || (lastMissedAdjacency && missingAdjacency.test(subject));
+      });
+      if (assertsUnresolved)
+        return `${prefix}_TEXT_UNRESOLVED_TOPIC_ASSERTED_AS_LEARNED`;
+    }
+    if (requiredFrameType(input) === "Player") {
+      const context = input.rewardContext;
+      const rewards = [...context.verifiedActionLinkedRewards, ...(context.verifiedContextReward ? [context.verifiedContextReward] : [])];
+      if (!rewards.length) return `${prefix}_PLAYER_NO_VERIFIED_REWARD`;
+      if (!rewards.some(r => {
+        const name = r.rewardName.normalize("NFKC");
+        return compact.includes(`「${name}」`) || compact.includes(`『${name}』`)
+          || (r.conditionCode === "OWNED_CARD" ? /知識カード/u : /実績/u).test(compact);
+      }))
+        return `${prefix}_PLAYER_REWARD_REFERENCE_REQUIRED`;
+    }
     const grounding = frameGroundingIssue(text, visibleFacts, activity);
-    return frameSlotIssue(input, slot, text) ?? (grounding && `${slot.toUpperCase()}_${grounding}`);
+    return grounding ? `${prefix}_${grounding}` : null;
   }
   return { issue, issues:FRAME_SLOTS.flatMap(slot => {
     const result = issue(slot, raw[FRAME_SLOT_FIELDS[slot]]);
@@ -902,7 +988,7 @@ export function adaptationLimits(input: ReturnType<typeof stage2Input>, output: 
   const limits: string[] = [];
   if (output.hexadAudit?.slots.meaning.length === 0) limits.push("MEANING_GENERAL_VALUE_FALLBACK");
   if (output.hexadAudit?.slots.invite.length === 0) limits.push("INVITE_GENERAL_VALUE_FALLBACK");
-  if (input.hexadContext?.kind === "single" && input.hexadContext.type === "Player" && input.rewardContext.verifiedActionLinkedRewards.length === 0) {
+  if (input.hexadContext?.kind === "single" && input.hexadContext.type === "Player" && input.rewardContext.verifiedActionLinkedRewards.length === 0 && !input.rewardContext.verifiedContextReward) {
     limits.push("PLAYER_NO_VERIFIED_ACTION_LINKED_REWARD");
   }
   if ([...output.meaningText].length > 80) limits.push("MEANING_TEXT_OVER_80_CHARS");

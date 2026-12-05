@@ -6,7 +6,7 @@
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { aggregateConcepts, assessmentAnswerSchema, conceptDefinitions, validateEvidence } from "../service/feedbackConcepts";
 import { sceneGuidance, unitRoute } from "../service/feedbackGuidance";
@@ -14,7 +14,7 @@ import { currentMaterialUnit, currentMaterialVersion, enrichLearningMaterials, p
   validateMaterialAnswer, type MaterialQuestion } from "../service/feedbackMaterials";
 import { HEXAD_TYPES, resolveHexadCondition, type HexadScores } from "../service/feedbackHexadConditions";
 import { availableFeedbackCandidates, feedbackPlanningKey, FEEDBACK_V2_PROMPT_VERSION, FEEDBACK_V2_STAGE1_PROMPT_VERSION,
-  type FeedbackV2Input, type V2LlmCall, v2OpenAiCall } from "../service/feedbackV2.engine";
+  supportPlanSchema, type FeedbackV2Input, type V2LlmCall, v2OpenAiCall } from "../service/feedbackV2.engine";
 import { generateExperiment2Variants } from "./runFeedbackExperiment2Pair";
 
 const UNIT_IDS = ["course-algorithm-breadth-first-search-v1", "course-algorithm-depth-first-search-v1"] as const;
@@ -167,10 +167,19 @@ async function loadScenes(path?: string): Promise<Scene[]> {
   });
 }
 
+function withScriptedMechanicsReward(scene: Scene): Scene {
+  // This fixture models an already-owned card to exercise the typed reward
+  // gate. It is never added to real user snapshots or the provider's inputs.
+  const id = `scripted-card-${scene.caseId}`;
+  return { ...scene, input: { ...scene.input,
+    actions: [...scene.input.actions, { id:9, label:"知識カードを見る", purpose:"探索の動きを確かめる", condition:"獲得済み", targetIds:[id] }],
+    targets: { ...scene.input.targets, 9:[{ id, href:"/knowledge-cards", name:"探索の順序", learningContent:"探索の取り出し順" }] },
+  } };
+}
+
 function scriptCall(scene: Scene): V2LlmCall {
-  const candidate=availableFeedbackCandidates(scene.input).find(c=>c.action.kind==="navigation"&&c.action.actionId===23)
-    ?? availableFeedbackCandidates(scene.input).find(c=>c.action.kind==="navigation"&&c.action.actionId===4);
-  if (!candidate) throw new Error(`Fixture needs an available phase candidate: ${scene.caseId}`);
+  const candidate=availableFeedbackCandidates(scene.input).find(c=>c.action.kind==="navigation"&&c.action.actionId===9);
+  if (!candidate) throw new Error(`Fixture needs its scripted owned-card candidate: ${scene.caseId}`);
   const support = { schemaVersion:"support-plan-v4", supportPlan:{
     educationalGoal:"探索の動きを説明できる",currentStateSummary:"指定の学習場面を終えた", feedbackLevels:[scene.input.stageGoals?.current.allowedLevels?.primary??"FP"],
     feedbackLevelReason:"教材の場面に沿って振り返る",explanationJudgements:[],feedUp:null,feedBack:null,feedForward:null,improvementTarget:null,
@@ -184,41 +193,81 @@ function scriptCall(scene: Scene): V2LlmCall {
   return async stage=>{
     const profile=stage==="frame" ? ["STANDARD",...HEXAD_TYPES][frame++] : null;
     const output=stage==="support" ? support : stage==="compose" ? compose : {
-      meaningText:"探索の手順を振り返る手がかりになりました。",inviteText:"次の場面で探索の順序を確かめよう。",
+      meaningText:profile==="Player" ? "集めた知識カードで探索の手順を振り返れるようになりました。" : "探索の手順を振り返る手がかりになりました。",
+      inviteText:profile==="Player" ? "手元の知識カードで探索の順序を確かめよう。" : "次の場面で探索の順序を確かめよう。",
       hexadAudit:profile==="STANDARD" || !profile ? null : {appliedTypes:[profile],rationale:"構造だけを確認する自動テスト用の値です。",slots:{meaning:[profile],invite:[profile]}},
     };
     return {output,model:"SCRIPTED_FIXTURE",responseId:`${scene.caseId}-${stage}-${profile??""}`,usage:null};
   };
 }
 
+// Targeted regression only: replay one previously validated, real Stage 1
+// decision so model variability cannot hide a failure on that recommendation.
+async function loadSupportReplay(path: string, scene: Scene) {
+  const manifest = z.object({
+    mode: z.literal("LIVE_PROVIDER"),
+    stage1: z.literal(FEEDBACK_V2_STAGE1_PROMPT_VERSION),
+    scenes: z.array(z.object({ caseId: z.string(), planningKey: z.string() })),
+  }).parse(JSON.parse(await readFile(join(dirname(path), "manifest.json"), "utf8")));
+  const matching = manifest.scenes.filter(s => s.caseId === scene.caseId);
+  assert.equal(matching.length, 1, "Replay manifest must identify this scene once");
+  assert.equal(matching[0].planningKey, feedbackPlanningKey(scene.input), "Replay input or candidates changed");
+  const report = z.object({
+    mode: z.literal("LIVE_PROVIDER"), caseId: z.literal(scene.caseId),
+    courseId: z.literal(scene.courseId), phaseKey: z.literal(scene.phaseKey), dataSource: z.literal("USER_PROVIDED_SNAPSHOT"),
+    plan: supportPlanSchema,
+    recommendation: z.object({ candidateId: z.string(), actionId: z.number(), targetId: z.string().nullable() }),
+    calls: z.array(z.object({ stage: z.string(), model: z.string(), responseId: z.string() })),
+  }).parse(JSON.parse(await readFile(path, "utf8")));
+  const { recommendation, plan, calls } = report;
+  const approved = plan.approvedCandidates.map(c => c.candidateId);
+  assert.deepEqual(approved, [recommendation.candidateId], "Replay needs the sole previously approved candidate");
+  const candidate = availableFeedbackCandidates(scene.input).find(c => c.candidateId === recommendation.candidateId);
+  assert.ok(candidate?.action.kind === "navigation", "Replay needs an available navigation action");
+  assert.equal(candidate.action.actionId, recommendation.actionId, "Replay action no longer matches");
+  assert.equal(candidate.action.targetId, recommendation.targetId, "Replay target no longer matches");
+  assert.equal(calls.filter(c => c.stage === "support").length, 1, "Replay source was not a live plan");
+  const call: V2LlmCall = async (stage, prompt, schema) => stage === "support"
+    ? { output: plan, model: "REPLAY_VALIDATED_PLAN", responseId: "qa-replay-plan", usage: null }
+    : v2OpenAiCall(stage, prompt, schema);
+  return { call, recommendation };
+}
+
 async function main() {
   const args=process.argv.slice(2);
   if (args.includes("--help")) {
-    console.log("feedback:matrix-exp2 -- [--cases=PRIVATE_JSON] [--fixture|--execute] [--limit=N] [--scene=SCENE_ID ...] [--out=PRIVATE_DIR] [--resume]\n"+
+    console.log("feedback:matrix-exp2 -- [--cases=PRIVATE_JSON] [--fixture|--execute] [--limit=N] [--scene=SCENE_ID ...] [--out=PRIVATE_DIR] [--resume] [--replay-support=PRIOR_LIVE_REPORT]\n"+
       "Default preview: no provider calls. --fixture tests mechanics with scripted outputs, not language quality.\n"+
       "--execute requires explicit --limit (1–8), --out, OPENAI_API_KEY and OPENAI_MODEL. Each scene takes 9–15 provider calls (up to one framing retry per HEXAD type).\n"+
       "--cases optional: [{caseId,input}] for the eight BFS/DFS scene IDs. Use anonymized authorized snapshots only.\n"+
-      "--scene limits this run to named scenes (e.g. --scene=bfs-phase-3 --scene=dfs-phase-5) without changing the resume manifest.");
+      "--scene limits this run to named scenes (e.g. --scene=bfs-phase-3 --scene=dfs-phase-5) without changing the resume manifest.\n"+
+      "--replay-support is a one-scene regression check with a live compose/framing and a previous plan from the identical input/candidates. It does not count as a fresh plan in the full matrix.");
     return;
   }
-  if (args.some(x=>!/^--(cases=.+|fixture|execute|limit=[0-9]+|scene=(?:bfs|dfs)-phase-[3567]|out=.+|resume)$/.test(x))) throw new Error("Invalid option. Use --help.");
+  if (args.some(x=>!/^--(cases=.+|fixture|execute|limit=[0-9]+|scene=(?:bfs|dfs)-phase-[3567]|out=.+|resume|replay-support=.+)$/.test(x))) throw new Error("Invalid option. Use --help.");
   const option=(key:string)=>args.find(a=>a.startsWith(`--${key}=`))?.slice(key.length+3);
   const execute=args.includes("--execute"), fixture=args.includes("--fixture"), resume=args.includes("--resume");
   const limit=Number(option("limit") ?? (execute ? NaN : "8"));
   const dir=option("out");
+  const replayPath=option("replay-support");
   if (execute&&fixture || !Number.isInteger(limit)||limit<1||limit>8) throw new Error("Choose one mode and a scene limit from 1 to 8.");
   if (execute&&(!dir||!process.env.OPENAI_API_KEY?.trim()||!process.env.OPENAI_MODEL?.trim())) throw new Error("--execute requires --out, OPENAI_API_KEY and explicit OPENAI_MODEL.");
   if (resume&&!dir) throw new Error("--resume requires --out.");
   if (fixture&&option("cases")) throw new Error("--fixture must use simulated scenarios.");
-  const scenes=await loadScenes(option("cases"));
+  const loadedScenes=await loadScenes(option("cases"));
+  const scenes=fixture ? loadedScenes.map(withScriptedMechanicsReward) : loadedScenes;
   const sceneIds=new Set(args.filter(a=>a.startsWith("--scene=")).map(a=>a.slice("--scene=".length)));
   const runScenes=sceneIds.size?scenes.filter(scene=>sceneIds.has(scene.caseId)):scenes;
   const runLimit=Math.min(limit,runScenes.length);
-  const mode=execute?"LIVE_PROVIDER":fixture?"SCRIPTED_FIXTURE":"PREVIEW_NO_CALLS";
+  if (replayPath && (!execute || !option("cases") || resume || limit !== 1 || sceneIds.size !== 1 || runScenes.length !== 1)) {
+    throw new Error("--replay-support requires --execute, a provided snapshot, one explicit scene, --limit=1, and a fresh output directory.");
+  }
+  const replay = replayPath ? await loadSupportReplay(replayPath, runScenes[0]) : null;
+  const mode=execute ? (replay ? "LIVE_PROVIDER_REPLAY_PLAN" : "LIVE_PROVIDER") : fixture?"SCRIPTED_FIXTURE":"PREVIEW_NO_CALLS";
   const stamp={ mode, stage1:FEEDBACK_V2_STAGE1_PROMPT_VERSION, stage2:FEEDBACK_V2_PROMPT_VERSION,
     model:execute?process.env.OPENAI_MODEL?.trim():null, variants:["STANDARD",...HEXAD_TYPES],
     scenes:scenes.map(({input,...scope})=>({...scope,planningKey:feedbackPlanningKey(input),candidateCount:availableFeedbackCandidates(input).length})) };
-  console.log(JSON.stringify({...stamp, requestedScenes:runScenes.map(scene=>scene.caseId), maxNewScenes:runLimit, maxNewStimuli:runLimit*7, minCallsIfExecuted:runLimit*9, maxNewProviderCalls:execute?runLimit*15:0},null,2));
+  console.log(JSON.stringify({...stamp, requestedScenes:runScenes.map(scene=>scene.caseId), maxNewScenes:runLimit, maxNewStimuli:runLimit*7, minCallsIfExecuted:runLimit*(replay?8:9), maxNewProviderCalls:execute?runLimit*(replay?14:15):0},null,2));
   if (!fixture&&!execute) return;
   if (dir) {
     await mkdir(dir,{recursive:true,mode:0o700});
@@ -240,11 +289,16 @@ async function main() {
       }
     }
     if (generated>=runLimit) break;
-    const result=await generateExperiment2Variants(scene.input,variants,fixture?scriptCall(scene):v2OpenAiCall)
+    const result=await generateExperiment2Variants(scene.input,variants,replay?.call ?? (fixture?scriptCall(scene):v2OpenAiCall))
       .catch((error:unknown) => { throw new Error(`${scene.caseId}: ${error instanceof Error ? error.message : "UNKNOWN_EXPERIMENT2_SCENE_ERROR"}`); });
     assert.equal(result.profiles.length,6);
     assert.ok(result.calls.length >= 9 && result.calls.length <= 15);
-    if (execute) providerCalls += result.calls.length;
+    if (replay) {
+      const { actionId, targetId } = result.recommendation;
+      const candidateId = result.common.recommendations[0]?.candidateId;
+      assert.deepEqual({ candidateId, actionId, targetId }, replay.recommendation, "Replay must use the prior recommendation");
+    }
+    if (execute) providerCalls += result.calls.length - (replay ? 1 : 0);
     assert.deepEqual(result.profiles.map(p=>p.selectedType),HEXAD_TYPES);
     const { caseId, courseId, phase, phaseKey, eventKind, eventId, dataSource, materialVersions } = scene;
     const scope = { caseId, courseId, phase, phaseKey, eventKind, eventId, dataSource, materialVersions };
