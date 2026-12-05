@@ -49,7 +49,23 @@ export async function generateExperiment2Variants(
   const profiles = [];
   for (const r of roulette) {
     const before = calls.length;
-    const b = await generateFeedbackV2(r.input, tracked, async () => {}, plan, common);
+    const attempts: Array<{ attempt: number; issues: string[] }> = [];
+    const b = await generateFeedbackV2(r.input, tracked, async raw => {
+      const entry = raw as { stage: string; attempt?: number; issues?: unknown[] };
+      if (entry.stage === "frame-adaptation-incomplete" && typeof entry.attempt === "number") {
+        attempts.push({ attempt: entry.attempt, issues: (entry.issues ?? []).filter(
+          (issue): issue is string => typeof issue === "string" && /^[A-Z0-9_]{1,80}$/.test(issue)) });
+      }
+    }, plan, common).catch((error: unknown) => {
+      if (error instanceof Error && error.message === "HEXAD_FRAMING_ATTEMPTS_EXHAUSTED") {
+        throw new Error("EQ_VARIANT_FAILURE " + JSON.stringify({
+          condition: r.name, selectedType: r.input.experimentV2.audit.selectedType,
+          attempts, recommendedActionId: a.selection.actionId, recommendedTargetId: a.selection.targetId,
+          sharedNoticeCount: a.actionNotices.length,
+        }));
+      }
+      throw error;
+    });
     assert.deepEqual(commonFeedbackSchema.parse(b.composedFeedback), common);
     assert.deepEqual(a.selection, b.selection);
     assert.deepEqual(a.validation, b.validation);
