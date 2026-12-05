@@ -12,6 +12,7 @@ import type { Input, Analysis, Selection, Target } from "./feedbackV1.engine";
 import { learningCapabilities, validateSelection } from "./feedbackV1.engine";
 import { prepareEvidenceInput } from "./feedbackV1.evidence";
 import { activityFactsFor } from "./activityFacts";
+import { conceptDefinitions } from "./feedbackConcepts";
 import { COMMON_VALUE_FRAMING, HEXAD_TYPES, type HexadDecision } from "./feedbackHexadConditions";
 import { COMMON_STAGE1_PERSONA, stage2Persona } from "./feedbackV2.persona";
 
@@ -96,7 +97,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // the way to the unit objective and how much remains. Common text only; the
 // framing call and the output schema (feedback-result-v6) are unchanged.
 // See docs/feedback-unit-route-2026-12-04.md.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-04-v27";
+// v28 (2026-12-05): canonical route progress in the shared current-state line.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v28";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -365,6 +367,37 @@ export function validateStage1(input: FeedbackV2Input, output: SupportPlanResult
 }
 
 const obj = (x: unknown): Record<string, unknown> => x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {};
+/** The curriculum phase graph is not the list of scheduled feedback scenes.
+ * This line is about the regular route from the recorded scene, not a guess
+ * about which optional work the learner will do or what they have mastered. */
+export function groundedCurrentState(input: Pick<Input, "learning">): string | null {
+  const learning = obj(input.learning);
+  const eventId = learning.id;
+  if (typeof eventId !== "string") return null;
+  const unit = obj(learning.unit);
+  const courseId = unit.id;
+  const title = typeof unit.title === "string" && unit.title.trim() ? unit.title.trim() : null;
+  const course = conceptDefinitions.find(d => d.courseId === courseId);
+  if (eventId.startsWith("unit-event:")) {
+    return eventId === `unit-event:${courseId}` && unit.status === "COMPLETED"
+      ? title ? `「${title}」の単元を終え、今回の取り組みを振り返る段階です。` : "単元を終え、今回の取り組みを振り返る段階です。"
+      : "今回の取り組みを振り返る段階です。";
+  }
+  if (!eventId.startsWith("phase-event:")) return null;
+  const phaseKey = obj(learning.currentPhase).id;
+  const phase = course?.phases.find(p => p.id === phaseKey);
+  if (!phase || !course || eventId !== `phase-event:${courseId}:${phaseKey}`) {
+    return "今回の取り組みを終え、結果を振り返る段階です。";
+  }
+  const ordered = [...course.phases].sort((a,b)=>a.phase-b.phase);
+  // Never announce an exact count from an incomplete route definition.
+  if (ordered.length !== 7 || !ordered.every((p,index)=>p.phase===index+1))
+    return `「${phase.formalName}」を終え、今回の取り組みを振り返る段階です。`;
+  const remaining = ordered.filter(p=>p.phase>phase.phase).length;
+  return remaining ? `「${phase.formalName}」を終え、単元の通常の流れではこのあと${remaining}フェーズがあります。`
+    : `「${phase.formalName}」を終え、単元の学習を振り返る段階です。`;
+}
+
 function readObservedValue(root: Record<string, unknown>, path: string): unknown {
   const parts = path.match(/[A-Za-z_$][\w$]*|\[\d+\]/g) ?? [];
   if (!parts.length || !["learning", "bigGoal"].includes(parts[0] ?? "")) return null;
@@ -526,6 +559,7 @@ export function stage2Input(input: FeedbackV2Input, validated: ReturnType<typeof
   return {
     schemaVersion: "feedback-compose-v1" as const,
     snapshotId: obj(input.learning).id ?? null,
+    groundedCurrentState: groundedCurrentState(input),
     condition: input.experimentV2.condition,
     recommendationPolicy: input.recommendationPolicy ?? "approved-subset",
     lockedSupportPlan: validated.supportPlan,
@@ -570,7 +604,7 @@ export function stage2Prompt(input: ReturnType<typeof stage2Input>) {
     "strengthHeadline：回答や実装に表れた具体的な強みを短く伝える。strength：どの回答や処理に、どの規則や考え方が表れたかを説明する。具体的な設問・回答・処理の例はこの欄に置く。達成範囲や正答数の再掲、称賛で述べた達成の言い直しはしない。理解の定着・誤答原因の断定はしない。",
     "improvementとimprovementHeadlineの有無はlockedSupportPlan.improvementTargetに従う。nullなら両方null。対象がある場合、見出しには見直す箇所を、本文にはsummaryとevidenceIdsに基づく誤りと見直しの方向を書く。書き方は強みと地続きにする：強みで確認した考え方・規則が、どの回答でどう崩れたか、あるいは同じ規則のどこがまだ確かめられていないかを書く。強みと無関係な別の話題を持ち込まない。未着手・記録不足・次に学ぶ内容を改善点にしない。",
     "currentState：全体の書き出しとして、今回終えた段階と現在地を一文で必ず示す。省略しない（nullにしない）。他の欄に出ていない観測済みの事実で、次の行動を理解するために必要なものを書く。他の欄と重なる内容しかない場合も、終えた段階や進み具合など、重ならない観測済みの事実の側から現在地を書く。次にすることの予告、称賛や強みの要約では埋めない。",
-    "appContext.stageGoals.unitがある場合、currentStateでは今回終えた段階に続けて、単元の到達目標（stageGoals.unit.objective）までの道のりのどこにいるかを示す。残りの場面（stageGoals.unit.remainingScenes）は数か短い内容で触れ、何がどれだけ残っているかが分かるようにする。残りの場面の一覧をそのまま並べない。推薦する行動の予告にはしない（行動は推薦の欄に書く）。stageGoals.unitが無い場合（単元の終わりなど）は、この指示を使わない。",
+    "groundedCurrentStateがnullでなければcurrentStateにはその文を変更せずに使う。appContext.stageGoals.unit.remainingScenesは次にフィードバックがある場面だけであり、通常の学習フェーズの一覧ではない。この一覧から残りのフェーズ数や進捗を計算しない。groundedCurrentStateがnullの場合も、確認できない残りのフェーズ数は書かない。",
     "nextGoalText：改善（なければ強み）の先にある到達点として、次にできるようになることを一文で示す。画面や教材への移動、手順、理由は書かない。",
     "recommendations：nextStepTextは具体的な行動から書き始める。最初の一文で、何を開き・何を解き・何を確かめるのかが分かる形にし、目標や現在地の言い換え、前置きから始めない。行動の後に、取り組みで注目する点（着眼点）を続ける。reasonTextには、その行動がなぜ役立つかを、改善（なければ強み）の内容と学習記録を受けて書く（例：強みで確認した規則を広げるため、改善で崩れた箇所を確かめ直すため）。reasonText全体は120字以内を目安とする。目標や手順をそのまま言い換えただけの理由にしない。",
     "【教材の正確さ】",
@@ -589,7 +623,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     ...stage2Persona(input.condition),
     "最終段階。commonFeedbackは完成済みの文章であり、書き換えない。この文章に添える意味づけ（meaningText）と誘い（inviteText）の2つだけを作成する。",
     "meaningText：称賛（praise）の直後に置く一文（80字以内）。commonFeedbackに書かれた、今回終えた学習の価値を伝える。",
-    "inviteText：推薦する行動の見出しになる一文（40字以内）。行動の中身はnextStepTextが担うので、その行動に取り組む価値を伝える。",
+    "inviteText：推薦する行動の見出しになる一文（40字以内）。行動の中身はnextStepTextが担うので、その行動で何が分かる、確かめられる、試せるのかを具体的に伝える。行動や目標を繰り返すだけの指示にしない（例：「図の動きとコードを結びつけましょう」ではなく、事実が合えば「図で追えた順番が、コードのどこで決まるか分かります」）。",
     "価値は、framingまたはhexadContextの方向に沿い、かつ、今回終えた学習またはexpectedPracticeの行動をすれば実際に得られること・できることだけから選ぶ。その行動でできないことを、できるように書かない。",
     "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧とexpectedPracticeにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、expectedPracticeにあることだけを使う。",
     "価値を裏付ける事実が弱い場合は、将来の他者や報酬を持ち出さず、同じ長さの自然で具体的な学習上の価値を伝える。該当スロットの監査は空配列にする。",
@@ -656,7 +690,7 @@ function repairFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedba
       .split(/(?<=[。！？!?])/)[0]?.trim() ?? "";
     slots[field] = fallback && !frameSlotIssue(input, slot, fallback) ? fallback
       : slot === "meaning" ? "今回の取り組みが、考え方を振り返る手がかりになります。"
-      : "今回の考え方を、次の取り組みで確かめましょう。";
+      : "次の取り組みで、今回の考え方が使えるか確かめられます。";
     if (slots.hexadAudit) slots.hexadAudit.slots[slot] = [];
   }
   if (slots.hexadAudit && limits.length) {
@@ -757,7 +791,7 @@ export function toLegacyFeedbackShape(
   });
   const selection: Selection = { nextGoal: output.nextGoalText, ...candidates[0], candidates };
   const analysis: Analysis = {
-    currentState: support.supportPlan.currentStateSummary,
+    currentState: groundedCurrentState(input) ?? support.supportPlan.currentStateSummary,
     conceptClaims: [], understood: [], needsImprovement: [],
     uncertain: support.supportPlan.uncertainty,
     evidence: support.supportPlan.evidenceIds.map(sourceId => ({ sourceId, fact: "参照観測", inference: false })),
@@ -826,8 +860,12 @@ export async function generateFeedbackV2(
   if (supported.discardedEvidenceIds) await log({ stage: "source-id-validation",
     discardedCount: supported.discardedEvidenceIds });
   const compositionInput = stage2Input(input, supported, candidates);
-  const common = commonFeedbackSchema.parse(validatedCommon
+  const rawCommon = commonFeedbackSchema.parse(validatedCommon
     ?? await run("compose", stage2Prompt(compositionInput), commonFeedbackSchema));
+  // The model's slot remains in the provider contract for compatibility, but
+  // canonical phase/unit events always display and persist the code-owned line.
+  const common = compositionInput.groundedCurrentState === null ? rawCommon
+    : { ...rawCommon, currentState: compositionInput.groundedCurrentState };
   // Validate the common text as a STANDARD result BEFORE it can be frozen.
   validateStage2({ ...compositionInput, condition: "STANDARD", hexadContext: null },
     { ...common, meaningText: "-", inviteText: "-", hexadAudit: null });

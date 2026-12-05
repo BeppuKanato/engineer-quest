@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { conceptDefinitions } from "../service/feedbackConcepts";
+import { unitRoute } from "../service/feedbackGuidance";
 import { resolveHexadCondition, type HexadScores } from "../service/feedbackHexadConditions";
 import {
-  availableFeedbackCandidates, feedbackActionNotices, feedbackPlanningKey, feedbackSupportKey, stage1Prompt, stage2Input, stage2Prompt,
+  availableFeedbackCandidates, feedbackActionNotices, feedbackPlanningKey, feedbackSupportKey, groundedCurrentState, stage1Prompt, stage2Input, stage2Prompt,
   validateStage1, validateStage2, framePrompt, commonFeedbackSchema, generateFeedbackV2, supportPlanSchema, composedFeedbackSchema, adaptationLimits,
   FEEDBACK_V2_PROMPT_VERSION, FEEDBACK_V2_STAGE1_PROMPT_VERSION,
   type FeedbackV2Input, type SupportPlanResult, type ComposedFeedbackResult,
@@ -27,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-04-v13");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-04-v27");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v28");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -240,7 +242,40 @@ const multi: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("MULTI"
 const multiFacts=stage2Input(multi,validateStage1(multi,plan,candidates),candidates);
 assert.equal(multiFacts.hexadContext?.kind,"multi");
 assert.equal(validateStage2(multiFacts,{...composed,hexadAudit:{appliedTypes:["Achiever","Socialiser"],rationale:"双方を考慮",slots:{meaning:["Achiever","Socialiser"],invite:["Achiever"]}}}).hexadAudit?.appliedTypes.length,2);
-console.log("PASS: contract (Stage1 v13/support-plan-v4, Stage2 v27 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+// Reproduce the real BFS phase 3 failure with intentionally wrong provider
+// output: scheduled feedback scenes must not be reported as regular phases.
+const actualWrong = "「動きの確認問題」を終え、幅優先探索の単元では、コードとの対応や応用、実装の3段階が残っています。";
+assert.equal(groundedCurrentState(base),null,"legacy/non-learning events keep the existing path");
+assert.equal(groundedCurrentState({learning:{id:"phase-event:mismatched",unit:{id:"unknown"}}}),
+  "今回の取り組みを終え、結果を振り返る段階です。");
+for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|depth)-first-search-v1/.test(c.courseId))) {
+  for (const [number,count] of [[3,4],[5,2],[6,1]]) {
+    const phase = course.phases.find(p=>p.phase===number)!;
+    const sameLearning = { ...base.learning as object,
+      id:`phase-event:${course.courseId}:${phase.id}`, unit:{ id:course.courseId,title:course.title,status:"IN_PROGRESS" },
+      currentPhase:{ id:phase.id }, phases:[{id:phase.id,status:"COMPLETED"}],
+    };
+    const fixture = { ...standard, learning:sameLearning, stageGoals:{
+      current:{phaseKey:phase.id,goal:phase.formalName},next:null,unit:unitRoute(course.courseId,phase.id)!,
+    } };
+    for (const variant of [fixture, {...fixture, experimentV2:resolveHexadCondition("ROULETTE",scores,undefined,()=>0)}]) {
+      const result = await generateFeedbackV2(variant, async(stage, prompt) => {
+        const current = groundedCurrentState(fixture)!;
+        if (stage !== "support") assert.ok(prompt.includes(current),"compose/framing sees the authoritative current state");
+        return { output: stage === "support" ? plan : stage === "compose" ? {...common,currentState:actualWrong}
+          : {...composed,hexadAudit:variant.experimentV2.condition === "STANDARD" ? null : composed.hexadAudit},
+          model:"scripted-fixture",responseId:"regression",usage:null };
+      });
+      const line = `「${phase.formalName}」を終え、単元の通常の流れではこのあと${count}フェーズがあります。`;
+      assert.equal(result.composedFeedback.currentState,line);
+      assert.equal(result.analysis.currentState,line);
+    }
+  }
+  const atUnitEnd = groundedCurrentState({ learning:{ id:`unit-event:${course.courseId}`,
+    unit:{id:course.courseId,title:course.title,status:"COMPLETED"} } });
+  assert.equal(atUnitEnd,`「${course.title}」の単元を終え、今回の取り組みを振り返る段階です。`);
+}
+console.log("PASS: contract (Stage1 v13/support-plan-v4, Stage2 v28 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
