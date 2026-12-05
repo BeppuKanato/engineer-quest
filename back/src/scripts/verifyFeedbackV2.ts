@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v40");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v41");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -475,7 +475,7 @@ const shorterAchiever = await generateFeedbackV2(lengthAchiever,async(stage,prom
 assert.equal(shorterAchiever.composedFeedback.meaningText,concreteAchiever.meaningText);
 assert.equal(shorterAchiever.composedFeedback.inviteText,concreteAchiever.inviteText);
 assert(shortInvitePrompts[1].includes("INVITE_TEXT_OVER_40_CHARS"));
-assert(shortInvitePrompts[1].includes("25〜35字を目安"));
+assert(shortInvitePrompts[1].includes("24〜32字を目安"));
 assert(shortInvitePrompts[1].includes("一つの具体的な価値だけ"));
 assert.equal(shortInvitePrompts[0].split("\n").at(-1),shortInvitePrompts[1].split("\n").at(-1));
 const philInput = {...practiceInput,experimentV2:resolveHexadCondition("TOP_1",{...scores,Philanthropist:28},"Philanthropist")};
@@ -505,6 +505,38 @@ assert.equal(philRetryPrompts.length,2);
 assert(philRetryPrompts[1].includes("INVITE_PHILANTHROPIST_BENEFICIARY_REQUIRED"));
 assert(!philRetryPrompts[1].includes("MEANING_PHILANTHROPIST_BENEFICIARY_REQUIRED"));
 assert.equal(philRetryPrompts[0].split("\n").at(-1),philRetryPrompts[1].split("\n").at(-1));
+const longPhilPrompts:string[] = [];
+const lengthFixedPhil = await generateFeedbackV2(philInput,async(stage,prompt)=>{
+  if(stage==="frame") longPhilPrompts.push(prompt);
+  return {output:stage==="support" ? practicePlan : stage==="compose" ? practiceCommon
+    : longPhilPrompts.length===1 ? {...goodPhil,inviteText:goodPhil.inviteText.repeat(2)}
+    : {...goodPhil,meaningText:"別の人を助ける文に書き直してしまった想定です。"},
+    model:"scripted",responseId:"v41-phil-length",usage:null};
+});
+assert.equal(lengthFixedPhil.composedFeedback.meaningText,goodPhil.meaningText);
+assert.equal(lengthFixedPhil.composedFeedback.inviteText,goodPhil.inviteText);
+assert(longPhilPrompts[1].includes("INVITE_TEXT_OVER_40_CHARS"));
+assert(longPhilPrompts[1].includes("〜で迷う人"));
+assert(longPhilPrompts[1].includes("助けになる点は一つ"));
+assert.equal(longPhilPrompts[0].split("\n").at(-1),longPhilPrompts[1].split("\n").at(-1));
+
+const dfsDirection = "逆順でスタックに加える行がどこか、自分の着眼点から見つけられます。";
+const directionSource = {...practiceInput,experimentV2:resolveHexadCondition("TOP_1",{...scores,FreeSpirit:28},"FreeSpirit")};
+const directionAudit = {appliedTypes:["FreeSpirit"],rationale:"構造回帰",slots:{meaning:["FreeSpirit"],invite:["FreeSpirit"]}};
+const directionFrame = {meaningText:"逆順で追加する行に、自分で注目する手がかりができました。",inviteText:dfsDirection,hexadAudit:directionAudit};
+const directionPlan = {...practicePlan,approvedCandidates:[{...practicePlan.approvedCandidates[0],
+  expectedPractice:"図の役割に着目して逆順の処理を確認する"}]};
+const directionAttempt = (source:FeedbackV2Input, fixedCommon:typeof practiceCommon, data:unknown, log=collectIssues) =>
+  generateFeedbackV2(source,async stage=>({output:stage==="support" ? directionPlan : stage==="compose" ? fixedCommon : data,
+    model:"scripted",responseId:"v41-direction-disclosure",usage:null}),log);
+await assert.rejects(()=>directionAttempt(directionSource,practiceCommon,directionFrame),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+assert(activeIssues.includes("MEANING_UNDISCLOSED_DIRECTION_DETAIL") && activeIssues.includes("INVITE_UNDISCLOSED_DIRECTION_DETAIL"));
+const unframedDirection = await directionAttempt(practiceStandard,practiceCommon,{...directionFrame,hexadAudit:null});
+assert(!unframedDirection.composedFeedback.meaningText.includes("逆順"));
+assert(!unframedDirection.composedFeedback.inviteText.includes("逆順"));
+const disclosedDirection = {...practiceCommon,strength:"隣を逆順でスタックに入れることを確認しました。"};
+const allowedDirection = await directionAttempt(directionSource,disclosedDirection,directionFrame);
+assert.equal(allowedDirection.composedFeedback.inviteText,dfsDirection);
 const neutralOnBadFact = await practiceFrame(practiceStandard,{...badPhil,hexadAudit:null});
 assert.notEqual(neutralOnBadFact.composedFeedback.meaningText,badPhil.meaningText);
 const quotedEvidence = "「キューから次に取り出すのはどれ？」を自分で判断できたのは、順番を追う力がついた証です。";
@@ -566,7 +598,9 @@ assert.equal(neutralRepair.composedFeedback.meaningText,quoteFirst);
 assert.equal(neutralRepair.composedFeedback.hexadAudit,null);
 for (const prompt of [standardFrame, typedFrame]) {
   assert(prompt.includes("現在のノードの距離"));
-  assert(prompt.includes("逆順にするのはスタックへの追加"));
+  assert(prompt.includes("スタックへの追加と取り出しを入れ替えない"));
+  assert(!prompt.includes("逆順に積む"));
+  assert(prompt.includes("24〜32字を目安、上限40字"));
   assert(prompt.includes("学習者が共通本文か共通通知で既に知れる事実だけ"));
   assert(prompt.includes("相手の存在や反応を仮定せず"));
   assert(prompt.includes("improvementに残った疑問や、推薦先でこれから行う確認を解決済みと書かない"));
@@ -636,7 +670,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v40 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v41 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
