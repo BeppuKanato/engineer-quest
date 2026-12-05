@@ -23,6 +23,7 @@ export async function generateExperiment2Variants(
   variants: readonly { name: string; scores: HexadScores }[],
   call: V2LlmCall,
   diagnosticPartial = false,
+  frameOptions?: { inviteMaxChars?: 40 | 80 },
 ) {
   const standard = { ...input, hexad: null, experimentV2: resolveHexadCondition("STANDARD", null), recommendationPolicy: "fixed-plan" as const };
   const roulette = variants.map(v => ({ name: v.name, input: { ...standard, experimentV2: resolveHexadCondition("ROULETTE", v.scores) } }));
@@ -43,7 +44,7 @@ export async function generateExperiment2Variants(
     const entry = raw as { stage: string; plan?: unknown; common?: unknown };
     if (entry.stage === "support-plan-validated") plan = supportPlanSchema.parse(entry.plan);
     if (entry.stage === "common-text-validated") common = commonFeedbackSchema.parse(entry.common);
-  });
+  }, undefined, undefined, frameOptions);
   assert.ok(plan && common,"validated shared plan and text were not frozen");
   assert.deepEqual(commonFeedbackSchema.parse(a.composedFeedback), common);
   assert.deepEqual(calls.map(c => c.stage), ["support", "compose", "frame"]);
@@ -58,7 +59,7 @@ export async function generateExperiment2Variants(
         attempts.push({ attempt: entry.attempt, issues: (entry.issues ?? []).filter(
           (issue): issue is string => typeof issue === "string" && /^[A-Z0-9_]{1,80}$/.test(issue)) });
       }
-    }, plan, common).catch((error: unknown) => {
+    }, plan, common, frameOptions).catch((error: unknown) => {
       if (error instanceof Error && error.message === "HEXAD_FRAMING_ATTEMPTS_EXHAUSTED") {
         if (diagnosticPartial) {
           failures.push({ condition: r.name, selectedType: r.input.experimentV2.audit.selectedType ?? null, attempts });

@@ -109,7 +109,11 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v39: optional use of verified game features; motif, not reward vocabulary.
 // v40: check interpersonal framing and give targeted short-invite correction.
 // v41: shorter invitations and reject newly introduced directional details.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v41";
+// v42: matched 40/80-character invitation profiles; keep 40 until the pilot is reviewed.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v42";
+export type InviteMaxChars = 40 | 80;
+export type FeedbackV2Options = { inviteMaxChars?: InviteMaxChars };
+export const DEFAULT_INVITE_MAX_CHARS: InviteMaxChars = 40;
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -696,21 +700,23 @@ function requiredFrameType(input: ReturnType<typeof stage2Input>) {
     ? input.hexadContext.type : null;
 }
 
-export function framePrompt(input: ReturnType<typeof stage2Input>, common: CommonFeedback, repair?: { issues: string[]; keep: Partial<Record<keyof typeof FRAME_SLOT_FIELDS, string>> }) {
+export function framePrompt(input: ReturnType<typeof stage2Input>, common: CommonFeedback, repair?: { issues: string[]; keep: Partial<Record<keyof typeof FRAME_SLOT_FIELDS, string>> }, inviteMaxChars: InviteMaxChars = DEFAULT_INVITE_MAX_CHARS) {
   const personalized = input.hexadContext !== null;
   const required = requiredFrameType(input);
+  const targetLength = inviteMaxChars === 40 ? "24〜32" : "45〜65";
+  const futureReward = !!input.rewardContext.verifiedContextReward || input.rewardContext.verifiedActionLinkedRewards.some(r => !r.acquired);
   return [
     ...stage2Persona(input.condition),
     "最終段階。commonFeedbackは完成済みの文章であり、書き換えない。この文章に添える意味づけ（meaningText）と誘い（inviteText）の2つだけを作成する。",
     "meaningText：称賛（praise）の直後に置く一文（80字以内）。過去にできた・分かった・確かめたと言えるのは、commonFeedbackの称賛または強みに明記された事実だけ。improvementに残った疑問や、推薦先でこれから行う確認を解決済みと書かない。完了が確かな部分から始め、その先の価値は可能性として示す。",
     "称賛から意味づけへは、今回の具体的な行動や判断を短く受けて、それが何に役立つかを伝える。称賛や強みを言い換えただけの文、新しい話題の付け足し、どの場面にも使える抽象的な文にしない。",
-    "inviteText：推薦する行動の見出しになる一文（24〜32字を目安、上限40字）。得られる価値は一つに絞る。行動の中身はnextStepTextが担うので、その行動で何が分かる、確かめられる、試せるのかを具体的に伝える。行動や目標を繰り返すだけの指示にしない（例：「図の動きとコードを結びつけましょう」ではなく、事実が合えば「図で追えた順番が、コードのどこで決まるか分かります」）。",
+    `inviteText：推薦する行動の見出しになる一文（${targetLength}字を目安、上限${inviteMaxChars}字）。得られる価値は一つに絞る。行動の中身はnextStepTextが担うので、その行動で何が分かる、確かめられる、試せるのかを具体的に伝える。行動や目標を繰り返すだけの指示にしない（例：「図の動きとコードを結びつけましょう」ではなく、事実が合えば「図で追えた順番が、コードのどこで決まるか分かります」）。`,
     "価値は、framingまたはhexadContextの方向に沿い、今回の学習や承認済みの行動で確かめられる具体的な技能・考え方に結びつける。その場で可能な操作や実際に起きたことと、将来にもつながりうる価値とを区別し、後者を操作や成果として断定しない。",
     "価値を伝えるための短い言い換えでも、観測された操作や順番は変えない。例えば、スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」と書く。幅優先探索ではキューに先に入れたものを先に取り出し、1を足すのは「現在のノードの距離」であり、「ノードに1を足す」「距離を1足す相手がノードである」という書き方は疑問形でもしない。図・コードの操作では、スタックへの追加と取り出しを入れ替えない。順序や方向を共通本文で確認できないときは文面で補わず、両条件に示された処理だけに価値を結びつける。距離の更新そのものがキューから取り出す順番を決めるとは書かない。手順や式を正確に保てないときは、共通本文の対象名（距離の更新など）を使い、手順を説明し直さない。取り組めば理解できる、必ず正解できる、これが唯一の書き方だ、とは保証しない。",
     "誘いは、推薦理由や次の目標をそのまま言い換えず、すでに伝えた情報から、その一歩で得られる価値を具体的に一つ示す。複数の取り組みの一部に触れる場合は、推薦全体がその一部だけであるように見せない。",
     "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧とexpectedPracticeにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧にあっても、学習者が共通本文か共通通知で既に知れる事実だけを使う。自分の着眼点を持つ価値と、教材のモードや手順を選べるという機能の事実を区別する。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、expectedPracticeにあることだけを使う。",
     "意味づけで他者への貢献を述べる場合も、すでにできた基礎は称賛・強みで観測された判断に限る。改善欄にあるつまずきに対し、本人が確かめた・説明できた・教えられるなどと先回りしない。誘いでは、次に理解が深まれば同じ点につまずく人への手がかりにもなりうる、と可能性を示せる。",
-    "verifiedContextRewardは、推薦の問題集と別の最終ミッションの実績である。両条件に同じ条件が表示される。問題集では獲得できず、実績の条件でもない。既に報酬を獲得したとは書かない。この実績は任意の価値づけ材料であり、言及は必須ではない。実績に触れるなら、終えた学習とこれからの解き直しをそれぞれ別の準備として価値づけられる場合だけそう書く。最終ミッションに進むよう追加指示しない。",
+    "verifiedContextRewardは、推薦の問題集と別の最終ミッションの実績である。両条件に同じ条件が表示される。問題集では獲得できず、実績の条件でもない。既に報酬を獲得したとは書かない。この実績は任意の価値づけ材料であり、言及は必須ではない。実績に触れるなら、終えた学習とこれからの解き直しをそれぞれ別の準備として価値づけられる場合だけそう書く。準備は実績条件の達成や一部達成、獲得数の増加ではない。最終ミッションに進むよう追加指示しない。",
     "学んだ具体的な考え方が別の場面でも役立ちうることは、今そこに人や機能があるという事実ではない。元の技能と使い道に自然なつながりがある場合だけ、可能性として価値を示す。元の技能を土台にできる具体的な価値を探し、根拠のない事実を足さない。",
     "一人で学ぶ場面でも、今回の技能が誰かのつまずきを解く手がかりになりうることや、異なる考えを理解するよりどころになりうることは、その技能に結びつく限り価値として扱える。実際に教えた・交流したと書かず、相手の存在や反応を仮定せず、共有・会話を新しい行動として求めない。アルドは人ではない。",
     "ゲーム要素は価値づけに使える任意の材料であり、その有無や名称を書いたかどうかで適応を決めない。承認済みの行動と実際に使える機能の情報は両群共通である。共通の通知・本文に明示された関連する情報以外を、特定の条件だけに追加しない。",
@@ -730,14 +736,19 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
         ] : []),
         ...(required === "Player" ? [
           "Playerで残すのは、何を得て手元に残せるか、次に何が増えて今後も持ち帰れるかという具体的な価値である。共通本文から、具体的な判断手順・見分け方・成果のいずれか一つを選び、どんな場面で使える何が残るかを明示する。「次にも使える見方」「見分ける手がかり」と呼び替えるだけでは、持ち帰る中身がない。何を基準にどの判断ができるのか、またはその後も使える判断の仕方を一つだけ具体化する。次に行う作業を列挙したり、見つける箇所を二つ並べたりせず、作業のあと自分に何が残るかを伝える。共通で確認済みの実績やカードが今回の学びと自然に結びつくなら、その実在する成果・準備を使えるが、必須ではない。単に手応えや一般的な有用性を述べたり、未記録の獲得物や実績上の進捗に見せたりしない。",
+          ...(futureReward ? [
+            "今回は共通で確認済みの未獲得報酬がある。推薦する学習と自然につながるなら、具体的な報酬を目指す価値を優先する。意味づけは、すでに確認できた学びがその目標へのどんな準備になったか。誘いは、推薦された行動が残る何の準備になるか。報酬名を入れること自体は必須ではなく、解き直しが実績の条件、一部達成、獲得に当たるとは書かない。",
+          ] : [
+            "共通で確認できる未獲得報酬がなければ、目指せる報酬を作らない。所持済みの対象の再利用か、記録された具体的な判断を持ち越す価値で、一般的な学習上の利点と区別できる表現を探す。",
+          ]),
         ] : []),
         ...(required === "Socialiser" ? [
           "Socialiserでは、同じ場面を見た別の学習者がどこを手がかりにするか、自分との違いをどう読み取れるかという対等な相互理解を各欄に出す。単なる別解の発見や、相手を助ける一方向の価値ではない。各欄を単独で読んで、別の学習者など誰の視点なのかが分かるようにする。「別の見方」「別の着眼点」だけだと本人の別解とも読める。会話・投稿の存在が共通で確認されない場面では、他の人の見方に出会ったときの可能性として示す。",
         ] : []),
         ...(repair ? [
           "前回の検証項目：" + repair.issues.join("、") + "。指摘された欄を、指定タイプの動機づけを保ったまま直す。文が長い・複数ある場合は、価値の中心を残して一文にまとめる。括弧や引用の内側の句読点は外側の文を終えない。根拠のない情報は削り、共通本文・推薦・条件は変えない。",
-          ...(repair.issues.includes("INVITE_TEXT_OVER_40_CHARS") ? [
-            "誘いだけは24〜32字を目安に、一つの具体的な価値だけを一文で返す。前置き、行動や教材名の繰り返し、二つ目の利点を削り、指定タイプの価値は残す。",
+          ...(repair.issues.includes(`INVITE_TEXT_OVER_${inviteMaxChars}_CHARS`) ? [
+            `誘いだけは${targetLength}字を目安、${inviteMaxChars}字を上限に、一つの具体的な価値だけを一文で返す。前置き、行動や教材名の繰り返し、二つ目の利点を削り、指定タイプの価値は残す。`,
             ...(required === "Philanthropist" ? [
               "長い説明を二つに分けず、同じ難所で「〜で迷う人」のように受け手を短く示す。助けになる点は一つに絞り、具体的な人に会ったり助けたりしたとは書かない。",
             ] : []),
@@ -769,7 +780,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     }),
   ].join("\n");
 }
-const FRAME_SLOT_LIMITS = { meaning: 80, invite: 40 } as const;
+const MEANING_MAX_CHARS = 80;
 const FRAME_SLOT_FIELDS = { meaning: "meaningText", invite: "inviteText" } as const;
 const retiredRewardText = /(?:\bXP\b|経験値|報酬ポイント|ポイント.{0,8}(?:獲得|貯ま|もら)|レベル(?:アップ|が上が|を上げ))/iu;
 
@@ -786,12 +797,13 @@ function frameGroundingIssue(value: string, visibleFacts: string, activity: read
   return null;
 }
 
-function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeof FRAME_SLOT_FIELDS, value: string): string | null {
+function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeof FRAME_SLOT_FIELDS, value: string, inviteMaxChars: InviteMaxChars): string | null {
   const compact = value.normalize("NFKC").trim();
   const first = firstCompleteSentence(compact);
   const remaining = compact.slice(first.length).replace(/^[。！？!?]+/u, "").trim();
   const prefix = slot.toUpperCase();
-  if ([...value].length > FRAME_SLOT_LIMITS[slot]) return `${prefix}_TEXT_OVER_${FRAME_SLOT_LIMITS[slot]}_CHARS`;
+  const cap = slot === "meaning" ? MEANING_MAX_CHARS : inviteMaxChars;
+  if ([...value].length > cap) return `${prefix}_TEXT_OVER_${cap}_CHARS`;
   if (/[\r\n]/.test(value)) return `${prefix}_TEXT_LINE_BREAK`;
   if (!compact) return `${prefix}_TEXT_EMPTY`;
   if (!first) return `${prefix}_TEXT_MALFORMED_DELIMITERS`;
@@ -839,7 +851,10 @@ function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeo
   if (contextual) {
     const practiceRewardClaim = /(?:問題集|解き直し|復習|練習|この一歩).{0,12}(?:だけで|を(?:終え|完了|クリア)|で|が条件).{0,15}(?:実績|バッジ|報酬).{0,10}(?:獲得|手に入|得ら|もら|になる)/u;
     const reversePracticeRewardClaim = /(?:実績|バッジ|報酬).{0,25}(?:問題集|解き直し|復習|練習|この一歩).{0,15}(?:だけで|で|を(?:終え|完了|クリア)|が条件|解き直す(?:と|だけで)).{0,14}(?:獲得|取得|手に入|得ら|もら)/u;
+    const practiceMentions = /(?:問題集|解き直し|復習|練習|この一歩)/u;
+    const partialCreditClaim = /(?:実績(?:の)?(?:達成)?条件(?:の一部)?を満た(?:す|せ)|実績の進捗.{0,5}(?:進|増|更新)|実績に(?:加算|カウント)|実績の一部を達成)/u;
     if (practiceRewardClaim.test(compact) || reversePracticeRewardClaim.test(compact)
+        || (practiceMentions.test(compact) && partialCreditClaim.test(compact))
         || (claimsAcquisition && !/(?:最終ミッション|最終課題)/u.test(compact)))
       return `${prefix}_TEXT_CONTEXT_REWARD_NOT_PRACTICE_REWARD`;
   }
@@ -888,7 +903,7 @@ type FrameSlot = keyof typeof FRAME_SLOT_FIELDS;
 const FRAME_SLOTS = ["meaning","invite"] as const;
 
 /** Shared quality checks; normal repairs never enter the experimental arm. */
-function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedback, raw: FrameSlots) {
+function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedback, raw: FrameSlots, inviteMaxChars: InviteMaxChars) {
   const activity = input.approvedCandidates.flatMap(c => actionFacts(c.action));
   const visibleFacts = [...Object.values(common).filter((v): v is string => typeof v === "string"),
     ...common.recommendations.flatMap(r => [r.nextStepText, r.reasonText]), ...discloseActionFacts(input)].join("\n");
@@ -908,7 +923,7 @@ function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedb
   function issue(slot: FrameSlot, text: string) {
     const compact = text.normalize("NFKC");
     const prefix = slot.toUpperCase();
-    const directIssue = frameSlotIssue(input, slot, text);
+    const directIssue = frameSlotIssue(input, slot, text, inviteMaxChars);
     if (directIssue) return directIssue;
     if (slot === "meaning") {
       const topic = common.improvementHeadline?.normalize("NFKC").trim();
@@ -951,8 +966,8 @@ function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedb
 }
 
 /** Legacy and STANDARD may use a common-text repair. */
-function repairFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedback, raw: FrameSlots) {
-  const { issue, issues } = inspectFrame(input, common, raw);
+function repairFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedback, raw: FrameSlots, inviteMaxChars: InviteMaxChars) {
+  const { issue, issues } = inspectFrame(input, common, raw, inviteMaxChars);
   const slots = { ...raw, hexadAudit: raw.hexadAudit ? { ...raw.hexadAudit, slots: { ...raw.hexadAudit.slots } } : null };
   for (const slot of FRAME_SLOTS) {
     const field = FRAME_SLOT_FIELDS[slot];
@@ -970,10 +985,10 @@ function repairFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedba
   return { slots, limits:issues };
 }
 
-export function validateStage2(input: ReturnType<typeof stage2Input>, output: ComposedFeedbackResult) {
+export function validateStage2(input: ReturnType<typeof stage2Input>, output: ComposedFeedbackResult, inviteMaxChars: InviteMaxChars = DEFAULT_INVITE_MAX_CHARS) {
   const approved = new Set(input.approvedCandidates.map(x => x.candidateId));
   for (const slot of ["meaning", "invite"] as const) {
-    const issue = frameSlotIssue(input, slot, output[FRAME_SLOT_FIELDS[slot]]);
+    const issue = frameSlotIssue(input, slot, output[FRAME_SLOT_FIELDS[slot]], inviteMaxChars);
     if (issue) throw new Error("V2_" + issue);
   }
   const seen = new Set<string>();
@@ -1025,12 +1040,14 @@ export function validateStage2(input: ReturnType<typeof stage2Input>, output: Co
  * here for prompt revision (per the two-slot spec,
  * over-length slots are repaired with a common fallback before showing them,
  * not silently truncated). */
-export function adaptationLimits(input: ReturnType<typeof stage2Input>, output: ComposedFeedbackResult): string[] {
+export function adaptationLimits(input: ReturnType<typeof stage2Input>, output: ComposedFeedbackResult, inviteMaxChars: InviteMaxChars = DEFAULT_INVITE_MAX_CHARS): string[] {
   const limits: string[] = [];
   if (output.hexadAudit?.slots.meaning.length === 0) limits.push("MEANING_GENERAL_VALUE_FALLBACK");
   if (output.hexadAudit?.slots.invite.length === 0) limits.push("INVITE_GENERAL_VALUE_FALLBACK");
   if ([...output.meaningText].length > 80) limits.push("MEANING_TEXT_OVER_80_CHARS");
-  if ([...output.inviteText].length > 40) limits.push("INVITE_TEXT_OVER_40_CHARS");
+  if ([...output.inviteText].length > inviteMaxChars) limits.push(`INVITE_TEXT_OVER_${inviteMaxChars}_CHARS`);
+  if (requiredFrameType(input) === "Player" && !input.rewardContext.verifiedActionLinkedRewards.length && !input.rewardContext.verifiedContextReward)
+    limits.push("PLAYER_NO_VERIFIED_REWARD_CONTEXT");
   if (output.recommendations.some(r => [...r.reasonText].length > 120)) limits.push("REASON_TEXT_OVER_120_CHARS");
   return limits;
 }
@@ -1082,7 +1099,10 @@ export async function generateFeedbackV2(
   log: (entry: unknown) => Promise<void> = async () => {},
   validatedStage1?: SupportPlanResult,
   validatedCommon?: CommonFeedback,
+  options: FeedbackV2Options = {},
 ) {
+  const inviteMaxChars = options.inviteMaxChars ?? DEFAULT_INVITE_MAX_CHARS;
+  if (inviteMaxChars !== 40 && inviteMaxChars !== 80) throw new Error("V2_INVALID_INVITE_MAX_CHARS");
   const input = prepareEvidenceInput(savedInput) as FeedbackV2Input;
   if (!input.experimentV2) throw new Error("V2_EXPERIMENT_CONTEXT_REQUIRED");
   const candidates = availableFeedbackCandidates(input);
@@ -1136,7 +1156,7 @@ export async function generateFeedbackV2(
   // Validate the common text as a STANDARD result BEFORE it can be frozen.
   // Internal framing placeholders are never persisted or sent to the learner.
   validateStage2({ ...compositionInput, condition: "STANDARD", hexadContext: null },
-    { ...common, meaningText: "今回の取り組みを振り返ります。", inviteText: "次の学習に進みます。", hexadAudit: null });
+    { ...common, meaningText: "今回の取り組みを振り返ります。", inviteText: "次の学習に進みます。", hexadAudit: null }, inviteMaxChars);
   await log(validatedCommon ? { stage: "common-text-reused", promptVersion: FEEDBACK_V2_PROMPT_VERSION } : { stage: "common-text-validated", promptVersion: FEEDBACK_V2_PROMPT_VERSION, planningKey, supportKey: feedbackSupportKey(supported), common });
   const required = requiredFrameType(compositionInput);
   const maxFrameAttempts = required ? 2 : 1;
@@ -1144,11 +1164,11 @@ export async function generateFeedbackV2(
   const keep: Partial<Record<FrameSlot, string>> = {};
   let issues: string[] = [];
   for (let attempt = 1; attempt <= maxFrameAttempts; attempt++) {
-    const raw = await run("frame", framePrompt(compositionInput, common, attempt > 1 ? { issues, keep } : undefined), framedSlotsSchema);
+    const raw = await run("frame", framePrompt(compositionInput, common, attempt > 1 ? { issues, keep } : undefined, inviteMaxChars), framedSlotsSchema);
     const parsed = framedSlotsSchema.safeParse(raw);
     if (!required) {
       if (!parsed.success) throw parsed.error;
-      framed = repairFrame(compositionInput, common, parsed.data);
+      framed = repairFrame(compositionInput, common, parsed.data, inviteMaxChars);
       break;
     }
     const audit = parsed.success ? parsed.data.hexadAudit : null;
@@ -1164,7 +1184,7 @@ export async function generateFeedbackV2(
       }
       if (!issues.length) issues.push("FRAME_INVALID_SCHEMA");
     } else {
-      const { issue } = inspectFrame(compositionInput, common, parsed.data);
+      const { issue } = inspectFrame(compositionInput, common, parsed.data, inviteMaxChars);
       const globalAudit = audit?.appliedTypes.length === 1 && audit.appliedTypes[0] === required;
       if (!globalAudit) issues.push("HEXAD_AUDIT_REQUIRED_TYPE");
       for (const slot of FRAME_SLOTS) {
@@ -1190,10 +1210,10 @@ export async function generateFeedbackV2(
   }
   if (!framed) throw new Error("HEXAD_FRAMING_ATTEMPTS_EXHAUSTED");
   const { slots, limits } = framed;
-  const composed = validateStage2(compositionInput, composedFeedbackSchema.parse({ ...common, ...slots }));
+  const composed = validateStage2(compositionInput, composedFeedbackSchema.parse({ ...common, ...slots }), inviteMaxChars);
   const result = { ...toLegacyFeedbackShape(input, supported, composed, candidates),
     actionNotices: discloseActionFacts(compositionInput),
-    adaptationLimits: [...new Set([...limits, ...adaptationLimits(compositionInput, composed)])] };
+    adaptationLimits: [...new Set([...limits, ...adaptationLimits(compositionInput, composed, inviteMaxChars)])] };
   await log({ stage:"validation", valid:true,
     approvedCandidates:supported.approvedCandidates.map(x=>x.candidateId),
     usedCandidates:composed.recommendations.map(x=>x.candidateId),

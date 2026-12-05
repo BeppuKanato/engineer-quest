@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v41");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v42");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -261,7 +261,7 @@ for (const prompt of [standardFrame, typedFrame]) {
   assert(prompt.includes("スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」"));
 }
 assert.throws(()=>validateStage2(standardFacts,composed),/V2_STANDARD_HEXAD_LEAK/);
-assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v30");
+assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v31");
 const soloCondition = (type: "Socialiser" | "Philanthropist" | "FreeSpirit") =>
   ({...standard, experimentV2:resolveHexadCondition("TOP_1",{...scores,[type]:28},type)});
 const soloFrame = async (type: "Socialiser" | "Philanthropist" | "FreeSpirit", meaningText: string, inviteText: string) =>
@@ -478,6 +478,74 @@ assert(shortInvitePrompts[1].includes("INVITE_TEXT_OVER_40_CHARS"));
 assert(shortInvitePrompts[1].includes("24〜32字を目安"));
 assert(shortInvitePrompts[1].includes("一つの具体的な価値だけ"));
 assert.equal(shortInvitePrompts[0].split("\n").at(-1),shortInvitePrompts[1].split("\n").at(-1));
+assert(portableResult.adaptationLimits.includes("PLAYER_NO_VERIFIED_REWARD_CONTEXT"));
+assert(!playerPracticeResult.adaptationLimits.includes("PLAYER_NO_VERIFIED_REWARD_CONTEXT"));
+const longerInvite = "最終ミッションの実績を目指す準備として、隣接情報が未登録でも処理を続けられる条件を、この解き直しで一つ見直せます。";
+assert([...longerInvite].length > 40 && [...longerInvite].length <= 80);
+const longerPlayer = {...playerPrep,inviteText:longerInvite};
+const capStages:string[][] = [];
+const capPrompts:string[][] = [];
+const capFramed = async(source:FeedbackV2Input,raw:unknown,cap:40|80) => {
+  const stages:string[] = [];
+  const prompts:string[] = [];
+  capStages.push(stages);capPrompts.push(prompts);
+  return generateFeedbackV2(source,async(stage,prompt)=>{
+    stages.push(stage);prompts.push(prompt);
+    return {output:stage==="support" ? practicePlan : stage==="compose" ? practiceCommon : raw,
+      model:"scripted",responseId:"v42-cap-comparison",usage:null};
+  },undefined,undefined,undefined,{inviteMaxChars:cap});
+};
+const actual40 = await capFramed(practiceInput,playerPrep,40);
+const actual80 = await capFramed(practiceInput,longerPlayer,80);
+const control40 = await capFramed(practiceStandard,{...playerPrep,hexadAudit:null},40);
+const control80 = await capFramed(practiceStandard,{...longerPlayer,hexadAudit:null},80);
+for(const result of [actual80,control40,control80]) {
+  assert.deepEqual(result.selection,actual40.selection);
+  assert.deepEqual(result.actionNotices,actual40.actionNotices);
+  assert.deepEqual(result.composedFeedback.recommendations,actual40.composedFeedback.recommendations);
+  assert.equal(result.composedFeedback.strength,actual40.composedFeedback.strength);
+}
+assert.equal(actual80.composedFeedback.inviteText,longerInvite);
+assert.equal(control80.composedFeedback.inviteText,longerInvite);
+assert(capStages.every(x=>x.join(",")==="support,compose,frame"));
+assert(capPrompts.every(x=>x[0]===capPrompts[0][0] && x[1]===capPrompts[0][1]));
+for (const [i,cap] of [40,80,40,80].entries()) {
+  assert(capPrompts[i][2].includes(`上限${cap}字`));
+  assert(!capPrompts[i][2].includes(`inviteText、${cap===40?80:40}字以内`));
+  assert.equal(capPrompts[i][2].includes("具体的な報酬を目指す価値を優先"),i<2);
+}
+assert.equal(capPrompts[0][2].split("\n").at(-1),capPrompts[1][2].split("\n").at(-1));
+assert.throws(()=>validateStage2(practiceFacts,actual80.composedFeedback,40),/INVITE_TEXT_OVER_40_CHARS/);
+assert.doesNotThrow(()=>validateStage2(practiceFacts,actual80.composedFeedback,80));
+assert.throws(()=>validateStage2(practiceFacts,{...actual80.composedFeedback,inviteText:"あ".repeat(81)},80),/INVITE_TEXT_OVER_80_CHARS/);
+assert.throws(()=>validateStage2(practiceFacts,{...actual80.composedFeedback,meaningText:"あ".repeat(81)},40),/MEANING_TEXT_OVER_80_CHARS/);
+assert.doesNotThrow(()=>validateStage2(practiceFacts,{...actual80.composedFeedback,inviteText:"あ".repeat(80)},80));
+const standard80Repair = await capFramed(practiceStandard,{...longerPlayer,inviteText:"あ".repeat(81),hexadAudit:null},80);
+assert(standard80Repair.adaptationLimits.includes("INVITE_TEXT_OVER_80_CHARS"));
+assert(!standard80Repair.adaptationLimits.includes("INVITE_TEXT_OVER_40_CHARS"));
+assert.equal(standard80Repair.composedFeedback.meaningText,longerPlayer.meaningText);
+await assert.rejects(()=>capFramed(practiceInput,{...longerPlayer,inviteText:"この解き直しで最終ミッションの実績の条件の一部を満たせます。"},80),
+  /HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+const standardFalseCredit = await capFramed(practiceStandard,{...longerPlayer,
+  inviteText:"この練習で実績の進捗が増えます。",hexadAudit:null},80);
+assert(standardFalseCredit.adaptationLimits.includes("INVITE_TEXT_CONTEXT_REWARD_NOT_PRACTICE_REWARD"));
+const corrected80Prompts:string[] = [];
+const corrected80 = await generateFeedbackV2(practiceInput,async(stage,prompt)=>{
+  if(stage==="frame") corrected80Prompts.push(prompt);
+  return {output:stage==="support"?practicePlan:stage==="compose"?practiceCommon
+    :corrected80Prompts.length===1?{...longerPlayer,inviteText:"あ".repeat(81)}
+    :{...longerPlayer,meaningText:"前の文を書き換えない想定です。"},
+    model:"scripted",responseId:"v42-invite-80-repair",usage:null};
+},undefined,undefined,undefined,{inviteMaxChars:80});
+assert.equal(corrected80.composedFeedback.meaningText,longerPlayer.meaningText);
+assert.equal(corrected80.composedFeedback.inviteText,longerInvite);
+assert(corrected80Prompts[1].includes("INVITE_TEXT_OVER_80_CHARS"));
+assert(corrected80Prompts[1].includes("45〜65字を目安"));
+const noRewardFacts = stage2Input(noRewardPractice,validateStage1(noRewardPractice,practicePlan,availableFeedbackCandidates(noRewardPractice)),
+  availableFeedbackCandidates(noRewardPractice));
+const noRewardFramePrompt = framePrompt(noRewardFacts,practiceCommon);
+assert(noRewardFramePrompt.includes("目指せる報酬を作らない"));
+assert(!noRewardFramePrompt.includes("具体的な報酬を目指す価値を優先"));
 const philInput = {...practiceInput,experimentV2:resolveHexadCondition("TOP_1",{...scores,Philanthropist:28},"Philanthropist")};
 const philAudit = {appliedTypes:["Philanthropist"],rationale:"構造回帰",slots:{meaning:["Philanthropist"],invite:["Philanthropist"]}};
 const goodPhil = {meaningText:"コードの流れを順に追う視点は、流れを見失った人への手がかりにもなります。",
@@ -670,7 +738,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v41 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v42 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
