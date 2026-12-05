@@ -115,7 +115,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v45: compact contextual reward outcomes with separate retrospective preparation.
 // v46: put the contextual Player earned-outcome language next to the output.
 // v47: prioritize verified app acquisition; distinguish observed learning gains.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v47";
+// v48: gate Player framing for direct, verified phase-completion rewards.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v48";
 export type InviteMaxChars = 40 | 80;
 export type FeedbackV2Options = { inviteMaxChars?: InviteMaxChars };
 export const DEFAULT_INVITE_MAX_CHARS: InviteMaxChars = 40;
@@ -705,6 +706,40 @@ function requiredFrameType(input: ReturnType<typeof stage2Input>) {
     ? input.hexadContext.type : null;
 }
 
+/** Scope to a next-phase recommendation, not browsing or selecting a target,
+ * a card already owned, or the separately disclosed practice-set context. */
+function directPhaseAcquisition(input: ReturnType<typeof stage2Input>) {
+  if (requiredFrameType(input) !== "Player") return [];
+  const action = input.approvedCandidates[0]?.action;
+  if (action?.kind !== "navigation" || action.actionId !== 23) return [];
+  return input.rewardContext.verifiedActionLinkedRewards.filter(r => !r.acquired && r.conditionCode.startsWith("PHASE_COMPLETED/"));
+}
+
+function describesDirectPhaseAcquisition(value: string, rewards: VerifiedActionLinkedReward[]): boolean {
+  if (!rewards.length) return false;
+  const text = value.normalize("NFKC");
+  return rewards.some(reward => {
+    const name = reward.rewardName.normalize("NFKC");
+    const namesReward = !!name && text.includes(name);
+    if (rewards.length > 1 && !namesReward) return false;
+    const wording = (namesReward ? text.replaceAll(name,"実績") : text).replace(/[「」『』]/gu,"");
+    const referencesFutureAward = /(?:実績|報酬|達成の証|クリアの証)(?:が|を)(?:獲得でき(?:る|ます)|得(?:られる|られます|る)|手に(?:入る|入ります|できる|できます)|付(?:く|きます))|(?:獲得できる|得られる|手に入る|手にできる)(?:実績|報酬|達成の証|クリアの証)/u;
+    const fulfillsSharedCondition = /条件を満た(?:すと|せば|して|したとき|した場合)/u;
+    const namesSharedCondition = /条件(?:どおり|通り)/u;
+    const qualifyingCompletion = /(?:クリア|完了)す(?:ると|れば)|(?:終え(?:ると|れば|て)|完了した先|クリアした先)/u;
+    const needsNoSolution = /解法例を見ず|解法例を見たクリアは対象外/u.test(reward.conditionText);
+    const namesNoSolution = /解法例(?:を見ず|を開かず|なし)/u.test(wording);
+    const falseQualifier = /必ず|解法例を(?:見ても|使っても|参考にしても|参照しても)|条件を満たさ(?:ず|なくても)|(?:完了|クリア)しなくても|(?:開く|始める|表示する|目標にする|進む|移動した|クリックした|着手した|入った)だけ/u;
+    const attributesAwardToOtherAction = /(?:解き直し|解き直す|問題集|復習|実績の閲覧|目標設定|移動|クリック|着手)(?:だけで|で|すれば|すると|を(?:行うと|終えると|見ると|解けば|解き終えれば))[、 ]?[^、。！？]{0,25}(?:実績|報酬|達成の証|クリアの証)(?:が|を)(?:得|獲得|手に|付)/u;
+    const unsourcedNoHint = /(?:ノーヒント|ヒント(?:なし|を使わず)|アルドに相談せず)/u.test(wording) &&
+      !/(?:ノーヒント|ヒント(?:なし|を使わず)|アルドに相談せず)/u.test(reward.conditionText);
+    const alreadyReceived = /(?:実績|報酬|達成の証|クリアの証)(?:が|を|は)[^、。！？]{0,10}(?:獲得済み|入手済み|獲得(?:した|しました|できた)(?!ら)|得(?:た(?!ら)|ました)|手に入れ(?:た(?!ら)|ました)|受賞(?:した|しました)(?!ら))/u;
+    return referencesFutureAward.test(wording) && !falseQualifier.test(wording) && !attributesAwardToOtherAction.test(wording)
+      && !unsourcedNoHint && !alreadyReceived.test(wording)
+      && (fulfillsSharedCondition.test(wording) || (qualifyingCompletion.test(wording) && (!needsNoSolution || namesNoSolution || namesSharedCondition.test(wording))));
+  });
+}
+
 export function framePrompt(input: ReturnType<typeof stage2Input>, common: CommonFeedback, repair?: { issues: string[]; keep: Partial<Record<keyof typeof FRAME_SLOT_FIELDS, string>> }, inviteMaxChars: InviteMaxChars = DEFAULT_INVITE_MAX_CHARS) {
   const personalized = input.hexadContext !== null;
   const required = requiredFrameType(input);
@@ -712,6 +747,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
   const contextReward = input.rewardContext.verifiedContextReward;
   const futureReward = input.rewardContext.verifiedActionLinkedRewards.some(r => !r.acquired);
   const ownedReward = input.rewardContext.verifiedActionLinkedRewards.some(r => r.acquired);
+  const phaseAcquisitions = directPhaseAcquisition(input);
   return [
     ...stage2Persona(input.condition),
     "最終段階。commonFeedbackは完成済みの文章であり、書き換えない。この文章に添える意味づけ（meaningText）と誘い（inviteText）の2つだけを作成する。",
@@ -751,10 +787,13 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
                 "共通通知に解法例の除外条件があるこの場合は「解法例を見ずに実装をクリアすれば、実績を獲得できます」のように書ける。他の獲得条件でこの例を流用しない。",
               ] : []),
             ] : []),
+            ...(phaseAcquisitions.length ? [
+              "この次のフェーズで条件を満たすと得られる、共通通知の実績を二欄それぞれに出す。名前または共通通知の実績と分かる表現で、条件を満たしたときの獲得結果を述べる。意味づけは、観測済みの判断を一つ言い、その獲得への準備と結びつける。誘いは、条件を満たして完了したときに得られる実績を、ひとつの短い文で示す。",
+            ] : []),
           ] : ownedReward ? [
             "共通通知で獲得済みと確認できる知識カードまたは実績の価値を示す。今回得たと断定できるのはこの回の記録がある場合だけ。誘いは、手元のカード等を使える価値を具体化し、新たに獲得できるとは書かない。",
           ] : [
-            "共通で確認できるアプリ内報酬がない場合、報酬や獲得物を作らない。意味づけで知識を得たと書けるのは、称賛・強みが示す観測済みの具体的な規則、見分け方、判断基準に限る。何が分かるようになったのかを一つ示し、未解決の問いを理解済みにしたり、一度の観測から技能の習得を断定したりしない。",
+            "共通で確認できるアプリ内報酬がない場合、報酬や獲得物を作らない。意味づけで知識を得たと書けるのは、称賛・強みが示す観測済みの具体的な規則、見分け方、判断基準に限る。何が分かるようになったのかを一つ示し、未解決の問いを理解済みにしたり、一度の観測から技能の習得を断定したりしない。正答が一度だけなら、その選択で何を見分けたかまでを述べ、新たに理解・習熟したとは書かない。",
             "誘いは、推薦された行動でどの具体的な知識や判断基準を得られる可能性があるかを示す。単に「手元に残る」「手応えを得る」「役に立つ」と置き換えない。学習で得る知識はカードや実績ではない。同じ言い切りや語尾を繰り返すのではなく、場面に自然な文を選ぶ。",
           ]),
           ...(contextReward ? [
@@ -781,6 +820,12 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
           ] : []),
           ...(required === "Player" && contextReward && repair.issues.includes("INVITE_PLAYER_CONTEXTUAL_ACQUISITION_REQUIRED") ? [
             `誘いの修正：「実績を目指そう」ではなく「『${contextReward.phaseName}』を完了すると、最終ミッションの実績を獲得できます」のように、別ミッションの獲得結果だけを短く述べる。すでに通った意味づけはそのまま返す。`,
+          ] : []),
+          ...(phaseAcquisitions.length && repair.issues.includes("MEANING_PLAYER_DIRECT_PHASE_PREPARATION_REQUIRED") ? [
+            "意味づけの修正：称賛・強みにある具体的な観測を一つ述べ、共通通知の条件を満たせば得られる実績への準備だとつなぐ。実績の目標や一般的な手応えだけで書き終えない。",
+          ] : []),
+          ...(phaseAcquisitions.length && repair.issues.includes("INVITE_PLAYER_DIRECT_PHASE_ACQUISITION_REQUIRED") ? [
+            "誘いの修正：共通通知の条件で次のフェーズを完了すると、何の実績・報酬を得られるかを一文で伝える。開く・始めるだけで手に入るとは書かず、合格した意味づけを維持する。",
           ] : []),
           ...(repair.issues.some(i => i.endsWith("_TEXT_GENERIC_MOTIVE")) ? [
             "TEXT_GENERIC_MOTIVEの欄は、今回の判断や処理を受けず一般的な手応え・確認にとどまっていた。記録にある具体的な対象を使い、タイプに固有の価値を言葉にする。機能名や決まり文句を足すだけで直したと判断しない。",
@@ -940,8 +985,9 @@ function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeo
         || (claimsAcquisition && !conditionalContextAward && !/(?:最終ミッション|最終課題)/u.test(compact)))
       return `${prefix}_TEXT_CONTEXT_REWARD_NOT_PRACTICE_REWARD`;
   }
+  const conditionalDirectAward = describesDirectPhaseAcquisition(compact,directPhaseAcquisition(input));
   if (claimsAcquisition && (
-    (!conditionalContextAward && (slot === "meaning" || !/条件(?:を(?:満た|確認)|の先)|達成す(?:れば|ると)|クリアす(?:れば|ると)/u.test(compact)))
+    (!conditionalContextAward && !conditionalDirectAward && (slot === "meaning" || !/条件(?:を(?:満た|確認)|の先)|達成す(?:れば|ると)|クリアす(?:れば|ると)/u.test(compact)))
     || /(?:すぐ|必ず|今回の(?:閲覧|設定)だけ)/u.test(compact)))
     return `${prefix}_TEXT_REWARD_GUARANTEE`;
   return null;
@@ -1043,6 +1089,16 @@ function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedb
       const preparation = /(?:準備|備え|土台|下地|に(?:生|活)か|に役立)/u.test(compact);
       if (!describesContextualAcquisition(compact, contextReward) || (slot === "meaning" && !preparation))
         return `${prefix}_PLAYER_CONTEXTUAL_ACQUISITION_REQUIRED`;
+    }
+    const directRewards = directPhaseAcquisition(input);
+    if (directRewards.length) {
+      const describesAward = describesDirectPhaseAcquisition(compact,directRewards);
+      const observedPreparation = /(?:できた|選べた|追えた|確認した|確かめた|判断した|区別した|説明した|答えた)/u.test(compact)
+        && /(?:準備|備え|土台|下地)/u.test(compact);
+      if (slot === "meaning" && (!describesAward || !observedPreparation))
+        return `${prefix}_PLAYER_DIRECT_PHASE_PREPARATION_REQUIRED`;
+      if (slot === "invite" && !describesAward)
+        return `${prefix}_PLAYER_DIRECT_PHASE_ACQUISITION_REQUIRED`;
     }
     const grounding = frameGroundingIssue(text, visibleFacts, activity);
     return grounding ? `${prefix}_${grounding}` : null;

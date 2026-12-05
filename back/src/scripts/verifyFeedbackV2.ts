@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v47");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v48");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -700,12 +700,58 @@ const directComposed={...directCommon,meaningText:"比較の判断は、実装�
   inviteText:"解法例を見ずに実装をクリアすれば、実績を獲得できます。",hexadAudit:playerAudit};
 assert.doesNotThrow(()=>validateStage2(directFacts,directComposed));
 assert.throws(()=>validateStage2(directFacts,{...directComposed,inviteText:"次のフェーズを開くだけで実績が手に入ります。"}),/INVITE_TEXT_REWARD_GUARANTEE/);
+const directPrep = {...directComposed,meaningText:"比較結果と残す範囲を対応づけて判断できたことは、条件を満たして実績を得るための準備になります。"};
+const initDirect = {...directPrep,meaningText:"比べる順番が分かったことは、次の実装への準備です。",inviteText:"家でも同じ判断を思い出せます。"};
+const directAttempts:string[] = [];
+const directRuntime = await generateFeedbackV2(directPlayer,async(stage,prompt)=>{
+  if(stage==="frame") directAttempts.push(prompt);
+  return {output:stage==="support" ? directPlan : stage==="compose" ? directCommon :
+      directAttempts.length===1 ? initDirect : directPrep,
+    model:"scripted",responseId:"v48-direct-acquisition",usage:null};
+});
+assert.equal(directAttempts.length,2);
+assert(directAttempts[1].includes("MEANING_PLAYER_DIRECT_PHASE_PREPARATION_REQUIRED"));
+assert(directAttempts[1].includes("INVITE_PLAYER_DIRECT_PHASE_ACQUISITION_REQUIRED"));
+assert.equal(directRuntime.composedFeedback.meaningText,directPrep.meaningText);
+assert.equal(directRuntime.composedFeedback.inviteText,directPrep.inviteText);
+assert.deepEqual(directRuntime.actionNotices,feedbackActionNotices(linkedRewardInput,chosenNext));
+assert.equal(directRuntime.selection.actionId,23);
+assert.equal(directRuntime.selection.targetId,targetPhase);
+for(const falseDirect of [
+  {...directPrep,meaningText:"比較の判断で、解法例を見ずに実装を完了する準備ができました。"},
+  {...directPrep,meaningText:"条件を満たして実績を得るための準備になります。"},
+  {...directPrep,inviteText:"フェーズを完了すると、必ず実績を獲得できます。"},
+  {...directPrep,inviteText:"解法例を見ても、クリアすれば実績を獲得できます。"},
+  {...directPrep,inviteText:"2問の解き直しで条件を満たせば実績を獲得できます。"},
+  {...directPrep,inviteText:"条件どおりに進むだけで実績を獲得できます。"},
+  {...directPrep,inviteText:"条件を満たすと、移動しただけで実績が得られます。"},
+  {...directPrep,inviteText:"解法例を参考にしても、条件を満たせば実績を獲得できます。"},
+  {...directPrep,meaningText:"比較を確認できて実績は獲得済みと分かり、条件を満たすと実績が得られる準備です。"},
+  {...directPrep,inviteText:"条件を満たすと解き直しだけで、実績が得られます。"},
+  {...directPrep,inviteText:"条件を満たして問題集を解き終えれば実績が得られます。"},
+  {...directPrep,inviteText:"ノーヒントで条件を満たせば、実績を獲得できます。"},
+
+]) {
+  await assert.rejects(()=>generateFeedbackV2(directPlayer,async stage=>({
+    output:stage==="support"?directPlan:stage==="compose"?directCommon:falseDirect,
+    model:"scripted",responseId:"v48-unqualified-result",usage:null,
+  })),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+}
+const standardDirect = {...directPlayer,experimentV2:standard.experimentV2};
+const standardsRuntime = await generateFeedbackV2(standardDirect,async stage=>({
+  output:stage==="support"?directPlan:stage==="compose"?directCommon:{...initDirect,hexadAudit:null},
+  model:"scripted",responseId:"v48-unchanged-standard",usage:null,
+}));
+assert.deepEqual(standardsRuntime.selection,directRuntime.selection);
+assert.deepEqual(standardsRuntime.actionNotices,directRuntime.actionNotices);
+assert.equal(standardsRuntime.composedFeedback.inviteText,initDirect.inviteText);
 const noRewardFacts = stage2Input(noRewardPractice,validateStage1(noRewardPractice,practicePlan,availableFeedbackCandidates(noRewardPractice)),
   availableFeedbackCandidates(noRewardPractice));
 const noRewardFramePrompt = framePrompt(noRewardFacts,practiceCommon);
 assert(noRewardFramePrompt.includes("共通で確認できるアプリ内報酬がない場合、報酬や獲得物を作らない"));
 assert(noRewardFramePrompt.includes("知識を得たと書けるのは、称賛・強みが示す観測済み"));
 assert(noRewardFramePrompt.includes("学習で得る知識はカードや実績ではない"));
+assert(noRewardFramePrompt.includes("正答が一度だけなら、その選択で何を見分けたかまで"));
 assert(!noRewardFramePrompt.includes("具体的な報酬を目指す価値を優先"));
 const philInput = {...practiceInput,experimentV2:resolveHexadCondition("TOP_1",{...scores,Philanthropist:28},"Philanthropist")};
 const philAudit = {appliedTypes:["Philanthropist"],rationale:"構造回帰",slots:{meaning:["Philanthropist"],invite:["Philanthropist"]}};
@@ -899,7 +945,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v47 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v48 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
