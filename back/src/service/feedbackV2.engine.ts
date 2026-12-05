@@ -217,15 +217,16 @@ const learningRules = (phaseTransitionRule: string) => [
   "relatedConceptHistoryは別課題の回答。共通規則だけを参照し、探索順序や難易度・習得を同一視しない。referencePostsは参考資料であり、学習者本人の理解の証拠ではない。記録なしと未取得を区別する。",
 ].join("\n");
 
-const llmRules = learningRules("フェーズ間は同一単元の行動に限り、観測に基づく具体的な学習支援を行う。");
+const llmRules = learningRules("すべての場面で、利用可能かつ教材に関連する候補だけが渡される。観測に基づく具体的な学習支援を選ぶ。");
 const stage2LearningRules = learningRules(
-  "同一単元に限るのは単元内のフェーズ移行です。単元を完了した後は、approvedCandidatesにある別単元を案内できます。いずれも観測に基づく具体的な学習支援を行います。",
+  "approvedCandidatesは、現在の学習に関連し、実行可能であることを確認済みの候補です。行動・対象・条件を変更せず、観測に基づく具体的な学習支援を行います。",
 );
 
 /** The registry is built from server-approved actions and targets, never by the LLM. */
 export function availableFeedbackCandidates(input: Input): ResolvedCandidate[] {
   const candidates: ResolvedCandidate[] = [];
   for (const action of input.actions) {
+    if (action.id === 15) continue; // Retired XP action, including historical snapshots.
     for (const target of input.targets[action.id] ?? []) {
       if (!action.targetIds.includes(target.id) ||
           !target.href.startsWith("/") || target.href.startsWith("//") || target.href.includes("\\")) continue;
@@ -239,14 +240,18 @@ export function availableFeedbackCandidates(input: Input): ResolvedCandidate[] {
       });
     }
   }
+  const inLearningPlayer = typeof obj(obj(input.learning).unit).id === "string";
   for (const capability of learningCapabilities) {
+    if (capability.id === "explain-reasoning" && !inLearningPlayer) continue;
+    const usesAldo = capability.id === "explain-reasoning";
     candidates.push({
       candidateId: "C" + (candidates.length + 1),
       action: { kind: "self_action", capabilityId: capability.id },
-      actionLabel: "この方法を試す",
-      targetName: capability.description,
-      learningContent: capability.description,
-      executionDescription: "画面遷移なしで実行できる",
+      actionLabel: usesAldo ? "アルドに相談する" : "頭の中で手順を追う",
+      targetName: usesAldo ? "AIのアルドへの相談" : capability.description,
+      learningContent: usesAldo ? "選んだ答えの理由、疑問や予想を自分で選んで整理し、AIのアルドに相談できる。" : capability.description,
+      executionDescription: usesAldo ? "相談パネルを開き、質問を送信する。実装中の送信は、その挑戦のノーヒント条件に影響する場合がある。" : "画面遷移なしで実行できる。実行の有無をシステムでは確認できない。",
+
     });
   }
   return candidates;
@@ -276,6 +281,12 @@ export function stage1Prompt(input: FeedbackV2Input, candidates: ResolvedCandida
     llmRules,
     ...COMMON_STAGE1_PERSONA,
     "candidateIdはavailableCandidates内の短い識別子をそのまま選ぶ。作ってはいけない。",
+    "次のフェーズも、観測からそのまま進むことが適切なら選んでよい。掲示板・実績・カード・アルドを無理に選ばない。次へ進むよりその候補が学習に役立つ理由を、本人の記録と結びつける。",
+    "掲示板の閲覧や返信は、投稿が今回の疑問や概念と具体的に関係し、参照・返信の観点がある場合に選ぶ。出された投稿の内容を本人の理解や他者が助けを求めている証拠にしない。",
+    "質問・エラー相談・メモは区別する。質問は記録から具体化できる疑問、エラー相談は実際の失敗と再現の観点、メモは共有に値する本人の具体的な規則や工夫を根拠に選ぶ。",
+    "アルドへの相談と頭の中で手順を追う行動を混同しない。相談を勧める場合だけ「アルドに相談する」を選び、本人の説明や実装に即した相談の観点を示す。相談をノーヒント条件と両立すると説明しない。",
+    "XPやレベルへの言及を推薦・支援理由に含めない。",
+
     ...STAGE1_GUIDANCE_RULES,
     JSON.stringify({
       evidenceSources: snapshot.evidenceSources,

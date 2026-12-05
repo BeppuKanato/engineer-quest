@@ -93,7 +93,9 @@ export function selectionGenerationSchema(personalized: boolean) {
 }
 
 export type Action = { id: number; label: string; purpose: string; condition: string; targetIds: string[] };
-export type Target = { id: string; href: string; name?: string; learningContent?: string };
+export type Target = { id: string; href: string; name?: string; learningContent?: string; facts?: {
+  achievement?: { conditionText: string; conditionCode: string; courseId: string | null; phaseKey: string | null; conditionUnitIds: string[]; acquired: boolean };
+} };
 /**
  * 分析段へ渡す大目標ブロック（Issue #368、実装仕様6章）。
  * 学習者が合意して確定した、現在アクティブな大目標1つだけを渡す。

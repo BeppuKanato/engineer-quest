@@ -1,10 +1,9 @@
 import { prepareEvidenceInput } from "./feedbackV1.evidence";
 import { aggregateConcepts, conceptDefinitions } from "./feedbackConcepts";
-import { deriveLevel } from "./profile.service";
 import { summarizeReaction } from "./feedbackV1.observation";
 import { prisma } from "../lib/prisma";
 import { AppError } from "../error/appError";
-import { getAchievementsByUser } from "./achievement.service";
+import { conditionLabel, getAchievementsByUser } from "./achievement.service";
 import { HEXAD_FEEDBACK_EXPERIMENT_KEY } from "./experimentAssignment.service";
 import { selectTop1, resolveHexadCondition, type HexadType, type HexadScores } from "./feedbackHexadConditions";
 import { evaluateBigGoal } from "./bigGoal.evaluate";
@@ -90,7 +89,7 @@ const definitions = [
   ["学習履歴を振り返る", "取り組みの振り返り・進捗の実感", "表示できる完了・提出・獲得履歴がある"],
   ["実績・進捗を確認する", "達成の意味の確認・次の見通しの形成", "獲得済みまたは非秘密の条件公開実績がある"],
   ["目標実績を設定する", "自分で目標を選ぶ・取り組みの方向付け", "未獲得・非秘密で現在の目標と異なる"],
-  ["XP・レベルを確認する", "学習に伴う進展の可視化・達成の実感", "本人のXPを表示可能"],
+  ["", "", ""], // Retired action 15: never reuse a stored action ID.
   ["作るの自己ベスト・提出状況を確認する", "応用課題への取り組みの振り返り", "開始済み課題がある"],
   ["関連する掲示板投稿を読む", "他者の視点・知識との接点を得る", "閲覧可能な公開投稿がある"],
   ["掲示板に質問する", "疑問の明確化・援助の要請", "質問フォームが利用可能。具体的疑問がある場合に推薦"],
@@ -127,6 +126,7 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
   // Set for the new-flow kinds; the phase event may name the next phase so the
   // "proceed" action (id 23) can be offered with a concrete target.
   let phaseEvent: { courseId: string; phaseKey: string; nextPhaseKey: string | null } | null = null;
+  let focalAnswerEvents: { eventType: string; payload: unknown }[] = [];
   if (kind === "mission") {
     // Mission completion events no longer exist; mission-kind feedback is redefined with the new flow.
     throw new AppError(404, "EVENT_NOT_FOUND", "Completion event not found");
@@ -143,6 +143,7 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     const allowedPhaseKeys=kind==="unit"?unitStages.map(p=>p.id):unitStages.slice(0,currentIndex+1).map(p=>p.id);
     const phaseRows=allCurrentPhaseRows.filter(p=>allowedPhaseKeys.includes(p.phaseKey));
     const answerEvents = await prisma.learningEvent.findMany({ where: { userId: user.id, courseId, phaseKey:{in:allowedPhaseKeys},serverTimestamp: { lte: cutoff }, eventType: { in: ["answer_attempt", "assessment_snapshot", "assessment_evidence_missing", "implementation_test_result", "hint_open", "implementation_level_select", "implementation_complete"] } } });
+    focalAnswerEvents = kind === "phase" ? answerEvents.filter(e => e.phaseKey === eventId.split(":")[1]) : answerEvents;
     const conceptSnapshot = aggregateConcepts(courseId, answerEvents, phaseRows, crypto.randomUUID());
     const phases = phaseRows.map(p => ({ id: p.phaseKey, status: p.status, summary: p.summary ?? null }));
     const phaseSequence = sequence(phaseRows.filter(p => p.completedAt).map(p => ({ id: p.phaseKey, type: "phase", at: p.completedAt ?? undefined })));
@@ -180,7 +181,7 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     prisma.createQuest.findMany({ where: { isPublished: true }, include: { attempts: { where: { userId: user.id }, select: { status: true, bestScore: true, code: true } }, relatedCourses: true, requirements: { select: { id: true, title: true, description: true, kind: true } } } }),
     prisma.knowledgeCard.findMany({ where: { isPublished: true, userKnowledgeCards: { some: { userId: user.id } } } }),
     prisma.achievement.findMany({ where: { OR: [{ isSecret: false }, { userAchievements: { some: { userId: user.id } } }] }, include: { userAchievements: { where: { userId: user.id }, select: { id: true } } } }),
-    kind==="phase"?Promise.resolve([]):prisma.questPost.findMany({ where: { visibility: "PUBLIC",createdAt:{lte:cutoff},...(kind==="unit"?{courseId:eventId}:{}) }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { comments: {where:{createdAt:{lte:cutoff}}, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } }),
+    eventCourseId ? prisma.questPost.findMany({ where: { visibility: "PUBLIC", createdAt: { lte: cutoff }, courseId: eventCourseId }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 8, include: { comments: { where: { createdAt: { lte: cutoff } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 3 } } }) : Promise.resolve([]),
     prisma.feedbackV1.findMany({ where: { userId: user.id, createdAt: { gte: assignment.assignedAt, lte: cutoff } }, orderBy: { createdAt: "asc" }, select: { id: true, result: true, interactions: true, status: true } }),
     prisma.unitLearningProgress.findMany({ where: { userId: user.id } }),
     prisma.phaseLearningProgress.findMany({ where: { userId: user.id } }),
@@ -199,54 +200,93 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
   const targets: Record<number, Target[]> = Object.fromEntries(definitions.map((_, i) => [i + 1, []]));
   // Human-readable, code-grounded target metadata is used by Stage1. URLs and
   // IDs remain authoritative; the model cannot invent destinations.
-  const add = (id: number, targetId: string, href: string, name?: string, learningContent?: string) =>
-    targets[id].push({ id: targetId, href, name:name??definitions[id-1][0], learningContent:learningContent??definitions[id-1][1] });
+  const add = (id: number, targetId: string, href: string, name?: string, learningContent?: string, facts?: Target["facts"]) =>
+    targets[id].push({ id: targetId, href, name:name??definitions[id-1][0], learningContent:learningContent??definitions[id-1][1], ...(facts ? { facts } : {}) });
   const describeUnit=(courseId:string)=>currentMaterialUnit(courseId)?.intro??"教材の説明は未登録。内容を推測して推薦しない。";
   const describePhase=(courseId:string,phaseKey:string)=>phaseLearningDescription(courseId,phaseKey)??"段階の具体的な内容は未登録。";
-  if (kind === "unit") {
-    for (const u of units) {
-      if (u.status === "NOT_STARTED") add(1, u.id, `/courses/roadmap/${encodeURIComponent(u.id)}`, u.title, describeUnit(u.id));
-      if (u.status === "IN_PROGRESS") add(2, u.id, `/courses/roadmap/${encodeURIComponent(u.id)}/learn`, u.title, describeUnit(u.id));
-      if (u.status === "COMPLETED") add(3, u.id, `/courses/roadmap/${encodeURIComponent(u.id)}`, u.title, describeUnit(u.id));
-    }
-    for (const p of allPhaseRows.filter(p => p.status === "COMPLETED")) {
-      const phaseLabel = conceptDefinitions.find(unit => unit.courseId === p.courseId)?.phases.find(x => x.id === p.phaseKey)?.formalName;
-      add(4, `${p.courseId}:${p.phaseKey}`, `/courses/roadmap/${encodeURIComponent(p.courseId)}/learn?phase=${encodeURIComponent(p.phaseKey)}`, phaseLabel, describePhase(p.courseId,p.phaseKey));
-    }
+  const relatedIds = new Set(eventCourseId ? [eventCourseId, ...relatedCourseIds(eventCourseId, conceptDefinitions)] : []);
+  const focalUnit = units.find(u => u.id === eventCourseId);
+  const allowedUnits = units.filter(u => relatedIds.has(u.id));
+  const learnHref = (courseId: string, phaseKey?: string | null) =>
+    `/courses/roadmap/${encodeURIComponent(courseId)}/learn${phaseKey ? `?phase=${encodeURIComponent(phaseKey)}` : ""}`;
+  for (const u of allowedUnits) {
+    if (u.id === eventCourseId) continue; // Existing unit actions don't replace the current phase controls.
+    if (u.status === "NOT_STARTED") add(1, u.id, `/courses/roadmap/${encodeURIComponent(u.id)}`, u.title, describeUnit(u.id));
+    if (u.status === "IN_PROGRESS") add(2, u.id, learnHref(u.id), u.title, describeUnit(u.id));
+    if (u.status === "COMPLETED") add(3, u.id, `/courses/roadmap/${encodeURIComponent(u.id)}`, u.title, describeUnit(u.id));
   }
-  if (kind === "phase" && phaseEvent) {
-    const visiblePhaseIds=new Set((record(learning).phases as {id:string}[]).map(p=>p.id));
-    for (const p of allPhaseRows.filter(p => p.courseId === phaseEvent.courseId && p.status === "COMPLETED"&&visiblePhaseIds.has(p.phaseKey))) {
-      const phaseLabel = conceptDefinitions.find(unit => unit.courseId === p.courseId)?.phases.find(x => x.id === p.phaseKey)?.formalName;
-      add(4, p.phaseKey, `/courses/roadmap/${encodeURIComponent(p.courseId)}/learn?phase=${encodeURIComponent(p.phaseKey)}`, phaseLabel, describePhase(p.courseId,p.phaseKey));
-    }
-    if (phaseEvent.nextPhaseKey) {
-      const phaseLabel = conceptDefinitions.find(unit => unit.courseId === phaseEvent.courseId)?.phases.find(x => x.id === phaseEvent.nextPhaseKey)?.formalName;
-      add(23, phaseEvent.nextPhaseKey, `/courses/roadmap/${encodeURIComponent(phaseEvent.courseId)}/learn?phase=${encodeURIComponent(phaseEvent.nextPhaseKey)}`, phaseLabel, describePhase(phaseEvent.courseId,phaseEvent.nextPhaseKey));
-    }
+  const visiblePhaseIds = phaseEvent ? new Set((record(learning).phases as { id: string }[]).map(p => p.id)) : null;
+  for (const p of allPhaseRows.filter(p => p.courseId === eventCourseId && p.status === "COMPLETED" && (!visiblePhaseIds || visiblePhaseIds.has(p.phaseKey)))) {
+    const phaseLabel = conceptDefinitions.find(unit => unit.courseId === p.courseId)?.phases.find(x => x.id === p.phaseKey)?.formalName;
+    if (phaseLabel) add(4, phaseEvent ? p.phaseKey : `${p.courseId}:${p.phaseKey}`, learnHref(p.courseId, p.phaseKey), phaseLabel, describePhase(p.courseId, p.phaseKey));
   }
+  if (phaseEvent?.nextPhaseKey) {
+    const next = phaseEvent.nextPhaseKey;
+    const phaseLabel = conceptDefinitions.find(unit => unit.courseId === phaseEvent.courseId)?.phases.find(x => x.id === next)?.formalName;
+    add(23, next, learnHref(phaseEvent.courseId, next), phaseLabel, describePhase(phaseEvent.courseId, next));
+  }
+  const implementation = conceptDefinitions.find(u => u.courseId === eventCourseId)?.phases.find(p => p.phase === 7);
+  if (eventCourseId && implementation && (phaseEvent?.nextPhaseKey === implementation.id || focalUnit?.status === "COMPLETED" || allPhaseRows.some(p => p.courseId === eventCourseId && p.phaseKey === implementation.id && ["IN_PROGRESS", "COMPLETED"].includes(p.status)))) {
+    // Don't offer the same route twice if normal progression already opens it.
+    if (!targets[23].some(t => t.id === implementation.id))
+      add(5, implementation.id, learnHref(eventCourseId, implementation.id), implementation.formalName, describePhase(eventCourseId, implementation.id));
+  }
+  const currentQuestId = record(record(learning).currentQuest).id;
   for (const q of quests) {
+    if (q.id !== currentQuestId && !q.relatedCourses.some(r => relatedIds.has(r.courseId))) continue;
     const a = q.attempts[0];
     const description=[q.description,q.scenario,...q.requirements.map(r=>r.description??r.title)].filter(Boolean).join("\n");
     add(!a ? 6 : a.status === "COMPLETED" ? 8 : 7, q.id, `/create/quests/${encodeURIComponent(q.id)}/work`,q.title,description);
     if (a) add(16, q.id, `/create/quests/${encodeURIComponent(q.id)}`,q.title,description);
-    if (a?.code) add(21, q.id, `/quest-board/new?category=WORK_SHARE&targetId=${encodeURIComponent(q.id)}&title=${encodeURIComponent(q.title)}`,q.title,description);
+    // The standalone post form does not hydrate saved work by targetId.
+    // Do not promise a shareable code attachment through an unsupported route.
   }
-  for (const card of cards) for (const id of [9, 10]) if (kind !== "phase" || card.courseId === phaseEvent?.courseId) add(id, card.id, `/knowledge-cards?cardId=${encodeURIComponent(card.id)}`, card.title, card.description);
-  if (cards.length) add(11, "collection", "/knowledge-cards");
-  add(12, "history", "/history"); // The authorized completion/submission itself is a history item.
+  const relevantCards = cards.filter(c => relatedIds.has(c.courseId));
+  for (const card of relevantCards) for (const id of [9, 10]) add(id, card.id, `/knowledge-cards?cardId=${encodeURIComponent(card.id)}`, card.title, card.description);
+  if (relevantCards.length) add(11, "collection", "/knowledge-cards", undefined, "今回の学習に関連する獲得済みの知識カードがある。");
+  add(12, "history", "/history");
   for (const a of achievements) {
-    const details=`${a.description} (condition: ${a.conditionType}/${a.conditionValue})`;
-    add(13, a.id, `/achievements?focus=${encodeURIComponent(a.id)}`,a.title,details);
-    if (!a.isSecret && !a.userAchievements.length && user.selectedTargetAchievementId !== a.id) add(14, a.id, `/achievements?focus=${encodeURIComponent(a.id)}`,a.title,details);
+    const directlyRelated = eventCourseId && (a.courseId === eventCourseId || a.conditionUnitIds?.includes(eventCourseId));
+    const questRelated = currentQuestId && a.createQuestId === currentQuestId;
+    if (!directlyRelated && !questRelated) continue;
+    // In a phase scene, a phase-scoped condition must refer to the active
+    // scene or the actual normal next scene, not an arbitrary future phase.
+    if (phaseEvent && a.phaseKey && a.phaseKey !== phaseEvent.phaseKey && a.phaseKey !== phaseEvent.nextPhaseKey) continue;
+    const acquired = a.userAchievements.length > 0;
+    const current = achievementProgress.groups.flatMap(g => g.achievements).find(p => p.id === a.id);
+    const conditionText = conditionLabel(a);
+    const facts: NonNullable<Target["facts"]> = { achievement: {
+      conditionText, conditionCode: `${a.conditionType}/${a.conditionValue}`, courseId: a.courseId, phaseKey: a.phaseKey,
+      conditionUnitIds: a.conditionUnitIds, acquired,
+    } };
+    const details = `${a.description}。条件：${conditionText}。状態：${acquired ? "獲得済み" : "未獲得"}。`;
+    add(13, a.id, `/achievements?focus=${encodeURIComponent(a.id)}`,a.title,details,facts);
+    if (!a.isSecret && !acquired && (!current || current.progress < current.goal) && user.selectedTargetAchievementId !== a.id)
+      add(14, a.id, `/achievements?focus=${encodeURIComponent(a.id)}`,a.title,details,facts);
   }
-  add(15, "profile", "/profile");
-  const unitPosts = kind === "unit" ? posts.filter(p => p.courseId === eventId) : posts;
-  for (const p of unitPosts) {
-    add(17, p.id, `/quest-board/${encodeURIComponent(p.id)}`,p.title,p.body);
-    if (p.userId !== user.id) add(22, p.id, `/quest-board/${encodeURIComponent(p.id)}#reply`,p.title,p.body);
+  for (const p of posts) {
+    if (p.courseId !== eventCourseId || p.visibility !== "PUBLIC") continue;
+    const context = p.body.slice(0, 500);
+    add(17, p.id, `/quest-board/${encodeURIComponent(p.id)}`,p.title,context);
+    if (p.userId !== user.id) add(22, p.id, `/quest-board/${encodeURIComponent(p.id)}#reply`,p.title,context);
   }
-  for (const [id, category] of [[18, "QUESTION"], [19, "ERROR_HELP"], [20, "MEMO"]] as const) add(id, category, `/quest-board/new?category=${category}`);
+  if (eventCourseId && focalUnit) {
+    const doubts = focalAnswerEvents.some(e => e.eventType === "answer_attempt" && record(e.payload).correct === false);
+    const error = focalAnswerEvents.filter(e => e.eventType === "implementation_test_result").at(-1);
+    const failedTest = Array.isArray(record(error?.payload).results) &&
+      (record(error?.payload).results as unknown[]).some(r => record(r).passed === false);
+    const explanations = await prisma.explanationResponse.findMany({
+      where: { userId: user.id, courseId: eventCourseId, ...(phaseEvent ? { askedPhaseKey: phaseEvent.phaseKey } : {}), createdAt: { lte: cutoff } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { id: true, promptId: true, askedPhaseKey: true, status: true, text: true, createdAt: true },
+    });
+    const latest = [...new Map(explanations.map(e => [e.promptId, e])).values()];
+    const post = (id: number, category: string, reason: string) =>
+      add(id, category, `/quest-board/new?category=${category}&courseId=${encodeURIComponent(eventCourseId)}`, undefined, reason);
+    if (doubts || latest.some(e => e.status === "DONT_KNOW")) post(18, "QUESTION", "誤答または分からないという回答がある。具体的な疑問を記録から示せる場合に限り質問として勧める。");
+    if (failedTest) post(19, "ERROR_HELP", "今回の実装の最新テストで不合格がある。出力や失敗条件を確認して相談する。");
+    if (latest.some(e => e.status === "ANSWERED" && e.text?.trim())) post(20, "MEMO", "今回の学習で自分の言葉による説明を記入した。共有できる具体的な工夫や規則が記録にある場合だけ勧める。");
+  }
   // 問題集（2026-12-04）: フィードバックの対象（フェーズ／単元の完了1回）ごとに
   // 1つ。完了時刻を含めた sourceKey で固定し、作り直しでも同じ問題集を出す。
   if ((kind === "phase" || kind === "unit") && completionAt) {
@@ -271,9 +311,7 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     }
   }
   const allActions: Action[] = definitions.map(([label, purpose, condition], i) => ({ id: i + 1, label, purpose, condition, targetIds: targets[i + 1].map(t => t.id) })).filter(a => a.targetIds.length);
-  // Phase-result feedback recommends only inside the learning flow: proceed,
-  // review a completed phase of this unit, or review with an acquired card.
-  const actions = kind === "phase" ? allActions.filter(a => [23, 4, 9, 24].includes(a.id)) : allActions;
+  const actions = allActions;
   const h = user.hexadResponse;
   const scores: HexadScores | null = h ? {
     Philanthropist: h.philanthropistScore, Socialiser: h.socialiserScore,
@@ -318,8 +356,8 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     history: historyView,
   } : {
     courses, units, quests: quests.map(({ attempts, id, title, description, scenario, requirements, relatedCourses }) => ({ id, title, description, scenario, requirements, relatedCourses, attempts: attempts.map(({ code, ...a }) => ({ ...a, hasSavedCode: Boolean(code) })) })), cards: cards.map(c => ({ ...withoutFields(c, ["createdAt", "updatedAt"]), acquired: true, viewed: history.some(h => h.interactions.some(i => i.type === "ARRIVED" && (i.data as Record<string, unknown>).targetId === c.id)) ? "observed_arrival" : "not_observed" })),
-    achievementProgress, achievements: achievements.map(({ userAchievements, ...a }) => ({ ...a, acquired: userAchievements.length > 0, isTarget: a.id === user.selectedTargetAchievementId })), experience: user.experience, level: deriveLevel(user.experience), legacyRecommendations: legacyCreateHistory.map(h => ({ ...h, targetId: "not_recorded", presentation: "not_observed", viewing: "not_observed", arrival: "not_observed" })),
-    posts: unitPosts.map(p => ({ id: p.id, category: p.category, title: p.title, body: p.body, code: p.code, courseId: p.courseId, isSelf: p.userId === user.id, comments: p.comments.map(c => ({ id: c.id, body: c.body, isSelf: c.userId === user.id })) })), history: historyView,
+    achievementProgress, achievements: achievements.map(({ userAchievements, ...a }) => ({ ...a, acquired: userAchievements.length > 0, isTarget: a.id === user.selectedTargetAchievementId })), legacyRecommendations: legacyCreateHistory.map(h => ({ ...h, targetId: "not_recorded", presentation: "not_observed", viewing: "not_observed", arrival: "not_observed" })),
+    posts: posts.map(p => ({ id: p.id, category: p.category, title: p.title, body: p.body, code: p.code, courseId: p.courseId, isSelf: p.userId === user.id, comments: p.comments.map(c => ({ id: c.id, body: c.body, isSelf: c.userId === user.id })) })), history: historyView,
   };
   if(kind==="phase"||kind==="unit") {
     learning=enrichLearningMaterials(learning);
@@ -343,9 +381,9 @@ export async function buildFeedbackV1Context(firebaseUid: string, kind: "mission
     const currentPhaseKey=kind==="phase"?eventId.split(":")[1]:null;
     const explanations=currentPhaseKey?buildFeedbackExplanations(currentPhaseKey,await prisma.explanationResponse.findMany({where:{userId:user.id,courseId,askedPhaseKey:currentPhaseKey,createdAt:{lte:cutoff}},orderBy:[{createdAt:"asc"},{id:"asc"}],select:{id:true,promptId:true,askedPhaseKey:true,status:true,text:true,createdAt:true}})):undefined;
     learning={...record(learning),...(aiConsultations?{aiConsultations}:{}),...(explanations?{explanations}:{}),relatedConceptHistory:related,relatedHistoryStatus:related.length?"observed":"no-related-answer-evidence",
-      referencePosts:kind==="unit"?unitPosts.map(p=>({id:p.id,courseId:p.courseId,title:p.title,body:p.body,code:p.code,
-        comments:p.comments.map(c=>({body:c.body})),role:"参考資料。本人の理解の証拠ではない。"})):[],
-      referencePostsStatus:kind!=="unit"?"excluded-during-unit":unitPosts.length?"available":"no-public-posts",
+      referencePosts: posts.map(p=>({id:p.id,courseId:p.courseId,title:p.title,body:p.body,code:p.code,
+        comments:p.comments.map(c=>({body:c.body})),role:"参考資料。本人の理解の証拠ではない。"})),
+      referencePostsStatus:posts.length?"available":"no-public-posts",
       capturedAt:cutoff.toISOString()};
   }
   const input = prepareEvidenceInput({ learning, targets, actions, hexad, state, bigGoal, stageGoals, experimentV2 });

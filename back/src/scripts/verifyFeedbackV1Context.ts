@@ -34,9 +34,9 @@ async function main() {
   let postQueries=0;
   db.questPost={findMany:async({where}:{where:{visibility:string;courseId:string;createdAt:{lte:Date}}})=>{
     postQueries++;assert.equal(where.visibility,"PUBLIC");assert.equal(where.courseId,courseId);assert(where.createdAt.lte instanceof Date);
-    return [{id:"public-reference",courseId,userId:"peer",category:"MEMO",title:"図の見直し方",body:"REFERENCE_BODY",code:null,comments:[{body:"REFERENCE_COMMENT"}]}];
+    return [{id:"public-reference",courseId,userId:"peer",category:"MEMO",visibility:"PUBLIC",title:"図の見直し方",body:"REFERENCE_BODY",code:null,comments:[{body:"REFERENCE_COMMENT"}]}];
   }};
-  (achievements as {getAchievementsByUser:unknown}).getAchievementsByUser=async()=>[];
+  (achievements as {getAchievementsByUser:unknown}).getAchievementsByUser=async()=>({groups:[]});
   (goals as {getActiveBigGoal:unknown}).getActiveBigGoal=async(userId:string)=>{
     assert.equal(userId,"owner");
     return {id:"owned-goal",userId,type:"UNIT_COMPLETION",params:{courseId},displayText:"単元を完了する",status:"ACTIVE",confirmedAt:null};
@@ -52,11 +52,15 @@ async function main() {
   }};
   const standard=await buildFeedbackV1Context("uid","phase",`${courseId}:bfs-check:bfs-code-mapping`);
   const materialLearning=standard.input.learning as {materialContext:{phases:unknown[]};relatedConceptHistory:unknown[];referencePosts:unknown[]};
-  assert.equal(postQueries,0,"phase feedback must not fetch board posts");
+  assert.equal(postQueries,1,"phase feedback fetches course-scoped public posts");
   assert.equal(materialLearning.materialContext.phases.length,7);
   assert.equal(materialLearning.relatedConceptHistory.length,1);
   assert.ok(!("aiConsultations" in materialLearning),"no consultations means the field itself is absent (input unchanged)");
-  assert.deepEqual(materialLearning.referencePosts,[]);
+  assert.equal(materialLearning.referencePosts.length,1);
+  assert.deepEqual(standard.input.targets[17].map(t=>t.id), ["public-reference"]);
+  assert.deepEqual(standard.input.targets[22].map(t=>t.id), ["public-reference"]);
+  assert.equal(standard.input.targets[19].length,0,"no implementation error support without failed tests");
+  assert.ok(!standard.input.actions.some(a=>a.id===15));
   assert(standard.input.evidenceSources?.some(e=>e.sourceId==="related-answer"));
   condition="PERSONALIZED";
   const personalized=await buildFeedbackV1Context("uid","phase",`${courseId}:bfs-check:bfs-code-mapping`);
@@ -81,7 +85,7 @@ async function main() {
   await assert.rejects(buildFeedbackV1Context("uid","phase",`${courseId}:bfs-check:bfs-implementation`),/Invalid next phase/);
   unitStatus="COMPLETED";recentlyClosed=true;
   const completed=await buildFeedbackV1Context("uid","unit",courseId);
-  assert.equal(postQueries,1);
+  assert.equal(postQueries,3);
   assert(JSON.stringify(completed.input.learning).includes("REFERENCE_BODY"));
   assert(completed.input.evidenceSources?.some(e=>e.sourceId==="reference-post:public-reference"));
   assert.equal(completed.input.bigGoal?.sourceId,"goal:closed-goal");
