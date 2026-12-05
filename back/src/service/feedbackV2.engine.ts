@@ -107,7 +107,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v37: make the verified reward reference explicit in Player invitations.
 // v38: distinguish helping a future learner from generic learning utility.
 // v39: optional use of verified game features; motif, not reward vocabulary.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v39";
+// v40: check interpersonal framing and give targeted short-invite correction.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v40";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -704,7 +705,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     "称賛から意味づけへは、今回の具体的な行動や判断を短く受けて、それが何に役立つかを伝える。称賛や強みを言い換えただけの文、新しい話題の付け足し、どの場面にも使える抽象的な文にしない。",
     "inviteText：推薦する行動の見出しになる一文（40字以内）。行動の中身はnextStepTextが担うので、その行動で何が分かる、確かめられる、試せるのかを具体的に伝える。行動や目標を繰り返すだけの指示にしない（例：「図の動きとコードを結びつけましょう」ではなく、事実が合えば「図で追えた順番が、コードのどこで決まるか分かります」）。",
     "価値は、framingまたはhexadContextの方向に沿い、今回の学習や承認済みの行動で確かめられる具体的な技能・考え方に結びつける。その場で可能な操作や実際に起きたことと、将来にもつながりうる価値とを区別し、後者を操作や成果として断定しない。",
-    "価値を伝えるための短い言い換えでも、観測された操作や順番は変えない。例えば、スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」と書く。幅優先探索ではキューに先に入れたものを先に取り出し、1を足す相手は現在のノードそのものではなくその距離である。距離の更新そのものがキューから取り出す順番を決めるとは書かない。手順や式を正確に保てないときは、共通本文の対象名（距離の更新など）を使い、手順を説明し直さない。取り組めば理解できる、必ず正解できる、これが唯一の書き方だ、とは保証しない。",
+    "価値を伝えるための短い言い換えでも、観測された操作や順番は変えない。例えば、スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」と書く。幅優先探索ではキューに先に入れたものを先に取り出し、1を足すのは「現在のノードの距離」であり、「ノードに1を足す」「距離を1足す相手がノードである」という書き方は疑問形でもしない。深さ優先探索で reversed(...) が隣を逆順に積む処理だと確認できるとき、逆順にするのはスタックへの追加であり、スタックから隣を「逆順に取り出す」と言い換えない。図・コードの方向や規則を共通本文で確認できないときは、新しい仕組みを加えず、既に示された処理だけに価値を結びつける。距離の更新そのものがキューから取り出す順番を決めるとは書かない。手順や式を正確に保てないときは、共通本文の対象名（距離の更新など）を使い、手順を説明し直さない。取り組めば理解できる、必ず正解できる、これが唯一の書き方だ、とは保証しない。",
     "誘いは、推薦理由や次の目標をそのまま言い換えず、すでに伝えた情報から、その一歩で得られる価値を具体的に一つ示す。複数の取り組みの一部に触れる場合は、推薦全体がその一部だけであるように見せない。",
     "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧とexpectedPracticeにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧にあっても、学習者が共通本文か共通通知で既に知れる事実だけを使う。自分の着眼点を持つ価値と、教材のモードや手順を選べるという機能の事実を区別する。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、expectedPracticeにあることだけを使う。",
     "意味づけで他者への貢献を述べる場合も、すでにできた基礎は称賛・強みで観測された判断に限る。改善欄にあるつまずきに対し、本人が確かめた・説明できた・教えられるなどと先回りしない。誘いでは、次に理解が深まれば同じ点につまずく人への手がかりにもなりうる、と可能性を示せる。",
@@ -727,13 +728,19 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
           "Philanthropistの各欄を単独で読んでも、何の学習上の判断が、同じ点で困る別の学習者などの理解をどう助けうるかが分かるようにする。「疑問を解く手がかり」だけでは誰のためか不明なので、援助を受けうる人を文の中で示す。実際の相手の存在・交流・助けた結果は断定しない。",
         ] : []),
         ...(required === "Player" ? [
-          "Playerで残すのは、何を得て手元に残せるか、次に何が増えて今後も持ち帰れるかという具体的な価値である。対象は共通本文にある個別の着眼点・判断手順・成果に結びつける。確認済みの実績やカードは任意で使ってよいが、なくても表現できる。単に手応えや一般的な有用性を述べたり、未記録の獲得物や実績上の進捗に見せたりしない。",
+          "Playerで残すのは、何を得て手元に残せるか、次に何が増えて今後も持ち帰れるかという具体的な価値である。共通本文から、具体的な判断手順・見分け方・成果のいずれか一つを選び、どんな場面で使える何が残るかを明示する。「次にも使える見方」「見分ける手がかり」と呼び替えるだけでは、持ち帰る中身がない。何を基準にどの判断ができるのか、またはどの操作をどう見つけられるのかを、その処理の名前とともに具体化する。共通で確認済みの実績やカードが今回の学びと自然に結びつくなら、その実在する成果・準備を使えるが、必須ではない。単に手応えや一般的な有用性を述べたり、未記録の獲得物や実績上の進捗に見せたりしない。",
         ] : []),
         ...(required === "Socialiser" ? [
-          "Socialiserでは、同じ場面を見た別の学習者がどこを手がかりにするか、自分との違いをどう読み取れるかという対等な相互理解を各欄に出す。単なる別解の発見や、相手を助ける一方向の価値ではない。会話・投稿の存在が共通で確認されない場面では、他の見方に出会ったときの可能性として示す。",
+          "Socialiserでは、同じ場面を見た別の学習者がどこを手がかりにするか、自分との違いをどう読み取れるかという対等な相互理解を各欄に出す。単なる別解の発見や、相手を助ける一方向の価値ではない。各欄を単独で読んで、別の学習者など誰の視点なのかが分かるようにする。「別の見方」「別の着眼点」だけだと本人の別解とも読める。会話・投稿の存在が共通で確認されない場面では、他の人の見方に出会ったときの可能性として示す。",
         ] : []),
         ...(repair ? [
           "前回の検証項目：" + repair.issues.join("、") + "。指摘された欄を、指定タイプの動機づけを保ったまま直す。文が長い・複数ある場合は、価値の中心を残して一文にまとめる。括弧や引用の内側の句読点は外側の文を終えない。根拠のない情報は削り、共通本文・推薦・条件は変えない。",
+          ...(repair.issues.includes("INVITE_TEXT_OVER_40_CHARS") ? [
+            "誘いだけは25〜35字を目安に、一つの具体的な価値だけを一文で返す。前置き、行動や教材名の繰り返し、二つ目の利点を削り、指定タイプの価値は残す。",
+          ] : []),
+          ...(repair.issues.some(i => i.endsWith("_SOCIALISER_PEER_PERSPECTIVE_REQUIRED")) ? [
+            "SOCIALISER_PEER_PERSPECTIVE_REQUIREDの欄には、別の学習者の視点・判断と自分の理解の関係が見えなかった。誰の見方かを示して対等な比較・相互理解に結び、実際に会話や交流をした、または行うよう求める文にはしない。",
+          ] : []),
           ...(repair.issues.some(i => i.endsWith("_TEXT_GENERIC_MOTIVE")) ? [
             "TEXT_GENERIC_MOTIVEの欄は、今回の判断や処理を受けず一般的な手応え・確認にとどまっていた。記録にある具体的な対象を使い、タイプに固有の価値を言葉にする。機能名や決まり文句を足すだけで直したと判断しない。",
           ] : []),
@@ -914,8 +921,16 @@ function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedb
     // Intended as a lexical presence check, not verification of a peer
     // or proof of motivational quality. A hypothetical beneficiary counts.
     if (requiredFrameType(input) === "Philanthropist"
-        && !/(?:誰か|他(?:の人|者|の学習者)|別の学習者|相手|仲間|初学者|学び始めた人|同級生|後輩|(?:迷|困|つまず|悩|見失|学んでい|学習してい|間違えた|取り組む|分からない|わからない)[^。！？、]{0,10}人)/u.test(compact))
+        && !/(?:誰か|他(?:の人|者|の学習者)|別の学習者|相手|仲間|初学者|学び始めた人|同級生|後輩|[うるた]人(?:に|へ|が|の|を|も)|(?:迷|困|つまず|悩|見失|学んでい|学習してい|間違えた|取り組む|分からない|わからない)[^。！？、]{0,10}人)/u.test(compact))
       return `${prefix}_PHILANTHROPIST_BENEFICIARY_REQUIRED`;
+    if (requiredFrameType(input) === "Socialiser") {
+      // A lexical proxy for interpersonal perspective, not an inference
+      // that any other person or exchange actually exists.
+      const peer = /(?:他の(?:人|学習者)|他者|他人|別の(?:人|学習者)|相手|仲間|同級生|受講者同士|学習者同士)/u;
+      const perspective = /(?:見方|視点|着眼点|捉え方|考え|判断|意見|比べ|照らし|違い|相互理解|共通点|受け止め)/u;
+      if (!peer.test(compact) || !perspective.test(compact))
+        return `${prefix}_SOCIALISER_PEER_PERSPECTIVE_REQUIRED`;
+    }
     // Reject only observed stock neutral forms across the single-type arms.
     // Wording outside these examples is not proof of a particular motive.
     if (requiredFrameType(input) && /^(?:今回の手応えが次の確認につながります|応用問題をやり切った経験が、次の課題にも進んでみようと思える手応えにつながります|[0-9一二三]+つの処理を確かめて、次の実装への手応えに|できたところを確かめられます|今回の取り組みが(?:次の|今後の)(?:学習|確認|復習)に役立ちます|次の取り組みで理解を深められます|自分のペースで学びを進められます)[。.!！]?$/u.test(compact))

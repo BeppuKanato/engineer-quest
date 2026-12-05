@@ -55,7 +55,7 @@ export type ResearchFeedbackCondition = "STANDARD" | "TOP_1" | "ROULETTE" | "MUL
 // v20 (2026-12-03): Player only. Rewards in rewardContext are future rewards;
 // v19 output claimed them as already obtained.
 // v23: motive-specific, grounded transfer without requiring a game feature.
-export const HEXAD_DEFINITION_VERSION = "hexad-framing-ja-2026-12-v29";
+export const HEXAD_DEFINITION_VERSION = "hexad-framing-ja-2026-12-v30";
 /** STANDARD framing: one learning value shared by every learner. */
 export const COMMON_VALUE_FRAMING = [
   "すべての学習者に共通の価値づけを使う。",
@@ -89,7 +89,7 @@ export const HEXAD_FRAMING_BLOCKS: Record<HexadType, string> = {
 
     Socialiser: [
       "この学習者は、同じ立場・対等な仲間と「ここどう思った？」「なるほど！」と語り合い、共感や議論を通じてつながることに動機づけられる傾向がある。「教える・説明する」ではなく「対等な対話・意見交換」を軸にする。",
-      "・意味づけ（meaningText、80字以内）：今回確かめた考え方が、別の人の見方や異なる着眼点を理解・比較するうえでどんなよりどころになるかを、共通本文の具体的な判断に即して示す。実際に意見を交わしたかどうかとは区別する。",
+      "・意味づけ（meaningText、80字以内）：今回確かめた考え方が、別の人の見方や異なる着眼点を理解・比較するうえでどんなよりどころになるかを、共通本文の具体的な判断に即して示す。単なる別解ではなく、誰の見方を理解する助けかを文の中に示す。実際に意見を交わしたかどうかとは区別する。",
       "・誘い（inviteText、40字以内）：承認済みの行動から得られる具体的な観点が、同じ場面を見た他の学習者の着眼点と、自分の見方との違いを読み解く基準になるなら、その対等な価値を示す。公開投稿などで実際に他者の視点に触れられると言うのは、共通本文にその導線がある場合だけ。教える価値に置き換えず、一人で学ぶことを否定しない。",
     ].join("\n"),
 

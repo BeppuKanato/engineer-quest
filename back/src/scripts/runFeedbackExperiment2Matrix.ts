@@ -195,9 +195,11 @@ function scriptCall(scene: Scene): V2LlmCall {
     const output=stage==="support" ? support : stage==="compose" ? compose : {
       meaningText:profile==="Player" ? "集めた知識カードで探索の手順を振り返れるようになりました。"
         : profile==="Philanthropist" ? "確認した探索の順序は、取り出し順に迷う人の助けにもなります。"
+        : profile==="Socialiser" ? "探索の順序を追えたことで、他の学習者の考えと比べる手がかりができました。"
         : "探索の手順を振り返る手がかりになりました。",
       inviteText:profile==="Player" ? "手元の知識カードで探索の順序を確かめよう。"
         : profile==="Philanthropist" ? "探索の順序が分かれば、同じところで迷う人の助けになります。"
+        : profile==="Socialiser" ? "探索の順序から、別の学習者との着眼点の違いを読み解けます。"
         : "次の場面で探索の順序を確かめよう。",
       hexadAudit:profile==="STANDARD" || !profile ? null : {appliedTypes:[profile],rationale:"構造だけを確認する自動テスト用の値です。",slots:{meaning:[profile],invite:[profile]}},
     };
@@ -209,7 +211,7 @@ function scriptCall(scene: Scene): V2LlmCall {
 // decision so model variability cannot hide a failure on that recommendation.
 async function loadSupportReplay(path: string, scene: Scene) {
   const manifest = z.object({
-    mode: z.literal("LIVE_PROVIDER"),
+    mode: z.enum(["LIVE_PROVIDER", "LIVE_PROVIDER_DIAGNOSTIC"]),
     stage1: z.literal(FEEDBACK_V2_STAGE1_PROMPT_VERSION),
     scenes: z.array(z.object({ caseId: z.string(), planningKey: z.string() })),
   }).parse(JSON.parse(await readFile(join(dirname(path), "manifest.json"), "utf8")));
@@ -217,9 +219,9 @@ async function loadSupportReplay(path: string, scene: Scene) {
   assert.equal(matching.length, 1, "Replay manifest must identify this scene once");
   assert.equal(matching[0].planningKey, feedbackPlanningKey(scene.input), "Replay input or candidates changed");
   const report = z.object({
-    mode: z.literal("LIVE_PROVIDER"), caseId: z.literal(scene.caseId),
+    mode: z.literal(manifest.mode), caseId: z.literal(scene.caseId),
     courseId: z.literal(scene.courseId), phaseKey: z.literal(scene.phaseKey), dataSource: z.literal("USER_PROVIDED_SNAPSHOT"),
-    plan: supportPlanSchema,
+    plan: supportPlanSchema, profiles: z.array(z.unknown()).length(6), failures: z.array(z.unknown()).length(0).optional(),
     recommendation: z.object({ candidateId: z.string(), actionId: z.number(), targetId: z.string().nullable() }),
     calls: z.array(z.object({ stage: z.string(), model: z.string(), responseId: z.string() })),
   }).parse(JSON.parse(await readFile(path, "utf8")));
