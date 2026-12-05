@@ -305,7 +305,10 @@ export function stage1Prompt(input: FeedbackV2Input, candidates: ResolvedCandida
 /** Cached support/common outputs belong to the entire original problem and
  * candidate registry, not just a positional ID like C1. */
 export function feedbackPlanningKey(input: FeedbackV2Input): string {
-  return createHash("sha256").update(stage1Prompt(input, availableFeedbackCandidates(input))).digest("hex");
+  const candidates = availableFeedbackCandidates(input);
+  return createHash("sha256").update(stage1Prompt(input, candidates))
+    .update(JSON.stringify(candidates.map(({ candidateId, action, targetFacts }) => ({ candidateId, action, targetFacts }))))
+    .digest("hex");
 }
 
 export function validateStage1(input: FeedbackV2Input, output: SupportPlanResult, candidates: ResolvedCandidate[]) {

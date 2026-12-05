@@ -215,7 +215,7 @@ const standardFacts=stage2Input(standard,validateStage1(standard,plan,candidates
 assert.equal(standardFacts.hexadContext,null);
 assert.equal(stage2Prompt(standardFacts), commonPrompt, "compose prompt must be identical across conditions");
 assert.equal(feedbackPlanningKey(base), feedbackPlanningKey(standard), "cache key cannot depend on profile");
-assert.notEqual(feedbackPlanningKey(base), feedbackPlanningKey({ ...base, targets: {4:[{id:"different",href:"/other"}]} }), "same positional candidate ID cannot carry stale target");
+assert.notEqual(feedbackPlanningKey(base), feedbackPlanningKey({ ...base, targets: {4:[{...base.targets[4][0],href:"/other"}]} }), "same positional candidate ID cannot carry stale target");
 const standardFrame = framePrompt(standardFacts, common);
 assert(standardFrame.includes("すべての学習者に共通の価値づけ"));
 assert(!standardFrame.includes("【特性に合わせた調整】") && !standardFrame.includes("Achiever"));
