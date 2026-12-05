@@ -50,7 +50,7 @@ export async function generateExperiment2Variants(
   for (const r of roulette) {
     const before = calls.length;
     const attempts: Array<{ attempt: number; issues: string[] }> = [];
-    const b = await generateFeedbackV2(r.input, tracked, async raw => {
+    const b: Awaited<ReturnType<typeof generateFeedbackV2>> = await generateFeedbackV2(r.input, tracked, async raw => {
       const entry = raw as { stage: string; attempt?: number; issues?: unknown[] };
       if (entry.stage === "frame-adaptation-incomplete" && typeof entry.attempt === "number") {
         attempts.push({ attempt: entry.attempt, issues: (entry.issues ?? []).filter(
