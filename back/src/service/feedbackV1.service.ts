@@ -3,7 +3,7 @@ import { prisma } from "../lib/prisma";
 import { AppError } from "../error/appError";
 import { buildFeedbackV1Context } from "./feedbackV1.context";
 import { generate, validateSelection, type Input } from "./feedbackV1.engine";
-import { generateFeedbackV2, feedbackPlanningKey, supportPlanSchema, commonFeedbackSchema, FEEDBACK_V2_STAGE1_PROMPT_VERSION, FEEDBACK_V2_PROMPT_VERSION, type CommonFeedback, type FeedbackV2Input, type SupportPlanResult } from "./feedbackV2.engine";
+import { generateFeedbackV2, feedbackActionNotices, feedbackPlanningKey, feedbackSupportKey, supportPlanSchema, commonFeedbackSchema, FEEDBACK_V2_STAGE1_PROMPT_VERSION, FEEDBACK_V2_PROMPT_VERSION, type CommonFeedback, type FeedbackV2Input, type SupportPlanResult } from "./feedbackV2.engine";
 import { enqueueFeedbackTask, tasksEnabled, type FeedbackTaskPayload } from "./feedbackV1.tasks";
 const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v));
 /** Only a fully validated plan from this same feedback event and prompt version
@@ -27,14 +27,14 @@ async function reusableStage1(feedbackId: string, planningKey: string): Promise<
   const parsed = supportPlanSchema.safeParse(audit.plan);
   return parsed.success ? parsed.data : undefined;
 }
-async function reusableCommon(feedbackId: string, planningKey: string): Promise<CommonFeedback | undefined> {
+async function reusableCommon(feedbackId: string, planningKey: string, plan: SupportPlanResult): Promise<CommonFeedback | undefined> {
   const record = await prisma.feedbackV1Call.findFirst({
     where: { feedbackId, data: { path: ["stage"], equals: "common-text-validated" } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { data: true },
   });
   const entry = record?.data;
-  if (!entry || typeof entry !== "object" || Array.isArray(entry) || entry.promptVersion !== FEEDBACK_V2_PROMPT_VERSION || entry.planningKey !== planningKey) return undefined;
+  if (!entry || typeof entry !== "object" || Array.isArray(entry) || entry.promptVersion !== FEEDBACK_V2_PROMPT_VERSION || entry.planningKey !== planningKey || entry.supportKey !== feedbackSupportKey(plan)) return undefined;
   const parsed = commonFeedbackSchema.safeParse(entry.common);
   return parsed.success ? parsed.data : undefined;
 }
@@ -48,7 +48,7 @@ const generateForExperiment = async (
     const v2Input = input as FeedbackV2Input;
     const key = feedbackPlanningKey(v2Input);
     const previous = feedbackId ? await reusableStage1(feedbackId, key) : undefined;
-    return generateFeedbackV2(v2Input, undefined, log, previous, previous && feedbackId ? await reusableCommon(feedbackId, key) : undefined);
+    return generateFeedbackV2(v2Input, undefined, log, previous, previous && feedbackId ? await reusableCommon(feedbackId, key, previous) : undefined);
   }
   return generator(input, undefined, log);
 };
@@ -66,6 +66,10 @@ function validateGeneratedSelection(input: Input, result: Awaited<ReturnType<typ
             JSON.stringify(after?.facts?.achievement, ["conditionText","conditionCode","courseId","phaseKey","conditionUnitIds","acquired"]))
           throw new Error("TARGET_NOT_AVAILABLE: recommendation facts changed");
       }
+    }
+    const seenNotices = (result as {actionNotices?:string[]}).actionNotices;
+    if (seenNotices && JSON.stringify(seenNotices) !== JSON.stringify(feedbackActionNotices(input,result.selection))) {
+      throw new Error("TARGET_NOT_AVAILABLE: common notices changed");
     }
     // Keep short, code-issued candidate IDs in the UI even after refreshing URL availability.
     composed.recommendations.forEach((candidate, i) => {

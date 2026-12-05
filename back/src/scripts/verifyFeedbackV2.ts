@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { resolveHexadCondition, type HexadScores } from "../service/feedbackHexadConditions";
 import {
-  availableFeedbackCandidates, feedbackPlanningKey, stage1Prompt, stage2Input, stage2Prompt,
+  availableFeedbackCandidates, feedbackActionNotices, feedbackPlanningKey, feedbackSupportKey, stage1Prompt, stage2Input, stage2Prompt,
   validateStage1, validateStage2, framePrompt, commonFeedbackSchema, generateFeedbackV2, supportPlanSchema, composedFeedbackSchema, adaptationLimits,
   FEEDBACK_V2_PROMPT_VERSION, FEEDBACK_V2_STAGE1_PROMPT_VERSION,
   type FeedbackV2Input, type SupportPlanResult, type ComposedFeedbackResult,
@@ -216,6 +216,20 @@ assert.equal(standardFacts.hexadContext,null);
 assert.equal(stage2Prompt(standardFacts), commonPrompt, "compose prompt must be identical across conditions");
 assert.equal(feedbackPlanningKey(base), feedbackPlanningKey(standard), "cache key cannot depend on profile");
 assert.notEqual(feedbackPlanningKey(base), feedbackPlanningKey({ ...base, targets: {4:[{...base.targets[4][0],href:"/other"}]} }), "same positional candidate ID cannot carry stale target");
+assert.notEqual(feedbackSupportKey(plan), feedbackSupportKey({ ...plan, approvedCandidates:[{...plan.approvedCandidates[0],educationalReason:"新しい支援理由"}] }));
+const unitId="unit-bfs";
+const targetPhase="bfs-implementation";
+const rewardFact={conditionText:"解法例を見ずに実装を終える",conditionCode:"PHASE_COMPLETED/null",courseId:unitId,phaseKey:targetPhase,conditionUnitIds:[],acquired:false};
+const linkedRewardInput:FeedbackV2Input={...base,learning:{unit:{id:unitId,title:"幅優先探索",status:"IN_PROGRESS"}},
+  actions:[{id:23,label:"次へ",purpose:"進む",condition:"次がある",targetIds:[targetPhase]}],
+  targets:{23:[{id:targetPhase,href:"/courses/roadmap/unit-bfs/learn?phase=bfs-implementation"}],
+    13:[{id:"verified",href:"/achievements?focus=verified",name:"実装達成",facts:{achievement:rewardFact}}]},
+};
+const chosenNext={actionId:23,targetId:targetPhase,capabilityId:null};
+assert(feedbackActionNotices(linkedRewardInput,chosenNext).some(x=>x.includes("解法例を見ずに")));
+const changedNotice={...linkedRewardInput,targets:{...linkedRewardInput.targets,13:[{...linkedRewardInput.targets[13][0],
+  facts:{achievement:{...rewardFact,acquired:true}}}]}};
+assert.deepEqual(feedbackActionNotices(changedNotice,chosenNext),[],"updated collateral reward must invalidate the previous next-phase notice");
 const standardFrame = framePrompt(standardFacts, common);
 assert(standardFrame.includes("すべての学習者に共通の価値づけ"));
 assert(!standardFrame.includes("【特性に合わせた調整】") && !standardFrame.includes("Achiever"));

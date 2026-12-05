@@ -302,6 +302,10 @@ export function stage1Prompt(input: FeedbackV2Input, candidates: ResolvedCandida
   ].join("\n");
 }
 
+export function feedbackSupportKey(plan: SupportPlanResult): string {
+  return createHash("sha256").update(JSON.stringify(supportPlanSchema.parse(plan))).digest("hex");
+}
+
 /** Cached support/common outputs belong to the entire original problem and
  * candidate registry, not just a positional ID like C1. */
 export function feedbackPlanningKey(input: FeedbackV2Input): string {
@@ -388,8 +392,8 @@ export type VerifiedActionLinkedReward = {
 /** A reward can be mentioned only when its exact target/condition is frozen
  * and disclosed in the common output; never infer from names or owned totals. */
 export function buildRewardContext(
-  input: FeedbackV2Input,
-  validated: ReturnType<typeof validateStage1>,
+  input: Input,
+  validated: Pick<SupportPlanResult, "approvedCandidates">,
   all: ResolvedCandidate[],
 ): { verifiedActionLinkedRewards: VerifiedActionLinkedReward[]; status: "provided" | "not-provided" } {
   const candidate = all.find(c => c.candidateId === validated.approvedCandidates[0]?.candidateId);
@@ -421,13 +425,30 @@ const ALDO_CAVEAT = "アルドはAIです。実装中に相談を送信すると
 
 /** Material learner-visible facts are attached to the shared educational
  * reason by code, never offered only to a personalized frame. */
-function discloseActionFacts(input: ReturnType<typeof stage2Input>): string[] {
-  const action = input.approvedCandidates[0]?.action;
-  const disclosures = input.rewardContext.verifiedActionLinkedRewards.map(r =>
+function disclosuresFor(rewards: VerifiedActionLinkedReward[], action: ResolvedCandidate["action"] | undefined): string[] {
+  const disclosures = rewards.map(r =>
     r.conditionCode === "OWNED_CARD" ? `獲得済みの知識カード「${r.rewardName}」を見られます。`
       : `実績「${r.rewardName}」（${r.acquired ? "獲得済み" : "未獲得"}）の条件：${r.conditionText}。`);
   if (action?.kind === "self_action" && action.capabilityId === "explain-reasoning") disclosures.push(ALDO_CAVEAT);
-  return disclosures;
+  return disclosures.sort((a,b)=>a.localeCompare(b,"ja"));
+}
+
+function discloseActionFacts(input: ReturnType<typeof stage2Input>): string[] {
+  const action = input.approvedCandidates[0]?.action;
+  // Navigation URLs are deliberately stripped from compose/framing input.
+  return disclosuresFor(input.rewardContext.verifiedActionLinkedRewards, action?.kind === "self_action" ? action : undefined);
+}
+
+/** Rebuild only the code-owned notices for the selected action, against a fresh
+ * snapshot. The fresh candidate's short ID may have shifted. */
+export function feedbackActionNotices(input: Input, selected: Pick<Selection,"actionId"|"targetId"|"capabilityId">) {
+  const candidates = availableFeedbackCandidates(input);
+  const candidate = candidates.find(c => c.action.kind === "navigation"
+    ? c.action.actionId === selected.actionId && c.action.targetId === selected.targetId
+    : c.action.capabilityId === selected.capabilityId);
+  if (!candidate) return [];
+  const plan = { approvedCandidates: [{candidateId:candidate.candidateId,educationalReason:"",expectedPractice:"",evidenceIds:[]}] };
+  return disclosuresFor(buildRewardContext(input,plan,candidates).verifiedActionLinkedRewards,candidate.action);
 }
 
 /** Affordance facts shared by both arms; codes record verified affordances
@@ -810,7 +831,7 @@ export async function generateFeedbackV2(
   // Validate the common text as a STANDARD result BEFORE it can be frozen.
   validateStage2({ ...compositionInput, condition: "STANDARD", hexadContext: null },
     { ...common, meaningText: "-", inviteText: "-", hexadAudit: null });
-  await log(validatedCommon ? { stage: "common-text-reused", promptVersion: FEEDBACK_V2_PROMPT_VERSION } : { stage: "common-text-validated", promptVersion: FEEDBACK_V2_PROMPT_VERSION, planningKey, common });
+  await log(validatedCommon ? { stage: "common-text-reused", promptVersion: FEEDBACK_V2_PROMPT_VERSION } : { stage: "common-text-validated", promptVersion: FEEDBACK_V2_PROMPT_VERSION, planningKey, supportKey: feedbackSupportKey(supported), common });
   const rawSlots = framedSlotsSchema.parse(await run("frame", framePrompt(compositionInput, common), framedSlotsSchema));
   const { slots, limits } = repairFrame(compositionInput, common, rawSlots);
   const composed = validateStage2(compositionInput, composedFeedbackSchema.parse({ ...common, ...slots }));
