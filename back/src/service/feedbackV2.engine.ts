@@ -113,7 +113,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v43: require reward-directed meaning when the separate contextual reward is verified.
 // v44: focus contextual Player frames on the separate conditional acquisition.
 // v45: compact contextual reward outcomes with separate retrospective preparation.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v45";
+// v46: put the contextual Player earned-outcome language next to the output.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v46";
 export type InviteMaxChars = 40 | 80;
 export type FeedbackV2Options = { inviteMaxChars?: InviteMaxChars };
 export const DEFAULT_INVITE_MAX_CHARS: InviteMaxChars = 40;
@@ -748,7 +749,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
             "共通で確認できる未獲得報酬がなければ、目指せる報酬を作らない。所持済みの対象の再利用か、記録された具体的な判断を何として持ち越せるかに絞り、一般的な学習上の利点だけを報酬の代わりにしない。獲得型の価値づけを根拠づけにくい場合に、対象を作って埋めない。",
           ]),
           ...(contextReward ? [
-            "この場面のPlayerでは共通通知の別ミッションで得られる実績を価値の中心にし、持ち帰れる知識を別の報酬として扱わない。意味づけは、称賛や強みにある具体的な学びを、別ミッションの獲得に向けた準備として伝える。例：確認できた判断は、実績が得られる最終ミッションへの準備になります。",
+            "この場面のPlayerでは共通通知の別ミッションで得られる実績を価値の中心にし、持ち帰れる知識を別の報酬として扱わない。意味づけは、称賛か強みに実際に書かれている一つの判断を起点に、別ミッションで報酬が得られることを明記し、その判断を獲得への準備として位置づける。",
             "誘いは、別ミッションで何を得られるかを短く伝える。例：最終ミッションをクリアした先に、獲得できる実績があります。実際の実績名でも、その実績だと分かる自然な呼び方でもよい。詳しい条件と解き直しの指示は共通表示済みなので繰り返さず、別ミッションへの移動を指示しない。この問題集には獲得・条件達成・進捗加算はない。",
           ] : []),
         ] : []),
@@ -766,8 +767,11 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
           ...(repair.issues.some(i => i.endsWith("_SOCIALISER_PEER_PERSPECTIVE_REQUIRED")) ? [
             "SOCIALISER_PEER_PERSPECTIVE_REQUIREDの欄には、別の学習者の視点・判断と自分の理解の関係が見えなかった。誰の見方かを示して対等な比較・相互理解に結び、実際に会話や交流をした、または行うよう求める文にはしない。",
           ] : []),
-          ...(contextReward && repair.issues.some(i => i.endsWith("_PLAYER_CONTEXTUAL_ACQUISITION_REQUIRED")) ? [
-            "Playerの修正：共通通知の報酬が得られるのは別の最終ミッション。誘いはその獲得結果だけを短く、意味づけは観測済みの学びがその準備になる形で書く。解き直しの指示や条件の詳細は繰り返さない。共有済みの対象：" + JSON.stringify(contextReward.rewardName) + "。",
+          ...(required === "Player" && contextReward && repair.issues.includes("MEANING_PLAYER_CONTEXTUAL_ACQUISITION_REQUIRED") ? [
+            `意味づけの修正：「実績を目指す準備」「報酬を狙う準備」で止めない。先に書いた観測済みの判断は維持し、「実績が手に入る『${contextReward.phaseName}』への準備」の形で、完了すると何が得られるかを明記する。すでに通った誘いはそのまま返す。`,
+          ] : []),
+          ...(required === "Player" && contextReward && repair.issues.includes("INVITE_PLAYER_CONTEXTUAL_ACQUISITION_REQUIRED") ? [
+            `誘いの修正：「実績を目指そう」ではなく「『${contextReward.phaseName}』を完了すると、最終ミッションの実績を獲得できます」のように、別ミッションの獲得結果だけを短く述べる。すでに通った意味づけはそのまま返す。`,
           ] : []),
           ...(repair.issues.some(i => i.endsWith("_TEXT_GENERIC_MOTIVE")) ? [
             "TEXT_GENERIC_MOTIVEの欄は、今回の判断や処理を受けず一般的な手応え・確認にとどまっていた。記録にある具体的な対象を使い、タイプに固有の価値を言葉にする。機能名や決まり文句を足すだけで直したと判断しない。",
@@ -779,6 +783,9 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
         ] : []),
       ] : ["単一タイプ条件では指定されたタイプ以外を記録しない。適応が難しいスロットは一般的な学習価値を伝え、監査を空配列にしてrationaleに理由を書く。"]),
     ] : ["hexadAuditはnullとする。"]),
+    ...(required === "Player" && contextReward ? [
+      `出力直前のPlayer確認：意味づけは「称賛・強みに書かれた実際の判断一つ ＋ 実績が手に入る『${contextReward.phaseName}』への準備」の一文。誘いは「その別ミッションを終えると何を獲得できるか」の一文。「目指す」「狙う」だけでは、どちらの欄も獲得結果を述べたことにならない。報酬をすでに得た・この問題集で得られるとは書かない。`,
+    ] : []),
     JSON.stringify({
       commonFeedback: common,
       sharedActionNotices: discloseActionFacts(input),

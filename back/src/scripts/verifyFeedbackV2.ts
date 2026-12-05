@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v45");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v46");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -620,6 +620,27 @@ const observedMeaningAccepted = await capFramed(practiceInput,{...playerPrep,mea
 assert.equal(observedMeaningAccepted.composedFeedback.meaningText,observedRetrospective);
 const observedWrongGoal = "処理の順番と距離0の結果を確かめたことは、別の最終ミッションで『最終ミッションクリア』を目指す準備にもなります。";
 await assert.rejects(()=>capFramed(practiceInput,{...playerPrep,meaningText:observedWrongGoal},40),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+const laterGoalOnly = "処理の順序と距離0の結果を確かめたことが、『自分で実装』を終えて最終ミッションの実績を目指す準備になります。";
+const acceptedLiveInvite = "『自分で実装』を完了すると、最終ミッションの実績を獲得できます。";
+const meaningRepairPrompts:string[] = [];
+const rewrittenMeaning = await generateFeedbackV2(practiceInput,async(stage,prompt)=>{
+  if(stage==="frame") meaningRepairPrompts.push(prompt);
+  return {output:stage==="support" ? practicePlan : stage==="compose" ? practiceCommon
+    : meaningRepairPrompts.length===1 ? {...playerPrep,meaningText:laterGoalOnly,inviteText:acceptedLiveInvite}
+    : {...playerPrep,meaningText:observedRetrospective,inviteText:"維持すべき誘いを上書きしたという想定です。"},
+    model:"scripted",responseId:"v46-slot-specific-repair",usage:null};
+});
+assert.equal(rewrittenMeaning.composedFeedback.meaningText,observedRetrospective);
+assert.equal(rewrittenMeaning.composedFeedback.inviteText,acceptedLiveInvite);
+assert.equal(meaningRepairPrompts.length,2);
+assert(meaningRepairPrompts[1].includes("MEANING_PLAYER_CONTEXTUAL_ACQUISITION_REQUIRED"));
+assert(meaningRepairPrompts[1].includes("意味づけの修正"));
+assert(meaningRepairPrompts[1].includes("実績が手に入る『自分で実装』への準備"));
+assert(!meaningRepairPrompts[1].includes("誘いの修正"));
+assert(meaningRepairPrompts[1].includes(acceptedLiveInvite));
+assert.equal(meaningRepairPrompts[0].split("\n").at(-1),meaningRepairPrompts[1].split("\n").at(-1));
+assert(meaningRepairPrompts[0].split("\n").at(-2)?.startsWith("出力直前のPlayer確認"));
+assert(!capPrompts[2][2].includes("出力直前のPlayer確認"));
 const unsupportedPracticeAward = "最終ミッションの達成報酬に備えますが、解き直しだけで実績が付きます。";
 await assert.rejects(()=>capFramed(practiceInput,{...playerPrep,inviteText:unsupportedPracticeAward},80),
   /HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
@@ -844,7 +865,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v45 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v46 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
