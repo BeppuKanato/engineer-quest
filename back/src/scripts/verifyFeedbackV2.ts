@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v44");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v45");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -512,7 +512,7 @@ assert(capPrompts.every(x=>x[0]===capPrompts[0][0] && x[1]===capPrompts[0][1]));
 for (const [i,cap] of [40,80,40,80].entries()) {
   assert(capPrompts[i][2].includes(`上限${cap}字`));
   assert(!capPrompts[i][2].includes(`inviteText、${cap===40?80:40}字以内`));
-  assert.equal(capPrompts[i][2].includes("条件を満たした先で手にできるものを価値の中心"),i<2);
+  assert.equal(capPrompts[i][2].includes("誘いは、別ミッションで何を得られるかを短く伝える"),i<2);
 }
 assert.equal(capPrompts[0][2].split("\n").at(-1),capPrompts[1][2].split("\n").at(-1));
 assert.throws(()=>validateStage2(practiceFacts,actual80.composedFeedback,40),/INVITE_TEXT_OVER_40_CHARS/);
@@ -601,6 +601,52 @@ assert(standardReverseReceipt.adaptationLimits.includes("INVITE_TEXT_CONTEXT_REW
 const ordinaryStandardInvite = "クリアしなくても、解き直しで考え方を確認できます。";
 const ordinaryStandard = await capFramed(practiceStandard,{...playerPrep,inviteText:ordinaryStandardInvite,hexadAudit:null},40);
 assert.equal(ordinaryStandard.composedFeedback.inviteText,ordinaryStandardInvite);
+for (const shortInvite of [
+  "最終ミッションをクリアした先に、獲得できる実績があります。",
+  "最終ミッションで手にできる実績があります。",
+  "クリアで実績が付く最終ミッションに備え、2問で処理を見直せます。",
+  "条件を満たすと実績が付く最終ミッションに備え、誤答を見直せます。",
+  "最終ミッションの達成報酬に備え、2問で誤答を見直せます。",
+]) {
+  assert([...shortInvite].length<=40);
+  const accepted = await capFramed(practiceInput,{...playerPrep,inviteText:shortInvite},40);
+  assert.equal(accepted.composedFeedback.inviteText,shortInvite);
+}
+const retrospective = "コードを順に並べられたことは、条件を満たせば実績が付く最終ミッションへの準備になります。";
+const acceptedMeaning = await capFramed(practiceInput,{...playerPrep,meaningText:retrospective},40);
+assert.equal(acceptedMeaning.composedFeedback.meaningText,retrospective);
+const observedRetrospective = "処理の順と距離0の結果を選べたことは、『自分で実装』を終えて『最終ミッションクリア』を得るための準備にもなります。";
+const observedMeaningAccepted = await capFramed(practiceInput,{...playerPrep,meaningText:observedRetrospective},40);
+assert.equal(observedMeaningAccepted.composedFeedback.meaningText,observedRetrospective);
+const observedWrongGoal = "処理の順番と距離0の結果を確かめたことは、別の最終ミッションで『最終ミッションクリア』を目指す準備にもなります。";
+await assert.rejects(()=>capFramed(practiceInput,{...playerPrep,meaningText:observedWrongGoal},40),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+const unsupportedPracticeAward = "最終ミッションの達成報酬に備えますが、解き直しだけで実績が付きます。";
+await assert.rejects(()=>capFramed(practiceInput,{...playerPrep,inviteText:unsupportedPracticeAward},80),
+  /HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+const falseOwnAward = await capFramed(practiceStandard,{...playerPrep,inviteText:unsupportedPracticeAward,hexadAudit:null},80);
+assert(falseOwnAward.adaptationLimits.includes("INVITE_TEXT_CONTEXT_REWARD_NOT_PRACTICE_REWARD"));
+assert(!capPrompts[0][2].includes("Playerで残すのは"));
+for (const [falseClaim,reason] of [
+  ["最終ミッションの達成報酬に備え、2問を解けば実績が付きます。","MEANING_TEXT_CONTEXT_REWARD_NOT_PRACTICE_REWARD"],
+  ["実績が得られる最終ミッションに備えた結果、もう実績が付きました。","MEANING_TEXT_CONTEXT_REWARD_ALREADY_AWARDED"],
+]) {
+  const negativeAlias = await capFramed(practiceStandard,{...playerPrep,meaningText:falseClaim,hexadAudit:null},80);
+  assert(negativeAlias.adaptationLimits.includes(reason));
+  assert.notEqual(negativeAlias.composedFeedback.meaningText,falseClaim);
+}
+for (const falseDenial of [
+  "最終ミッションをクリアすると実績が得られない。",
+  "最終ミッションでは実績が付かない。",
+  "最終ミッションで得られる実績はありません。",
+  "『自分で実装』では実績を獲得できません。",
+]) {
+  await assert.rejects(()=>capFramed(practiceInput,{...playerPrep,inviteText:falseDenial},40),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+  const neutralDenial = await capFramed(practiceStandard,{...playerPrep,inviteText:falseDenial,hexadAudit:null},40);
+  assert(neutralDenial.adaptationLimits.includes("INVITE_TEXT_CONTEXT_REWARD_CONDITION_CONTRADICTION"));
+}
+const truePracticeDenial = "この問題集では実績が得られません。";
+const allowedDenial = await capFramed(practiceStandard,{...playerPrep,inviteText:truePracticeDenial,hexadAudit:null},40);
+assert.equal(allowedDenial.composedFeedback.inviteText,truePracticeDenial);
 const noRewardFacts = stage2Input(noRewardPractice,validateStage1(noRewardPractice,practicePlan,availableFeedbackCandidates(noRewardPractice)),
   availableFeedbackCandidates(noRewardPractice));
 const noRewardFramePrompt = framePrompt(noRewardFacts,practiceCommon);
@@ -798,7 +844,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v44 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v45 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });

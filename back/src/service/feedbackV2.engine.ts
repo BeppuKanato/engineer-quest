@@ -112,7 +112,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v42: matched 40/80-character invitation profiles; keep 40 until the pilot is reviewed.
 // v43: require reward-directed meaning when the separate contextual reward is verified.
 // v44: focus contextual Player frames on the separate conditional acquisition.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v44";
+// v45: compact contextual reward outcomes with separate retrospective preparation.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v45";
 export type InviteMaxChars = 40 | 80;
 export type FeedbackV2Options = { inviteMaxChars?: InviteMaxChars };
 export const DEFAULT_INVITE_MAX_CHARS: InviteMaxChars = 40;
@@ -738,14 +739,17 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
           "Philanthropistの各欄を単独で読んでも、何の学習上の判断が、同じ点で困る別の学習者などの理解をどう助けうるかが分かるようにする。「疑問を解く手がかり」だけでは誰のためか不明なので、援助を受けうる人を文の中で示す。実際の相手の存在・交流・助けた結果は断定しない。",
         ] : []),
         ...(required === "Player" ? [
-          "Playerで残すのは、何を得て手元に残せるか、次に何が増えて今後も持ち帰れるかという具体的な価値である。共通本文から、具体的な判断手順・見分け方・成果のいずれか一つを選び、どんな場面で使える何が残るかを明示する。「次にも使える見方」「見分ける手がかり」と呼び替えるだけでは、持ち帰る中身がない。何を基準にどの判断ができるのか、またはその後も使える判断の仕方を一つだけ具体化する。次に行う作業を列挙したり、見つける箇所を二つ並べたりせず、作業のあと自分に何が残るかを伝える。共通で確認済みの実績やカードが今回の学びと自然に結びつくなら、その実在する成果・準備を使えるが、必須ではない。単に手応えや一般的な有用性を述べたり、未記録の獲得物や実績上の進捗に見せたりしない。",
+          ...(!contextReward ? [
+            "Playerで残すのは、何を得て手元に残せるか、次に何が増えて今後も持ち帰れるかという具体的な価値である。共通本文から、具体的な判断手順・見分け方・成果のいずれか一つを選び、どんな場面で使える何が残るかを明示する。「次にも使える見方」「見分ける手がかり」と呼び替えるだけでは、持ち帰る中身がない。何を基準にどの判断ができるのか、またはその後も使える判断の仕方を一つだけ具体化する。次に行う作業を列挙したり、見つける箇所を二つ並べたりせず、作業のあと自分に何が残るかを伝える。共通で確認済みの実績やカードが今回の学びと自然に結びつくなら、その実在する成果・準備を使えるが、必須ではない。単に手応えや一般的な有用性を述べたり、未記録の獲得物や実績上の進捗に見せたりしない。",
+          ] : []),
           ...(contextReward ? [] : futureReward ? [
             "今回は共通で確認済みの未獲得報酬がある。自然につながるなら、共通通知の条件を満たすことで何が手に入るかを価値の中心にする。意味づけは、すでに確認できた学びが獲得へのどんな準備になったか。誘いは推薦された行動と条件を満たした先にある報酬との関係を示す。推薦ボタンで確認や目標設定をすることと、実際に条件を達成して獲得することを区別する。",
           ] : [
             "共通で確認できる未獲得報酬がなければ、目指せる報酬を作らない。所持済みの対象の再利用か、記録された具体的な判断を何として持ち越せるかに絞り、一般的な学習上の利点だけを報酬の代わりにしない。獲得型の価値づけを根拠づけにくい場合に、対象を作って埋めない。",
           ]),
           ...(contextReward ? [
-            "この問題集には報酬はないが、共通で明示された別ミッションの報酬がある。二欄それぞれで、別の最終ミッションを共通通知の条件どおりに完了すると何が得られるかを具体的に示す。報酬は実際の名前でも、通知にある対象だと分かる自然な呼び方でもよい。誘いを短くする場合は「実績を獲得できる最終ミッションに備え、間違えた問題を解き直しましょう。」のように獲得先を明示できる。細かな条件は共通通知で既に示しているので逐語的な繰り返しは不要で、条件を変えたり消したりする説明はしない。「目指す」「実績への準備」だけで終えず、条件を満たした先で手にできるものを価値の中心にする。終えた学びは獲得に向けた準備、解き直しは次の準備にとどまり、どちらも獲得条件の達成、進捗の加算、報酬の獲得には当たらない。",
+            "この場面のPlayerでは共通通知の別ミッションで得られる実績を価値の中心にし、持ち帰れる知識を別の報酬として扱わない。意味づけは、称賛や強みにある具体的な学びを、別ミッションの獲得に向けた準備として伝える。例：確認できた判断は、実績が得られる最終ミッションへの準備になります。",
+            "誘いは、別ミッションで何を得られるかを短く伝える。例：最終ミッションをクリアした先に、獲得できる実績があります。実際の実績名でも、その実績だと分かる自然な呼び方でもよい。詳しい条件と解き直しの指示は共通表示済みなので繰り返さず、別ミッションへの移動を指示しない。この問題集には獲得・条件達成・進捗加算はない。",
           ] : []),
         ] : []),
         ...(required === "Socialiser" ? [
@@ -763,7 +767,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
             "SOCIALISER_PEER_PERSPECTIVE_REQUIREDの欄には、別の学習者の視点・判断と自分の理解の関係が見えなかった。誰の見方かを示して対等な比較・相互理解に結び、実際に会話や交流をした、または行うよう求める文にはしない。",
           ] : []),
           ...(contextReward && repair.issues.some(i => i.endsWith("_PLAYER_CONTEXTUAL_ACQUISITION_REQUIRED")) ? [
-            "PLAYER_CONTEXTUAL_ACQUISITION_REQUIREDの欄は、別の最終ミッションで条件を満たして何を得られるかが不明だった。共通通知の獲得条件と得られるものを一文に結び、元の学びや解き直しは準備とだけ述べる。共有済みの対象：" + JSON.stringify(contextReward.rewardName) + "。実績の条件や推薦先は変えない。",
+            "Playerの修正：共通通知の報酬が得られるのは別の最終ミッション。誘いはその獲得結果だけを短く、意味づけは観測済みの学びがその準備になる形で書く。解き直しの指示や条件の詳細は繰り返さない。共有済みの対象：" + JSON.stringify(contextReward.rewardName) + "。",
           ] : []),
           ...(repair.issues.some(i => i.endsWith("_TEXT_GENERIC_MOTIVE")) ? [
             "TEXT_GENERIC_MOTIVEの欄は、今回の判断や処理を受けず一般的な手応え・確認にとどまっていた。記録にある具体的な対象を使い、タイプに固有の価値を言葉にする。機能名や決まり文句を足すだけで直したと判断しない。",
@@ -812,15 +816,21 @@ function describesContextualAcquisition(text: string, reward: VerifiedContextRew
   const title = reward.rewardName.normalize("NFKC");
   const noTitle = text.replaceAll(title, "実績").replace(/[「」『』]/gu, "");
   const phaseName = reward.phaseName.normalize("NFKC");
+  // A disclosed phase name can express the same separate action; the
+  // achievement title has already been masked above and cannot do so.
+  const namedMission = phaseName && phaseName !== title ? noTitle.replaceAll(phaseName,"最終ミッション") : noTitle;
   const qualifier = /(?:条件(?:どおり|通り|を満た)|解法例(?:なし|を(?:見|使)(?:ず|ない)|を開かず))/u;
   const completed = /(?:終え|終わ|やり切|完了|クリア)/u;
   const identifiable = text.includes(title) || /(?:実績|報酬|クリアの証|達成の証)/u.test(text);
   if (!identifiable) return false;
   // A short relative clause explicitly attaches the potential award to the
   // final mission. The verified shared notice still supplies the exact rule.
-  const awardBeforeMission = /(?:実績|報酬|クリアの証|達成の証)(?:を|が)(?:得られる|獲得できる|手に入る|手にできる|入手できる|もらえる)(?:別の)?(?:最終ミッション|最終課題)(?:に(?:備え|向け)|への(?:準備|土台))/u;
-  if (awardBeforeMission.test(noTitle)) return true;
-
+  const awardBeforeMission = /(?:実績|報酬|クリアの証|達成の証)(?:を|が)(?:得られる|獲得できる|手に入る|手にできる|入手できる|もらえる|付く|つく)(?:別の)?(?:最終ミッション|最終課題)(?:に(?:備え|向け)|への(?:準備|土台)|を(?:条件どおり|クリア|完了))/u;
+  if (awardBeforeMission.test(namedMission)) return true;
+  // Permit a compact source–outcome clause; shared notice supplies exact
+  // qualification. Do not let the name of the award stand in for the source.
+  const missionBeforeAward = /(?:最終ミッション|最終課題)(?:の(?:達成報酬|クリア報酬|クリアの証|達成の証)|(?:では?|を(?:終え|完了|クリア)[^。！？]{0,9})[、 ]?(?:先に|ときに)?[^。！？、]{0,4}(?:(?:得られる|獲得できる|手にできる|手に入る|受け取れる|もらえる)(?:実績|報酬|クリアの証|達成の証)|(?:実績|報酬|クリアの証|達成の証)(?:が|を)(?:得られ(?:る|ます)|得る|獲得でき(?:る|ます)|手に(?:入る|入ります|できる|できます)|受け取れ(?:る|ます)|もらえ(?:る|ます)|付(?:く|きます)|つ(?:く|きます))))/u;
+  if (missionBeforeAward.test(namedMission)) return true;
   // The separate action and condition should precede the possible award,
   // rather than attaching eligibility to practice and listing the mission later.
   return [...noTitle.matchAll(/(?:得(?:られ|る)|手に(?:入|でき)|獲得(?:でき|する)|入手(?:でき|する)|受け取|もらえ)/gu)]
@@ -860,7 +870,7 @@ function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeo
   const rewards = contextual ? [...linkedRewards, contextual] : linkedRewards;
   const namedMaterial = "(?:実績|バッジ|知識カード|報酬|獲得物|クリアの証|達成の証)";
   const acquisition = "(?:獲得(?:でき|し|する|すれ|を目指)|手に(?:入|でき)|増え|解除|開放|もら|得ら)";
-  const acquires = contextual ? `(?:${acquisition}|得る|手にする|入手(?:でき|する))` : acquisition;
+  const acquires = contextual ? `(?:${acquisition}|得る|手にする|入手(?:でき|する)|受け取|付[くき]|つ[くき])` : acquisition;
   const claimsAcquisition = new RegExp(`${namedMaterial}.{0,16}${acquires}|${acquires}.{0,12}${namedMaterial}`, "u").test(compact);
   // "Already acquired card" is a material fact, not a promise of a reward.
   const mentionsCardAcquisition = /知識カード.{0,14}(?:獲得でき|手に入|増え|得ら)|(?:新たに|新しい).{0,8}知識カード.{0,14}(?:獲得|得)/u.test(compact);
@@ -886,17 +896,30 @@ function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeo
     return `${prefix}_TEXT_UNVERIFIED_REWARD_REFERENCE`;
   const conditionalContextAward = !!contextual && describesContextualAcquisition(compact, contextual);
   if (contextual) {
+    const denialOnlyForPractice = /^(?:この)?(?:問題集|解き直し|復習|練習)(?:だけ)?では?(?:実績|報酬|クリアの証|達成の証)(?:が|を)(?:得られません|獲得できません|受け取れません|付きません|つきません)[。.]?$/u;
+    if (denialOnlyForPractice.test(compact)) return null;
+    const normalizedMission = contextual.phaseName.normalize("NFKC");
+    const withMission = normalizedMission && normalizedMission !== contextual.rewardName.normalize("NFKC")
+      ? compact.replaceAll(normalizedMission,"最終ミッション") : compact;
+    const confirmedAwardNegated = [...withMission.matchAll(/(?:得られ(?:ない|ません)|獲得でき(?:ない|ません)|受け取れ(?:ない|ません)|(?:付|つ)(?:かない|きません)|(?:実績|報酬|クリアの証|達成の証)(?:は|が)(?:ない|ありません))/gu)].some(match => {
+      const prefixText = withMission.slice(Math.max(0,(match.index ?? 0)-44),match.index);
+      const missionAt = Math.max(prefixText.lastIndexOf("最終ミッション"),prefixText.lastIndexOf("最終課題"));
+      const practiceAt = [...prefixText.matchAll(/(?:問題集|解き直し|復習|練習)/gu)].at(-1)?.index ?? -1;
+      return missionAt > practiceAt;
+    });
+    if (confirmedAwardNegated) return `${prefix}_TEXT_CONTEXT_REWARD_CONDITION_CONTRADICTION`;
     const contradictsConditions = /(?:解法例を(?:見|使)っても|解法例を(?:見|使)ても|解法例ありでも|条件を満たさ(?:ず|なくても)|クリアしなくても)/u;
     if (claimsAcquisition && contradictsConditions.test(compact)) return `${prefix}_TEXT_CONTEXT_REWARD_CONDITION_CONTRADICTION`;
     const named = compact.replaceAll(contextual.rewardName.normalize("NFKC"), "実績");
-    const alreadyAwarded = /(?:実績|報酬|達成の証|クリアの証)[^。！？、]{0,14}(?:獲得(?:した|しました|できた)(?!ら)|手に入れ(?:た(?!ら)|ました)|受け取(?:った(?!ら)|りました)|もら(?:った(?!ら)|いました)|得(?:た(?!ら)|ました)|入手済み)/u;
+    const alreadyAwarded = /(?:実績|報酬|達成の証|クリアの証)[^。！？、]{0,14}(?:獲得(?:した|しました|できた)(?!ら)|手に入れ(?:た(?!ら)|ました)|受け取(?:った(?!ら)|りました)|もら(?:った(?!ら)|いました)|得(?:た(?!ら)|ました)|(?:付|つ)(?:いた(?!ら)|きました)|入手済み)/u;
     if (alreadyAwarded.test(named)) return `${prefix}_TEXT_CONTEXT_REWARD_ALREADY_AWARDED`;
-    const practiceRewardClaim = /(?:問題集|解き直し|復習|練習|この一歩).{0,12}(?:だけで|を(?:終え|完了|クリア)|で|が条件).{0,15}(?:実績|バッジ|報酬|クリアの証|達成の証|特典|ご褒美).{0,10}(?:獲得|取得|入手|手に入|得ら|得る|もら|になる)/u;
-    const reversePracticeRewardClaim = /(?:実績|バッジ|報酬|クリアの証|達成の証|特典|ご褒美).{0,25}(?:問題集|解き直し|復習|練習|この一歩).{0,15}(?:だけで|で|を(?:終え|完了|クリア)|が条件|解き直す(?:と|だけで)).{0,14}(?:獲得|取得|入手|手に入|得ら|得る|もら)/u;
+    const practiceRewardClaim = /(?:問題集|解き直し|復習|練習|この一歩).{0,12}(?:だけで|を(?:終え|完了|クリア)|で|が条件).{0,15}(?:実績|バッジ|報酬|クリアの証|達成の証|特典|ご褒美).{0,10}(?:獲得|取得|入手|手に入|得ら|得る|もら|受け取|付[くき]|つ[くき]|になる)/u;
+    const reversePracticeRewardClaim = /(?:実績|バッジ|報酬|クリアの証|達成の証|特典|ご褒美).{0,25}(?:問題集|解き直し|復習|練習|この一歩).{0,15}(?:だけで|で|を(?:終え|完了|クリア)|が条件|解き直す(?:と|だけで)).{0,14}(?:獲得|取得|入手|手に入|得ら|得る|もら|受け取|付[くき]|つ[くき])/u;
+    const practiceQuestionCountClaim = /(?:今回の|この)?[0-9一二三四五六七八九十]+問(?:だけで|で|を(?:解けば|解くと|終えると|全部解けば))[^。！？、]{0,10}(?:実績|報酬|クリアの証|達成の証)(?:が|を)[^。！？、]{0,4}(?:獲得|得ら|得る|手に入|受け取|もら|付[くき]|つ[くき])/u;
     const practiceMentions = /(?:問題集|解き直し|復習|練習|この一歩)/u;
-    const practiceBonusClaim = /(?:この)?(?:問題集|解き直し|復習|練習)の(?:特典|報酬|ご褒美|実績|クリアの証|達成の証)(?:が|を)(?:もらえ|得られ|手に入|獲得|入手)/u;
+    const practiceBonusClaim = /(?:この)?(?:問題集|解き直し|復習|練習)の(?:特典|報酬|ご褒美|実績|クリアの証|達成の証)(?:が|を)(?:もらえ|得られ|手に入|獲得|入手|受け取|付[くき]|つ[くき])/u;
     const partialCreditClaim = /(?:実績(?:の)?(?:達成)?条件(?:の一部)?を満た(?:す|せ)|実績の進捗.{0,5}(?:進|増|更新)|実績に(?:加算|カウント)|実績の一部を達成)/u;
-    if (practiceRewardClaim.test(compact) || reversePracticeRewardClaim.test(compact) || practiceBonusClaim.test(compact)
+    if (practiceRewardClaim.test(compact) || reversePracticeRewardClaim.test(compact) || practiceBonusClaim.test(compact) || practiceQuestionCountClaim.test(compact)
         || (practiceMentions.test(compact) && partialCreditClaim.test(compact))
         || (claimsAcquisition && !conditionalContextAward && !/(?:最終ミッション|最終課題)/u.test(compact)))
       return `${prefix}_TEXT_CONTEXT_REWARD_NOT_PRACTICE_REWARD`;
@@ -1001,8 +1024,8 @@ function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedb
       return `${prefix}_TEXT_GENERIC_MOTIVE`;
     const contextReward = input.rewardContext.verifiedContextReward;
     if (requiredFrameType(input) === "Player" && contextReward) {
-      const preparation = /(?:準備|備え|土台)/u.test(compact);
-      if (!describesContextualAcquisition(compact, contextReward) || !preparation)
+      const preparation = /(?:準備|備え|土台|下地|に(?:生|活)か|に役立)/u.test(compact);
+      if (!describesContextualAcquisition(compact, contextReward) || (slot === "meaning" && !preparation))
         return `${prefix}_PLAYER_CONTEXTUAL_ACQUISITION_REQUIRED`;
     }
     const grounding = frameGroundingIssue(text, visibleFacts, activity);
