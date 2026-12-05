@@ -194,13 +194,14 @@ function scriptCall(scene: Scene): V2LlmCall {
 async function main() {
   const args=process.argv.slice(2);
   if (args.includes("--help")) {
-    console.log("feedback:matrix-exp2 -- [--cases=PRIVATE_JSON] [--fixture|--execute] [--limit=N] [--out=PRIVATE_DIR] [--resume]\n"+
+    console.log("feedback:matrix-exp2 -- [--cases=PRIVATE_JSON] [--fixture|--execute] [--limit=N] [--scene=SCENE_ID ...] [--out=PRIVATE_DIR] [--resume]\n"+
       "Default preview: no provider calls. --fixture tests mechanics with scripted outputs, not language quality.\n"+
       "--execute requires explicit --limit (1–8), --out, OPENAI_API_KEY and OPENAI_MODEL. Each scene takes nine provider calls.\n"+
-      "--cases optional: [{caseId,input}] for the eight BFS/DFS scene IDs. Use anonymized authorized snapshots only.");
+      "--cases optional: [{caseId,input}] for the eight BFS/DFS scene IDs. Use anonymized authorized snapshots only.\n"+
+      "--scene limits this run to named scenes (e.g. --scene=bfs-phase-3 --scene=dfs-phase-5) without changing the resume manifest.");
     return;
   }
-  if (args.some(x=>!/^--(cases=.+|fixture|execute|limit=[0-9]+|out=.+|resume)$/.test(x))) throw new Error("Invalid option. Use --help.");
+  if (args.some(x=>!/^--(cases=.+|fixture|execute|limit=[0-9]+|scene=(?:bfs|dfs)-phase-[3567]|out=.+|resume)$/.test(x))) throw new Error("Invalid option. Use --help.");
   const option=(key:string)=>args.find(a=>a.startsWith(`--${key}=`))?.slice(key.length+3);
   const execute=args.includes("--execute"), fixture=args.includes("--fixture"), resume=args.includes("--resume");
   const limit=Number(option("limit") ?? (execute ? NaN : "8"));
@@ -210,11 +211,14 @@ async function main() {
   if (resume&&!dir) throw new Error("--resume requires --out.");
   if (fixture&&option("cases")) throw new Error("--fixture must use simulated scenarios.");
   const scenes=await loadScenes(option("cases"));
+  const sceneIds=new Set(args.filter(a=>a.startsWith("--scene=")).map(a=>a.slice("--scene=".length)));
+  const runScenes=sceneIds.size?scenes.filter(scene=>sceneIds.has(scene.caseId)):scenes;
+  const runLimit=Math.min(limit,runScenes.length);
   const mode=execute?"LIVE_PROVIDER":fixture?"SCRIPTED_FIXTURE":"PREVIEW_NO_CALLS";
   const stamp={ mode, stage1:FEEDBACK_V2_STAGE1_PROMPT_VERSION, stage2:FEEDBACK_V2_PROMPT_VERSION,
     model:execute?process.env.OPENAI_MODEL?.trim():null, variants:["STANDARD",...HEXAD_TYPES],
     scenes:scenes.map(({input,...scope})=>({...scope,planningKey:feedbackPlanningKey(input),candidateCount:availableFeedbackCandidates(input).length})) };
-  console.log(JSON.stringify({...stamp, maxNewScenes:limit, maxNewStimuli:limit*7, callsIfExecuted:limit*9, maxNewProviderCalls:execute?limit*9:0},null,2));
+  console.log(JSON.stringify({...stamp, requestedScenes:runScenes.map(scene=>scene.caseId), maxNewScenes:runLimit, maxNewStimuli:runLimit*7, callsIfExecuted:runLimit*9, maxNewProviderCalls:execute?runLimit*9:0},null,2));
   if (!fixture&&!execute) return;
   if (dir) {
     await mkdir(dir,{recursive:true,mode:0o700});
@@ -224,7 +228,7 @@ async function main() {
     else await writeFile(manifest,serialized,{flag:"wx",mode:0o600});
   }
   let generated=0;
-  for (const scene of scenes) {
+  for (const scene of runScenes) {
     const file=dir?join(dir,`${scene.caseId}.json`):null;
     if (resume&&file) {
       const prior=await readFile(file,"utf8").catch((e:NodeJS.ErrnoException)=>{if(e.code!=="ENOENT")throw e; return null;});
@@ -235,7 +239,7 @@ async function main() {
         continue;
       }
     }
-    if (generated>=limit) break;
+    if (generated>=runLimit) break;
     const result=await generateExperiment2Variants(scene.input,variants,fixture?scriptCall(scene):v2OpenAiCall);
     assert.equal(result.profiles.length,6);
     assert.equal(result.calls.length,9);

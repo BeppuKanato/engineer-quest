@@ -98,7 +98,8 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // framing call and the output schema (feedback-result-v6) are unchanged.
 // See docs/feedback-unit-route-2026-12-04.md.
 // v28 (2026-12-05): canonical route progress in the shared current-state line.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v30";
+// v31: ground value transfer in shared learning facts (not feature IDs).
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v31";
 
 export const supportPlanSchema = z.object({
   schemaVersion: z.literal("support-plan-v4"),
@@ -652,16 +653,16 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
     "meaningText：称賛（praise）の直後に置く一文（80字以内）。commonFeedbackに書かれた、今回終えた学習の価値を伝える。",
     "称賛から意味づけへは、今回の具体的な行動や判断を短く受けて、それが何に役立つかを伝える。称賛や強みを言い換えただけの文、新しい話題の付け足し、どの場面にも使える抽象的な文にしない。",
     "inviteText：推薦する行動の見出しになる一文（40字以内）。行動の中身はnextStepTextが担うので、その行動で何が分かる、確かめられる、試せるのかを具体的に伝える。行動や目標を繰り返すだけの指示にしない（例：「図の動きとコードを結びつけましょう」ではなく、事実が合えば「図で追えた順番が、コードのどこで決まるか分かります」）。",
-    "価値は、framingまたはhexadContextの方向に沿い、かつ、今回終えた学習またはexpectedPracticeの行動をすれば実際に得られること・できることだけから選ぶ。その行動でできないことを、できるように書かない。",
-    "価値を伝えるための短い言い換えでも、観測された操作や順番は変えない。例えば、スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」と書く。取り組めば理解できる、必ず正解できる、これが唯一の書き方だ、とは保証しない。",
+    "価値は、framingまたはhexadContextの方向に沿い、今回の学習や承認済みの行動で確かめられる具体的な技能・考え方に結びつける。その場で可能な操作や実際に起きたことと、将来にもつながりうる価値とを区別し、後者を操作や成果として断定しない。",
+    "価値を伝えるための短い言い換えでも、観測された操作や順番は変えない。例えば、スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」と書く。幅優先探索ではキューに先に入れたものを先に取り出し、1を足す相手は現在のノードそのものではなくその距離である。距離の更新そのものがキューから取り出す順番を決めるとは書かない。手順や式を正確に保てないときは、共通本文の対象名（距離の更新など）を使い、手順を説明し直さない。取り組めば理解できる、必ず正解できる、これが唯一の書き方だ、とは保証しない。",
     "誘いは、推薦理由や次の目標をそのまま言い換えず、すでに伝えた情報から、その一歩で得られる価値を具体的に一つ示す。複数の取り組みの一部に触れる場合は、推薦全体がその一部だけであるように見せない。",
-    "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧とexpectedPracticeにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、expectedPracticeにあることだけを使う。",
-    "価値を裏付ける事実が弱い場合は、将来の他者や報酬を持ち出さず、同じ長さの自然で具体的な学習上の価値を伝える。該当スロットの監査は空配列にする。",
-    "人に教える・助ける・考えを交わす価値は、意味づけなら今回の記録で確認できた他者との接点、誘いなら承認済みの行動にある具体的な他者との接点に限る。一人で学ぶ場面に将来の交流を仮定して足さない。アルドとの相談は人との交流に含めない。",
+    "activityFactsは、推薦する行動の画面で実際にできること・できないことの一覧である。inviteTextで行動中にできることを書くときは、この一覧とexpectedPracticeにあることだけを使う。一覧にない操作・選択・交流・変更・採点を書かない。一覧にあっても、学習者が共通本文か共通通知で既に知れる事実だけを使う。自分の着眼点を持つ価値と、教材のモードや手順を選べるという機能の事実を区別する。一覧の文をそのまま写さず、価値に関係するものだけを使う。一覧が空の場合は、expectedPracticeにあることだけを使う。",
+    "学んだ具体的な考え方が別の場面でも役立ちうることは、今そこに人や機能があるという事実ではない。元の技能と使い道に自然なつながりがある場合だけ、可能性として価値を示す。根拠が弱ければ無理に適応せず、同じ長さの自然で具体的な学習上の価値を伝え、該当スロットの監査を空にする。",
+    "一人で学ぶ場面でも、今回の技能が誰かのつまずきを解く手がかりになりうることや、異なる考えを理解するよりどころになりうることは、その技能に結びつく限り価値として扱える。実際に教えた・交流したと書かず、相手の存在や反応を仮定せず、共有・会話を新しい行動として求めない。アルドは人ではない。",
     "新しい手順、条件、実績名、機能、人の存在など行動判断に必要な情報をスロットで初めて伝えない。必要な事実はcommonFeedbackかsharedActionNoticesにあり、ここでは新しい情報ではなく、その価値を伝える。",
     "XP・報酬ポイント・レベルには言及しない。獲得済みのカードを新しい獲得として書かない。AI相談を他者交流やノーヒント支援と書かない。投稿への反応や他者に役立ったことを約束しない。",
 
-    "どの単元にもそのまま付けられる決まり文句を避け、commonFeedbackにある具体的な場面・処理・考え方に結びつける。2つの文で同じことを繰り返さない。",
+    "どの単元にもそのまま付けられる決まり文句を避け、commonFeedbackにある具体的な場面・処理・考え方に結びつける。2つの文で同じことを繰り返さない。同じタイプでも、場面ごとのつまずきや判断の違いを中心に据え、型で決まった語尾や価値の例を別場面に使い回さない。",
     "学習の記録から分からない難しさ、努力、考え方（暗記かどうかなど）を断定しない。存在しない機能・報酬・他者を作らず、新しい課題や手順を加えない。commonFeedbackと矛盾させない。",
     ...(personalized ? [
       "hexadContextで与えられたタイプの価値だけを使う。学習者がその価値観を持つとは断定しない。",
@@ -686,16 +687,15 @@ const FRAME_SLOT_LIMITS = { meaning: 80, invite: 40 } as const;
 const FRAME_SLOT_FIELDS = { meaning: "meaningText", invite: "inviteText" } as const;
 const retiredRewardText = /(?:\bXP\b|経験値|報酬ポイント|ポイント.{0,8}(?:獲得|貯ま|もら)|レベル(?:アップ|が上が|を上げ))/iu;
 
-/** Known human affordances of the one frozen recommendation. Type-specific
- * audits can be rejected mechanically even if the prose passed its schema. */
-export function canFrameSocialInvite(
-  action: ReturnType<typeof stage2Input>["approvedCandidates"][number]["action"] | undefined,
-  type: "Philanthropist" | "Socialiser",
-): boolean {
-  if (action?.kind !== "navigation") return false;
-  // A related public post exposes a perspective; a reply can convey help.
-  // A public learning memo can share concrete tips, but cannot imply a dialogue.
-  return action.actionId === 22 || action.actionId === (type === "Socialiser" ? 17 : 20);
+/** Narrow checks for observed failures; not general semantic validation. */
+function frameGroundingIssue(value: string, visibleFacts: string, activity: readonly string[]): string | null {
+  const compact = value.normalize("NFKC");
+  if (/(?:現在|今)のノードに\s*1\s*を(?:足|加)/u.test(compact)) return "NODE_ARITHMETIC";
+  const choice = /(?:書き始め方|実装モード|開始モード)(?:を|が)(?:選|変え|切り替え)/u;
+  const modeAvailability = /(?:書き始め方|始め方|実装モード|開始モード)(?:を|が)選べ/u;
+  if (choice.test(compact) && (!modeAvailability.test(visibleFacts) || !activity.some(fact => modeAvailability.test(fact))))
+    return "UNDISCLOSED_IMPLEMENTATION_CHOICE";
+  return null;
 }
 
 function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeof FRAME_SLOT_FIELDS, value: string): string | null {
@@ -725,16 +725,18 @@ function frameSlotIssue(input: ReturnType<typeof stage2Input>, slot: keyof typeo
 function repairFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedback, raw: z.infer<typeof framedSlotsSchema>) {
   const limits: string[] = [];
   const slots = { ...raw, hexadAudit: raw.hexadAudit ? { ...raw.hexadAudit, slots: { ...raw.hexadAudit.slots } } : null };
+  const activity = input.approvedCandidates.flatMap(c => actionFacts(c.action));
+  const visibleFacts = [...Object.values(common).filter((v): v is string => typeof v === "string"),
+    ...common.recommendations.flatMap(r => [r.nextStepText, r.reasonText]), ...discloseActionFacts(input)].join("\n");
   for (const slot of ["meaning", "invite"] as const) {
     const field = FRAME_SLOT_FIELDS[slot];
-    const unsupportedSocialAudit = slot === "invite" && slots.hexadAudit?.slots.invite.some(type =>
-      (type === "Philanthropist" || type === "Socialiser") && !canFrameSocialInvite(input.approvedCandidates[0]?.action, type));
-    const issue = unsupportedSocialAudit ? "INVITE_SOCIAL_AFFORDANCE_MISSING" : frameSlotIssue(input, slot, slots[field]);
+    const groundingIssue = frameGroundingIssue(slots[field], visibleFacts, activity);
+    const issue = frameSlotIssue(input, slot, slots[field]) ?? (groundingIssue && `${slot.toUpperCase()}_${groundingIssue}`);
     if (!issue) continue;
     limits.push(issue);
     const fallback = (slot === "meaning" ? common.strength : common.recommendations[0]?.reasonText ?? "")
       .split(/(?<=[。！？!?])/)[0]?.trim() ?? "";
-    slots[field] = fallback && !frameSlotIssue(input, slot, fallback) ? fallback
+    slots[field] = fallback && !frameSlotIssue(input, slot, fallback) && !frameGroundingIssue(fallback, visibleFacts, activity) ? fallback
       : slot === "meaning" ? "今回の取り組みが、考え方を振り返る手がかりになります。"
       : "次の取り組みで、今回の考え方が使えるか確かめられます。";
     if (slots.hexadAudit) slots.hexadAudit.slots[slot] = [];

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { conceptDefinitions } from "../service/feedbackConcepts";
 import { unitRoute } from "../service/feedbackGuidance";
-import { resolveHexadCondition, type HexadScores } from "../service/feedbackHexadConditions";
+import { resolveHexadCondition, HEXAD_DEFINITION_VERSION, type HexadScores } from "../service/feedbackHexadConditions";
 import {
-  availableFeedbackCandidates, feedbackActionNotices, feedbackPlanningKey, feedbackSupportKey, groundedCurrentState, finalImplementationTest, canFrameSocialInvite, stage1Prompt, stage2Input, stage2Prompt,
+  availableFeedbackCandidates, feedbackActionNotices, feedbackPlanningKey, feedbackSupportKey, groundedCurrentState, finalImplementationTest, stage1Prompt, stage2Input, stage2Prompt,
   validateStage1, validateStage2, framePrompt, commonFeedbackSchema, generateFeedbackV2, supportPlanSchema, composedFeedbackSchema, adaptationLimits,
   FEEDBACK_V2_PROMPT_VERSION, FEEDBACK_V2_STAGE1_PROMPT_VERSION,
   type FeedbackV2Input, type SupportPlanResult, type ComposedFeedbackResult,
@@ -29,7 +29,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v30");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v31");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -249,30 +249,37 @@ for (const prompt of [standardFrame, typedFrame]) {
   assert(prompt.includes("スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」"));
 }
 assert.throws(()=>validateStage2(standardFacts,composed),/V2_STANDARD_HEXAD_LEAK/);
-const boardTarget = (actionId: number) => ({kind:"navigation" as const, actionId, targetId:"post"});
-assert.equal(canFrameSocialInvite(boardTarget(17),"Socialiser"),true);
-assert.equal(canFrameSocialInvite(boardTarget(17),"Philanthropist"),false);
-assert.equal(canFrameSocialInvite(boardTarget(22),"Socialiser"),true);
-assert.equal(canFrameSocialInvite(boardTarget(22),"Philanthropist"),true);
-assert.equal(canFrameSocialInvite(boardTarget(20),"Philanthropist"),true);
-assert.equal(canFrameSocialInvite(boardTarget(20),"Socialiser"),false);
-for (const action of [boardTarget(18),boardTarget(19),boardTarget(23),{kind:"self_action" as const,capabilityId:"explain-reasoning" as const}]) {
-  assert.equal(canFrameSocialInvite(action,"Socialiser"),false);
-  assert.equal(canFrameSocialInvite(action,"Philanthropist"),false);
+assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v23");
+const soloCondition = (type: "Socialiser" | "Philanthropist" | "FreeSpirit") =>
+  ({...standard, experimentV2:resolveHexadCondition("TOP_1",{...scores,[type]:28},type)});
+const soloFrame = async (type: "Socialiser" | "Philanthropist" | "FreeSpirit", meaningText: string, inviteText: string) =>
+  generateFeedbackV2(soloCondition(type), async stage => ({
+    output: stage === "support" ? plan : stage === "compose" ? common : {
+      meaningText,inviteText,
+      hexadAudit:{appliedTypes:[type],rationale:"構造回帰",slots:{meaning:[type],invite:[type]}},
+    },
+    model:"scripted",responseId:"transfer-regression",usage:null,
+  }));
+const socialTransfer = await soloFrame("Socialiser",
+  "比較の根拠は、違う見方を理解する手がかりになります。",
+  "残す側の判断は、異なる着眼点を比べるよりどころになります。");
+const helpTransfer = await soloFrame("Philanthropist",
+  "比較の着眼点は、残す側に迷う人の手がかりになります。",
+  "残す側を決める根拠は、同じ疑問を解く助けになります。");
+assert.deepEqual(socialTransfer.composedFeedback.hexadAudit?.slots,{meaning:["Socialiser"],invite:["Socialiser"]});
+assert.deepEqual(helpTransfer.composedFeedback.hexadAudit?.slots,{meaning:["Philanthropist"],invite:["Philanthropist"]});
+assert.deepEqual(socialTransfer.composedFeedback.recommendations,helpTransfer.composedFeedback.recommendations);
+const badFreeSpirit = await soloFrame("FreeSpirit",
+  "現在のノードに1を足す考え方が役立ちます。","書き始め方を選んで確かめられます。");
+assert.deepEqual(badFreeSpirit.composedFeedback.hexadAudit?.appliedTypes,[]);
+assert(badFreeSpirit.adaptationLimits.includes("MEANING_NODE_ARITHMETIC"));
+assert(badFreeSpirit.adaptationLimits.includes("INVITE_UNDISCLOSED_IMPLEMENTATION_CHOICE"));
+assert.equal(badFreeSpirit.composedFeedback.recommendations[0].candidateId,common.recommendations[0].candidateId);
+for (const prompt of [standardFrame, typedFrame]) {
+  assert(prompt.includes("現在のノードそのものではなくその距離"));
+  assert(prompt.includes("学習者が共通本文か共通通知で既に知れる事実だけ"));
+  assert(prompt.includes("相手の存在や反応を仮定せず"));
 }
-const socialOnSolo: FeedbackV2Input = {...standard, experimentV2:resolveHexadCondition("TOP_1",scores,"Socialiser")};
-const falseInvite = "人と考えを交わす手がかりになります。";
-const rejectedInvite = await generateFeedbackV2(socialOnSolo, async stage => ({
-  output: stage === "support" ? plan : stage === "compose" ? common : {
-    meaningText:"今日の確認が次の復習に役立ちます。",inviteText:falseInvite,
-    hexadAudit:{appliedTypes:["Socialiser"],rationale:"誤った監査",slots:{meaning:[],invite:["Socialiser"]}},
-  },
-  model:"scripted",responseId:"social-regression",usage:null,
-}));
-assert.notEqual(rejectedInvite.composedFeedback.inviteText,falseInvite);
-assert.deepEqual(rejectedInvite.composedFeedback.hexadAudit?.appliedTypes,[]);
-assert(rejectedInvite.adaptationLimits.includes("INVITE_SOCIAL_AFFORDANCE_MISSING"));
-assert.equal(rejectedInvite.composedFeedback.recommendations[0].candidateId,common.recommendations[0].candidateId);
 
 const multi: FeedbackV2Input={...base,experimentV2:resolveHexadCondition("MULTI",scores)};
 const multiFacts=stage2Input(multi,validateStage1(multi,plan,candidates),candidates);
@@ -338,7 +345,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v30 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v31 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
