@@ -116,7 +116,7 @@ async function main() {
   db.explanationResponse = { findMany: async () => [] };
   for (const name of ["createQuest", "knowledgeCard", "achievement", "questPost", "feedbackV1", "createQuestFeedback", "aiConsultation"]) db[name] = { findMany: async () => [] };
   db.bigGoal = { findFirst: async () => null };
-  (achievements as { getAchievementsByUser: unknown }).getAchievementsByUser = async () => [];
+  (achievements as { getAchievementsByUser: unknown }).getAchievementsByUser = async () => ({ groups: [] });
   (goals as { getActiveBigGoal: unknown }).getActiveBigGoal = async () => null;
   (goals as { loadBigGoalFacts: unknown }).loadBigGoalFacts = async () => ({});
   const context = await buildFeedbackV1Context("uid", "phase", `${bfs}:bfs-check:bfs-code-mapping`);

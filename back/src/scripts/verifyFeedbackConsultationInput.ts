@@ -103,7 +103,7 @@ async function main() {
   db.learningEvent = { findMany: async () => [] };
   for (const name of ["createQuest", "knowledgeCard", "achievement", "questPost", "feedbackV1", "createQuestFeedback"]) db[name] = { findMany: async () => [] };
   db.bigGoal = { findFirst: async () => null };
-  (achievements as { getAchievementsByUser: unknown }).getAchievementsByUser = async () => [];
+  (achievements as { getAchievementsByUser: unknown }).getAchievementsByUser = async () => ({ groups: [] });
   (goals as { getActiveBigGoal: unknown }).getActiveBigGoal = async () => null;
   (goals as { loadBigGoalFacts: unknown }).loadBigGoalFacts = async () => ({});
 
