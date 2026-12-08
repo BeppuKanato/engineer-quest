@@ -1,6 +1,6 @@
 import type { LearningContent } from "../../player/content.types";
 import type { PlayerStatus } from "../../player/player.tokens";
-import type { searchGraph } from "../../graphs/searchGraph";
+import type { dfsGraph } from "../../graphs/dfsGraph";
 
 export type DfsOperation =
   | { readonly kind: "push-start" | "pop" | "no-add"; readonly nodeId: string }
@@ -9,7 +9,7 @@ export type DfsOperation =
 
 /** スタックは左（底）→右（末尾）。各コマだけで逆送り・任意シークを復元できる。 */
 export type DfsExecutionCanvasState = {
-  readonly data: { readonly kind: "dfs-execution"; readonly graph: typeof searchGraph; readonly start: string };
+  readonly data: { readonly kind: "dfs-execution"; readonly graph: typeof dfsGraph; readonly start: string };
   readonly state: {
     readonly operation: DfsOperation;
     readonly current: string | null;

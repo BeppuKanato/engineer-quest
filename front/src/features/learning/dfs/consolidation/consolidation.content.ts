@@ -1,5 +1,5 @@
 import { validateAssessment, type ChoiceQuestion, type DiagnosticAssessment, type NodeTapQuestion, type ParsonsQuestion } from "../../assessment/assessment";
-import { searchGraph } from "../../graphs/searchGraph";
+import { dfsGraph } from "../../graphs/dfsGraph";
 import type { GraphCanvasState } from "../../player/graphCanvas.types";
 import { getLearningStep } from "../../review/reviewContent";
 import { dfsCodeMappingContent } from "../code-mapping/codeMapping.content";
@@ -20,7 +20,7 @@ export type DfsConsolidationQuestion = QuestionDetails & (
 
 export const transferGraph: Graph = {
   kind: "graph",
-  nodes: searchGraph.nodes.map((node, index) => {
+  nodes: dfsGraph.nodes.map((node, index) => {
     const id = "GHIJKL"[index];
     return { ...node, id, label: id };
   }),
@@ -33,22 +33,22 @@ export const transferGraph: Graph = {
 };
 
 const isolatedGraph: Graph = {
-  ...searchGraph,
-  nodes: [...searchGraph.nodes, { id: "Z", label: "Z", x: 530, y: 330 }],
+  ...dfsGraph,
+  nodes: [...dfsGraph.nodes, { id: "Z", label: "Z", x: 530, y: 330 }],
 };
 
 /** フェーズ7の判定用テストJ3と同じ形（Bの隣の情報が未登録）。図はAとBの辺だけを描く。 */
 const missingAdjacencyGraph: Graph = {
   kind: "graph",
-  nodes: searchGraph.nodes.filter(node => node.id === "A" || node.id === "B"),
-  edges: searchGraph.edges.filter(edge => edge.id === "ab"),
+  nodes: dfsGraph.nodes.filter(node => node.id === "A" || node.id === "B"),
+  edges: dfsGraph.edges.filter(edge => edge.id === "ab"),
   layers: [],
 };
 
 /** フェーズ7の判定用テストJ2と同じ形（出発点だけのグラフ）。 */
 const startOnlyGraph: Graph = {
   kind: "graph",
-  nodes: searchGraph.nodes.filter(node => node.id === "A"),
+  nodes: dfsGraph.nodes.filter(node => node.id === "A"),
   edges: [],
   layers: [],
 };
@@ -74,7 +74,7 @@ export const dfsConsolidationContent: Omit<DiagnosticAssessment, "questions"> & 
   questions: [
     {
       kind: "node", id: "last-from-f", prompt: "出発点をFに変えると、最後に訪れるのはどれ？",
-      scene: { graph: searchGraph, start: "F" }, nodeIds: searchGraph.nodes.map(node => node.id), allowNone: false,
+      scene: { graph: dfsGraph, start: "F" }, nodeIds: dfsGraph.nodes.map(node => node.id), allowNone: false,
       correctAnswer: { kind: "node", nodeId: "E" }, requires: null,
       stepId: "for-a-c", reviewStepIds: ["for-a-c", "if-a-c", "mark-a-c", "execution-push-c-from-a", "for-a-b", "if-a-b", "mark-a-b", "execution-push-b-from-a", "for-end-a", "while-b", "pop-node-b"],
       tags: ["処理順序の追跡"],
@@ -106,7 +106,7 @@ export const dfsConsolidationContent: Omit<DiagnosticAssessment, "questions"> & 
     },
     {
       kind: "choice", id: "start-already-discovered", prompt: "Bの隣を調べている途中で、出発点Aが隣として見つかったとき、どうなりますか？",
-      scene: { graph: searchGraph, start: "A" },
+      scene: { graph: dfsGraph, start: "A" },
       choices: [
         { id: "skip", text: "すでに発見済みとして記録されているので、もう一度は訪れない" },
         { id: "record-again", text: "訪問順にもう一度追加される" },

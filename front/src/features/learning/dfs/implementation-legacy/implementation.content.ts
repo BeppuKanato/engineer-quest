@@ -1,5 +1,5 @@
 import { bfsImplementationContent, type ImplementationTest } from "../../bfs/implementation-legacy/implementation.content";
-import { searchGraph, searchGraphAdjacency } from "../../graphs/searchGraph";
+import { dfsGraph, dfsGraphAdjacency } from "../../graphs/dfsGraph";
 import { implementationPlaceholderMarker, implementationPlaceholderStatement, type ImplementationInputLevel } from "../../implementation/inputLevel";
 import { dfsCode, type DfsCodeLineId } from "../code-mapping/dfsCode";
 import { dfsConsolidationContent, transferGraph } from "../consolidation/consolidation.content";
@@ -12,7 +12,7 @@ const functionName = "dfs_order";
 
 export const freeDisplayCase = {
   id: "D1", label: "基本（動きの説明のグラフ）", visibility: "display", functionName,
-  args: [searchGraphAdjacency, "A"], expected: basicOrder,
+  args: [dfsGraphAdjacency, "A"], expected: basicOrder,
 } satisfies ImplementationTest;
 
 const placeholders = {
@@ -61,12 +61,12 @@ export const dfsImplementationContent = {
   tests: [
     freeDisplayCase,
     { id: "D2", label: "転移（応用問題のグラフ）", visibility: "display", functionName, args: [transferAdjacency, "G"], expected: ["G", "H", "J", "K", "I", "L"] },
-    { id: "J1", label: "たどり着けない場所を含む", visibility: "judgement", functionName, args: [{ ...searchGraphAdjacency, Z: [] }, "A"], expected: basicOrder },
+    { id: "J1", label: "たどり着けない場所を含む", visibility: "judgement", functionName, args: [{ ...dfsGraphAdjacency, Z: [] }, "A"], expected: basicOrder },
     { id: "J2", label: "出発点だけのグラフ", visibility: "judgement", functionName, args: [{ A: [] }, "A"], expected: ["A"] },
     { id: "J3", label: "隣の情報が未登録の場所を含む", visibility: "judgement", functionName, args: [{ A: ["B"] }, "A"], expected: ["A", "B"] },
   ] satisfies ImplementationTest[],
   displayScenes: [
-    { testId: "D1", graph: searchGraph, start: "A" },
+    { testId: "D1", graph: dfsGraph, start: "A" },
     { testId: "D2", graph: transferGraph, start: "G" },
   ],
   hints: {

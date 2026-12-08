@@ -1,4 +1,4 @@
-import { searchGraph } from "../../graphs/searchGraph";
+import { dfsGraph } from "../../graphs/dfsGraph";
 import { defineLearningContent } from "../../player/content.types";
 import { validateDfsExecutionCanvas, type DfsExecutionCanvasState, type DfsExecutionContent, type DfsOperation } from "./execution.types";
 
@@ -11,15 +11,15 @@ export function dfsExecutionView(operation: DfsOperation | null, current: string
   if (operation?.kind === "push-start" || operation?.kind === "push") highlights.push({ kind: "stack-item", id: operation.nodeId });
   if (operation?.kind === "push" || operation?.kind === "skip-visited") highlights.push({ kind: "edge", id: operation.edgeId, style: operation.kind === "push" ? "solid" : "dashed" });
   if (operation?.kind === "no-add") {
-    for (const edge of searchGraph.edges.filter(edge => edge.from === current || edge.to === current)) {
+    for (const edge of dfsGraph.edges.filter(edge => edge.from === current || edge.to === current)) {
       highlights.push({ kind: "edge", id: edge.id, style: "dashed" });
       const neighbor = edge.from === current ? edge.to : edge.from;
       if (stack.includes(neighbor)) highlights.push({ kind: "stack-item", id: neighbor });
     }
   }
   return {
-    data: { kind: "dfs-execution", graph: searchGraph, start: "A" },
-    state: { current, stack, order, completed, nodes: searchGraph.nodes.map(({ id }) => ({ id,
+    data: { kind: "dfs-execution", graph: dfsGraph, start: "A" },
+    state: { current, stack, order, completed, nodes: dfsGraph.nodes.map(({ id }) => ({ id,
       status: current === id ? "processing" : stack.includes(id) ? "queued" : completed.includes(id) ? "completed" : "idle",
     })) }, highlights,
   };
@@ -55,8 +55,8 @@ export const dfsExecutionContent: DfsExecutionContent = {
       { id: "push-f-from-d", caption: "Dの隣のFを、末尾に追加します。", canvas: snapshot({ kind: "push", from: "D", nodeId: "F", edgeId: "df" }, "D", ["C", "E", "F"], ["A", "B", "D"]) },
       { id: "skip-b-from-d", caption: "Dの隣のBは、すでに調べ終えているので追加しません。", canvas: snapshot({ kind: "skip-visited", from: "D", nodeId: "B", edgeId: "bd" }, "D", ["C", "E", "F"], ["A", "B", "D"]) },
       { id: "pop-f", caption: "末尾のFを取り出します。", canvas: snapshot({ kind: "pop", nodeId: "F" }, "F", ["C", "E"], ["A", "B", "D", "F"]) },
-      { id: "dead-end-f", caption: "Fの隣のDは調べ終えていて、Eはすでにスタックにあるので、新しく追加するものはありません。", canvas: snapshot({ kind: "no-add", nodeId: "F" }, "F", ["C", "E"], ["A", "B", "D", "F"]) },
-      { id: "pop-e", caption: "次は、スタックに残っていたEを取り出します。", canvas: snapshot({ kind: "pop", nodeId: "E" }, "E", ["C"], ["A", "B", "D", "F", "E"]),
+      { id: "dead-end-f", caption: "Fの隣はDだけで、Dは調べ終えているので、Fは行き止まりになり、新しく追加するものはありません。", canvas: snapshot({ kind: "no-add", nodeId: "F" }, "F", ["C", "E"], ["A", "B", "D", "F"]) },
+      { id: "pop-e", caption: "行き止まりから戻り、Bで後回しにしてスタックに残していたEを取り出します。", canvas: snapshot({ kind: "pop", nodeId: "E" }, "E", ["C"], ["A", "B", "D", "F", "E"]),
         prediction: { prompt: "Fで行き止まりになりました。次に取り出すのは、どれ？", choices: [
           { id: "e", text: "スタックに残っていたE" }, { id: "c", text: "先頭のC" }, { id: "f", text: "調べ終えたF" },
         ], correctChoiceId: "e" } },

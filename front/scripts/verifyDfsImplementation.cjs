@@ -28,7 +28,7 @@ const root = path.resolve(__dirname, "../src/features/learning");
 const { dfsImplementationContent: content, freeDisplayCase } = load(root + "/dfs/implementation/implementation.content.ts");
 const { dfsCode, dfsCodeSource } = load(root + "/dfs/code-mapping/dfsCode.ts");
 const { transferGraph } = load(root + "/dfs/consolidation/consolidation.content.ts");
-const { searchGraph, searchGraphAdjacency } = load(root + "/graphs/searchGraph.ts");
+const { dfsGraph, dfsGraphAdjacency } = load(root + "/graphs/dfsGraph.ts");
 const { runImplementationTests, allTestsPassed } = load(root + "/bfs/implementation/implementation.ts");
 const { runFreeDisplayCase } = load(root + "/bfs/implementation/freeExecution.ts");
 const { countImplementationPlaceholders } = load(root + "/implementation/inputLevel.ts");
@@ -40,9 +40,9 @@ const render = (Component, props) => renderToStaticMarkup(createElement(Componen
 
 assert.equal(content.stageName, "自分で実装");
 assert.equal(content.tests[0], freeDisplayCase);
-assert.equal(content.displayScenes[0].graph, searchGraph);
+assert.equal(content.displayScenes[0].graph, dfsGraph);
 assert.equal(content.displayScenes[1].graph, transferGraph);
-assert.equal(content.tests[0].args[0], searchGraphAdjacency);
+assert.equal(content.tests[0].args[0], dfsGraphAdjacency);
 assert.deepEqual(plain(content.tests.map(test => [test.id, test.visibility, test.functionName])), [
   ["D1", "display", "dfs_order"], ["D2", "display", "dfs_order"], ["J1", "judgement", "dfs_order"],
   ["J2", "judgement", "dfs_order"], ["J3", "judgement", "dfs_order"],
@@ -51,7 +51,7 @@ assert.deepEqual(plain(content.tests.map(test => test.expected)), [
   ["A", "B", "D", "F", "E", "C"], ["G", "H", "J", "K", "I", "L"], ["A", "B", "D", "F", "E", "C"], ["A"], ["A", "B"],
 ]);
 assert.deepEqual(plain(content.tests[1].args), [{ G: ["H", "I"], H: ["G", "J", "K"], I: ["G", "L"], J: ["H"], K: ["H"], L: ["I"] }, "G"]);
-assert.deepEqual(plain(content.tests[2].args), plain([{ ...searchGraphAdjacency, Z: [] }, "A"]));
+assert.deepEqual(plain(content.tests[2].args), plain([{ ...dfsGraphAdjacency, Z: [] }, "A"]));
 assert.deepEqual(plain(content.tests.slice(3).map(test => test.args)), [[{ A: [] }, "A"], [{ A: ["B"] }, "A"]]);
 
 const canonicalLines = dfsCode.lines.map(line => line.text);

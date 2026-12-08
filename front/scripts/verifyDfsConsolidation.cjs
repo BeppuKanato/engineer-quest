@@ -27,7 +27,7 @@ const root = path.resolve(__dirname, "../src/features/learning");
 const { dfsConsolidationContent: content } = load(root + "/dfs/consolidation/consolidation.content.ts");
 const { dfsCode, dfsCodeSource } = load(root + "/dfs/code-mapping/dfsCode.ts");
 const { dfsCodeMappingContent: mapping } = load(root + "/dfs/code-mapping/codeMapping.content.ts");
-const { searchGraph } = load(root + "/graphs/searchGraph.ts");
+const { dfsGraph } = load(root + "/graphs/dfsGraph.ts");
 const { createAssessmentState, answerQuestion, advanceAssessment, assessmentComplete, diagnoseAssessment } = load(root + "/assessment/assessment.ts");
 const { selectReviewContent } = load(root + "/review/reviewContent.ts");
 const { ConsolidationGraph } = load(root + "/consolidation/ConsolidationGraph.tsx");
@@ -49,12 +49,12 @@ for (const question of [qMissing, qStartOnly]) {
 }
 const nodeQuestion = renderToStaticMarkup(createElement(ConsolidationGraph, { ...q1.scene, onSelect: () => {} }));
 assert.deepEqual([...nodeQuestion.matchAll(/aria-label="([A-F])を選ぶ"/g)].map(match => match[1]), ["A", "B", "C", "D", "E", "F"]);
-assert.equal(q1.scene.graph, searchGraph);
-assert.equal(q4.scene.graph, searchGraph);
-assert.equal(q3.scene.graph.edges, searchGraph.edges);
+assert.equal(q1.scene.graph, dfsGraph);
+assert.equal(q4.scene.graph, dfsGraph);
+assert.equal(q3.scene.graph.edges, dfsGraph.edges);
 assert.deepEqual(plain(q3.scene.graph.nodes.at(-1)), { id: "Z", label: "Z", x: 530, y: 330 });
 assert.deepEqual(plain(q2.scene.graph.nodes.map(({ x, y }) => ({ x, y }))),
-  plain(searchGraph.nodes.map(({ x, y }) => ({ x, y }))));
+  plain(dfsGraph.nodes.map(({ x, y }) => ({ x, y }))));
 assert.deepEqual(plain(q2.scene.graph.edges.map(({ from, to }) => [from, to])),
   [["G", "H"], ["G", "I"], ["H", "J"], ["H", "K"], ["I", "L"]]);
 
