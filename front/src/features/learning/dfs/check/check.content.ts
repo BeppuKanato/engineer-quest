@@ -1,5 +1,5 @@
 import { validateAssessment, type ChoiceQuestion, type ConceptCheckAssessment, type NodeTapQuestion } from "../../assessment/assessment";
-import { searchGraphNodes } from "../../graphs/searchGraph";
+import { dfsGraphNodes } from "../../graphs/dfsGraph";
 import { getLearningStep } from "../../review/reviewContent";
 import { dfsExecutionContent } from "../execution/execution.content";
 
@@ -12,7 +12,7 @@ type DfsCheckContent = Omit<ConceptCheckAssessment, "questions"> & {
   readonly questions: readonly [DfsCheckQuestion, ...DfsCheckQuestion[]];
   readonly completion: { readonly stepId: string };
 };
-const nodeIds = searchGraphNodes.map(node => node.id);
+const nodeIds = dfsGraphNodes.map(node => node.id);
 
 /**
  * 基準書§4。図は§2の元ステップをIDで参照し、座標・状態を複製しない。
@@ -37,7 +37,7 @@ export const dfsCheckContent: DfsCheckContent = {
       id: "after-f", prompt: "Fを調べ終えたあと、次に取り出すのは、どれ？", stepId: "dead-end-f", nodeIds, allowNone: true,
       correctAnswer: { kind: "node", nodeId: "E" }, requires: { questionId: "take-next", answer: { kind: "node", nodeId: "F" } },
       reviewStepIds: ["dead-end-f", "pop-e"], tags: ["after-dead-end"],
-      correctFeedback: "正解。Fからは新しく入る場所がないので、スタックに残っていたEを取り出します。",
+      correctFeedback: "正解。Fは隣がDだけの行き止まりなので、Bで後回しにしてスタックに残っていたEを取り出します。",
     },
     {
       id: "push-next-from-a", prompt: "このあと、Aの隣でもう1つスタックに入るのはどれ？", stepId: "push-c-from-a", nodeIds, allowNone: true,
@@ -62,7 +62,7 @@ export const dfsCheckContent: DfsCheckContent = {
       id: "add-after-f", prompt: "Fを取り出して調べたあと、スタックに新しく入るのはどれ？", stepId: "pop-f", nodeIds, allowNone: true,
       correctAnswer: { kind: "none" }, requires: null,
       reviewStepIds: ["pop-f", "dead-end-f"], tags: ["no-add"],
-      correctFeedback: "正解。Fの隣のDは調べ終えていて、Eはすでにスタックにあるので、新しく入る場所はありません。",
+      correctFeedback: "正解。Fの隣はDだけで、Dは調べ終えているので、行き止まりのFからは新しく入る場所がありません。",
     },
     {
       id: "add-after-e", prompt: "Eを取り出して調べたあと、スタックに新しく入るのはどれ？", stepId: "pop-e", nodeIds, allowNone: true,

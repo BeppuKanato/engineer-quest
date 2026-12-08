@@ -2,7 +2,7 @@ import type { LearningContent } from "../../player/content.types";
 import type { GraphCanvasState } from "../../player/graphCanvas.types";
 import type { MazeLayout } from "../../player/MotivationDrawing";
 import type { VocabularyEntry } from "../../bfs/motivation/motivation.types";
-import { searchGraph, searchMaze } from "../../graphs/searchGraph";
+import { dfsGraph, dfsMaze } from "../../graphs/dfsGraph";
 
 export type DfsMotivationCanvasState = {
   readonly data: {
@@ -23,6 +23,8 @@ export type DfsMotivationCanvasState = {
     readonly preview: boolean;
     readonly returnTrail: boolean;
     readonly annotations: boolean;
+    /** BFSの図から除いた辺（E–F）を、なくした道として破線と×で示す。グラフの場面だけ。 */
+    readonly removedEdges: boolean;
     readonly exit: boolean;
   };
   readonly highlights: readonly { kind: "node" | "edge"; id: string }[];
@@ -34,7 +36,7 @@ export type DfsMotivationContent = LearningContent<DfsMotivationCanvasState> & {
 
 export function validateDfsMotivationCanvas(canvas: DfsMotivationCanvasState): void {
   const { data, state, highlights } = canvas;
-  if (data.graph !== searchGraph || data.maze !== searchMaze) throw new Error("DFS must share the canonical BFS graph and maze");
+  if (data.graph !== dfsGraph || data.maze !== dfsMaze) throw new Error("DFS must use the canonical DFS graph and the shared maze");
   const ids = new Set(data.graph.nodes.map(node => node.id));
   const node = (id: string) => { if (!ids.has(id)) throw new Error(`Unknown DFS place: ${id}`); };
   const path = (places: readonly string[]) => {
@@ -61,6 +63,7 @@ export function validateDfsMotivationCanvas(canvas: DfsMotivationCanvasState): v
   // 宝は「隠れているもの」ではなく、最初から場所を共有しておく前提（2026-11-28 の仕様変更）。
   // 迷路・グラフの場面では宝が見えていることを保証し、フォルダの場面では宝を出さない。
   if (data.view !== "folders" && !state.treasureVisible) throw new Error("Treasures must be visible in maze and graph scenes");
+  if (state.removedEdges && data.view !== "graph") throw new Error("Removed edges are shown only on the graph");
   if (data.view === "folders" && (state.current !== null || state.trail.length || state.movement.length || state.treasureVisible)) throw new Error("Folders cannot retain a maze actor");
   for (const target of highlights) {
     if (target.kind === "node" ? !ids.has(target.id) : !data.graph.edges.some(edge => edge.id === target.id)) throw new Error("Unknown DFS highlight");

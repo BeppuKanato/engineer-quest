@@ -27,12 +27,12 @@ const { dfsCode, dfsCodeSource, dfsCodeLineNumber } = load(file(`${feature}/dfsC
 const { validateDfsCodeMappingCanvas: validate, defineDfsCodeMappingContent } = load(file(`${feature}/codeMapping.types.ts`));
 const { codeExecutionView, codeVariableRows } = load(file(`${feature}/codeMapping.presentation.ts`));
 const { dfsExecutionContent: execution } = load(file("dfs/execution/execution.content.ts"));
-const { searchGraphAdjacency: graph } = load(file("graphs/searchGraph.ts"));
+const { dfsGraphAdjacency: graph } = load(file("graphs/dfsGraph.ts"));
 const { CodeDisplay } = load(file("code/CodeDisplay.tsx"));
 const { DfsCodeMappingCanvas } = load(file(`${feature}/DfsCodeMappingCanvas.tsx`));
 const { DfsCodeMappingPreview } = load(file(`${feature}/DfsCodeMappingPreview.tsx`));
 assert.equal(content.id, "dfs-code-mapping"); assert.equal(content.phase, 4); assert.equal(content.stageName, "動きとコードの対応");
-assert.equal(content.intervalMs, 3500); assert.equal(content.steps.length, 68);
+assert.equal(content.intervalMs, 3500); assert.equal(content.steps.length, 64);
 assert.equal(dfsCode.id, "dfs-order-stack"); assert.equal(dfsCode.version, 1);
 const baseline = fs.readFileSync(path.resolve(__dirname, "../../docs/concept/dfs-unit-baseline.md"), "utf8");
 const section = baseline.split("### 7.1 ")[1].split("### 7.2 ")[0];
@@ -98,9 +98,13 @@ assert.equal(codeExecutionView(pushed).state.nodes.find(node => node.id === "C")
 assert.deepEqual(plain(codeVariableRows(marked.state.variables, frame("if-a-c").state.variables).filter(row => row.changed).map(row => row.name)), ["visited"]);
 assert.deepEqual(plain(codeVariableRows(pushed.state.variables, marked.state.variables).filter(row => row.changed).map(row => row.name)), ["stack"]);
 assert.match(content.steps.find(step => step.id === "for-a-c").caption, /Bを先に取り出せるよう/u);
-assert.match(content.steps.find(step => step.id === "if-f-e").caption, /スタックへ入れる前に発見済み/u);
-assert.deepEqual(plain(frame("if-f-e").state.variables.stack), ["C", "E"]);
-assert(codeExecutionView(frame("if-f-e")).highlights.some(item => item.kind === "edge" && item.id === "ef" && item.style === "dashed"));
+// Fの隣はDだけ（E–Fの辺はDFS専用グラフにない）。Dは発見済みで、Fは行き止まりになる。
+assert.deepEqual(plain(content.steps.filter(step => step.id.startsWith("for-f-")).map(step => step.id)), ["for-f-d"]);
+assert.match(content.steps.find(step => step.id === "if-f-d").caption, /すでに発見済み/u);
+// スタックの中にあってもvisitedに記録済みの隣（Eから見たC）は、重ねて追加しない。
+assert.match(content.steps.find(step => step.id === "if-e-c").caption, /スタックへ入れる前に発見済み/u);
+assert.deepEqual(plain(frame("if-e-c").state.variables.stack), ["C"]);
+assert(codeExecutionView(frame("if-e-c")).highlights.some(item => item.kind === "edge" && item.id === "ce" && item.style === "dashed"));
 assert.equal(frame("execution-dead-end-f").highlights[0].id, "for-neighbor-reversed");
 assert.equal(frame("pop-node-e").state.execution.state.current, "E");
 assert.equal(codeVariableRows(content.steps.at(-1).canvas.state.variables).find(row => row.name === "visited").value, "{'A', 'B', 'C', 'D', 'E', 'F'}");
@@ -133,4 +137,4 @@ const entry = fs.readFileSync(file(`${feature}/DfsCodeMappingPreview.tsx`), "utf
 assert.match(fs.readFileSync(`${root}/player/PlayerPhaseShell.tsx`, "utf8"), /84vw/u);
 assert.match(fs.readFileSync(`${root}/player/PlayerPhaseShell.tsx`, "utf8"), /84dvh/u);
 assert(!/fetch\(|localStorage/u.test(entry));
-console.log("DFS code mapping verified: 68 frames, byte-exact 12-line contract, all CPython lines/locals, 17 original checkpoints, intermediate pop/mark states, shared rendering and standalone controls.");
+console.log("DFS code mapping verified: 64 frames, byte-exact 12-line contract, all CPython lines/locals, 17 original checkpoints, intermediate pop/mark states, shared rendering and standalone controls.");

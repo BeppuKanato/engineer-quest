@@ -1,5 +1,5 @@
 import type { ImplementationInputLevel } from "../../implementation/inputLevel";
-import { searchGraphAdjacency } from "../../graphs/searchGraph";
+import { dfsGraphAdjacency } from "../../graphs/dfsGraph";
 import { dfsCode, type DfsCodeLineId } from "../code-mapping/dfsCode";
 import { dfsConsolidationContent, transferGraph } from "../consolidation/consolidation.content";
 
@@ -298,9 +298,9 @@ export const dfsImplementationContent = {
   // D2はツリーの葉JとL（葉Kには宝がなく、「訪れた」と「宝があった」を区別する）。
   // J1は到達できないZにも宝を置き、数に入らないことを確かめる。J2は出発点自体に宝。
   tests: [
-    testCase("D1", "基本（動きの説明のつながり）", "display", "A", ["F", "C"], edgesFromAdjacency(searchGraphAdjacency)),
+    testCase("D1", "基本（動きの説明のつながり）", "display", "A", ["F", "C"], edgesFromAdjacency(dfsGraphAdjacency)),
     testCase("D2", "応用（別のつながり）", "display", "G", ["J", "L"], edgesFromAdjacency(transferAdjacency)),
-    testCase("J1", "たどり着けない場所あり", "judgement", "A", ["F", "C", "Z"], [...edgesFromAdjacency(searchGraphAdjacency), ["Y", "Z"] as [string, string]]),
+    testCase("J1", "たどり着けない場所あり", "judgement", "A", ["F", "C", "Z"], [...edgesFromAdjacency(dfsGraphAdjacency), ["Y", "Z"] as [string, string]]),
     testCase("J2", "場所が1つだけ", "judgement", "A", ["A"], []),
     testCase("J3", "一直線のつながり", "judgement", "A", ["C", "E"], [["A", "B"], ["B", "C"], ["C", "D"], ["D", "E"]]),
   ] satisfies ProgramTest[],

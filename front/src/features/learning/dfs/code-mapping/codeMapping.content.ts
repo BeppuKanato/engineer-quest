@@ -1,5 +1,5 @@
 import type { LearningStep } from "../../player/content.types";
-import { searchGraphAdjacency, searchGraphNodes } from "../../graphs/searchGraph";
+import { dfsGraphAdjacency, dfsGraphNodes } from "../../graphs/dfsGraph";
 import { dfsExecutionContent } from "../execution/execution.content";
 import { dfsCode, type DfsCodeLineId } from "./dfsCode";
 import { defineDfsCodeMappingContent, executionStep, type DfsCodeMappingCanvasState, type DfsCodeVariables } from "./codeMapping.types";
@@ -41,7 +41,7 @@ function frames(): [LearningStep<DfsCodeMappingCanvasState>, ...LearningStep<Dfs
     add(`pop-node-${key}`, "pop-node", step.caption, "structure");
     variables = { ...variables, order: [...variables.order!, node] };
     checkpoint(step.id, "append-order", "assignment", `${node}を訪問順のorderの末尾へ記録します。`);
-    for (const neighbor of [...searchGraphAdjacency[node]].reverse()) {
+    for (const neighbor of [...dfsGraphAdjacency[node]].reverse()) {
       const pair = `${key}-${neighbor.toLowerCase()}`;
       variables = { ...variables, neighbor };
       neighborActive = true;
@@ -59,7 +59,7 @@ function frames(): [LearningStep<DfsCodeMappingCanvasState>, ...LearningStep<Dfs
         else add(`if-${pair}`, "if-unvisited", caption, "evaluation");
       } else {
         add(`if-${pair}`, "if-unvisited", `${neighbor}が発見済みのvisitedにないので、追加する処理へ進みます。`, "evaluation");
-        variables = { ...variables, visited: searchGraphNodes.map(node => node.id).filter(id => variables.visited!.includes(id) || id === neighbor) };
+        variables = { ...variables, visited: dfsGraphNodes.map(node => node.id).filter(id => variables.visited!.includes(id) || id === neighbor) };
         add(`mark-${pair}`, "mark-visited", `${neighbor}が重ねて入らないよう、スタックへ入れる前にvisitedへ記録します。`, "assignment");
         variables = { ...variables, stack: [...variables.stack!, neighbor] };
         const push = dfsExecutionContent.steps.find(candidate => {

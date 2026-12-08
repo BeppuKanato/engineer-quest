@@ -1,10 +1,10 @@
 import type { PythonTraceEvent, PythonTraceResult } from "../../../../lib/pythonTrace.types";
-import { searchGraph } from "../../graphs/searchGraph";
+import { dfsGraph } from "../../graphs/dfsGraph";
 import { defineLearningContent, type LearningStep } from "../../player/content.types";
 import { dfsExecutionContent, dfsExecutionView } from "../execution/execution.content";
 import type { DfsOperation } from "../execution/execution.types";
 
-const ids = new Set(searchGraph.nodes.map(node => node.id));
+const ids = new Set(dfsGraph.nodes.map(node => node.id));
 const lessonOperations = dfsExecutionContent.steps.map(step => step.canvas.state.operation);
 // 基本例と同じ粒度で、実行上の根拠がある省略・追加なしだけを取り上げる。
 const skipPairs = new Set(lessonOperations.flatMap(op => op.kind === "skip-visited" ? [`${op.from}:${op.nodeId}`] : []));
@@ -27,13 +27,13 @@ function readValues({ locals }: PythonTraceEvent): Values | null {
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, index) => id === b[index]);
 const sameValues = (a: Values, b: Values) => sameList(a.stack, b.stack) && sameList(a.visited, b.visited) && sameList(a.order, b.order);
-const edgeBetween = (a: string, b: string) => searchGraph.edges.find(edge => (edge.from === a && edge.to === b) || (edge.from === b && edge.to === a));
+const edgeBetween = (a: string, b: string) => dfsGraph.edges.find(edge => (edge.from === a && edge.to === b) || (edge.from === b && edge.to === a));
 const finalOnly = "実行の最終結果を表示しています。";
 const partialNotice = "図にできない状態の手前まで表示します。";
 const limitNotice = "ステップの上限に達したため、途中まで表示します。";
 
 function validateTraceCanvas({ data, state }: TraceCanvas) {
-  if (data.graph !== searchGraph || !safeNodes(state.stack) || !safeNodes(state.order) ||
+  if (data.graph !== dfsGraph || !safeNodes(state.stack) || !safeNodes(state.order) ||
     (state.current !== null && !ids.has(state.current))) throw new Error("Invalid DFS trace canvas");
 }
 

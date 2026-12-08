@@ -10,7 +10,9 @@ import { PhaseNextButton } from "../../app/PhaseNextButton";
 import { GraphEdges, GraphNodes, GraphViewport } from "../../player/GraphDrawing";
 import { motivationMazeGeometry, MotivationMazeTiles, MotivationTrail, MotivationCurrentPlace } from "../../player/MotivationDrawing";
 import { playerTokens, type PlayerStatus } from "../../player/player.tokens";
-import { dfsMotivationWalk } from "./motivation.content";
+import { dfsGraphNodes, dfsMazeWalls, dfsRemovedEdgeIds } from "../../graphs/dfsGraph";
+import { searchGraphEdges } from "../../graphs/searchGraph";
+import { dfsMotivationRoute } from "./motivation.content";
 import type { DfsMotivationCanvasState } from "./motivation.types";
 
 function FolderExample() {
@@ -34,6 +36,16 @@ function FolderExample() {
   </Box>;
 }
 
+/** 歩いた軌跡から、行き止まりへの寄り道を除いた「出発点から今いる場所までの道」を求める。戻るときの道しるべに使う。 */
+export function dfsBranchPath(trail: readonly string[]): string[] {
+  const path: string[] = [];
+  for (const id of trail) {
+    if (path.length > 1 && path.at(-2) === id) path.pop();
+    else path.push(id);
+  }
+  return path;
+}
+
 /** 図の差分だけを描画する。格子・現在地・軌跡はBFSと共用、グラフはGraphDrawingに委譲。 */
 export function DfsMotivationCanvas({ canvas, onExit }: { canvas: DfsMotivationCanvasState; onExit?: () => void }) {
   const { data, state, highlights } = canvas;
@@ -51,11 +63,26 @@ export function DfsMotivationCanvas({ canvas, onExit }: { canvas: DfsMotivationC
   return <Box sx={{ height: "100%", minHeight: 220, position: "relative" }}>
     <GraphViewport label={isMaze ? "宝を探す迷路と現在地" : "AからFの場所と探索の道筋"}>
       {isMaze && <MotivationMazeTiles maze={data.maze} states={Object.fromEntries(Object.entries(states).map(([id, status]) => [id, status === "processing" ? "idle" : status]))} />}
+      {isMaze && dfsMazeWalls.map(([a, b]) => {
+        // 隣り合うマスのうち、つながりのない組（E と F）の境目に壁を描く。
+        const p = point(a), q = point(b), mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, half = maze.cell / 2;
+        const vertical = p.y === q.y;
+        return <line key={`wall-${a}-${b}`} data-maze-wall={`${a}-${b}`} stroke={playerTokens.text} strokeWidth={8} strokeLinecap="round"
+          x1={vertical ? mid.x : mid.x - half} y1={vertical ? mid.y - half : mid.y} x2={vertical ? mid.x : mid.x + half} y2={vertical ? mid.y + half : mid.y} />;
+      })}
       <GraphEdges transition={transition} position={point} edges={data.graph.edges.map(edge => ({ ...edge,
         hidden: isMaze && !focus("edge", edge.id), highlighted: focus("edge", edge.id),
       }))} />
-      {state.preview && <motion.polyline points={points(dfsMotivationWalk)} fill="none" stroke={playerTokens.focus} strokeWidth={4}
+      {state.preview && <motion.polyline points={points(dfsMotivationRoute)} fill="none" stroke={playerTokens.focus} strokeWidth={4}
         strokeDasharray="8 6" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={transition} />}
+      {!isMaze && state.removedEdges && searchGraphEdges.filter(edge => dfsRemovedEdgeIds.includes(edge.id)).map(edge => {
+        const p = dfsGraphNodes.find(node => node.id === edge.from)!, q = dfsGraphNodes.find(node => node.id === edge.to)!;
+        const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+        return <g key={`removed-${edge.id}`} data-removed-edge={edge.id} aria-hidden>
+          <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke={playerTokens.states.idle.stroke} strokeWidth={3} strokeDasharray="8 8" />
+          <path d={`M${mid.x - 14} ${mid.y - 14}L${mid.x + 14} ${mid.y + 14}M${mid.x + 14} ${mid.y - 14}L${mid.x - 14} ${mid.y + 14}`} stroke={playerTokens.text} strokeWidth={5} strokeLinecap="round" />
+        </g>;
+      })}
       <MotivationTrail trail={state.trail} point={point} transition={transition} />
       {!isMaze && <GraphNodes transition={transition} nodes={data.graph.nodes.map(node => ({ ...node, label: node.id,
         status: states[node.id], highlighted: focus("node", node.id),
@@ -76,7 +103,7 @@ export function DfsMotivationCanvas({ canvas, onExit }: { canvas: DfsMotivationC
       </g>)}
       {state.returnTrail && <>
         <defs><marker id={returnArrow} markerWidth={9} markerHeight={9} refX={8} refY={4} orient="auto"><path d="M0 0L8 4L0 8" fill="none" stroke={playerTokens.text} /></marker></defs>
-        <polyline points={points([...state.trail].reverse())} fill="none" stroke={playerTokens.text} strokeWidth={2} strokeDasharray="7 5" markerEnd={`url(#${returnArrow})`} />
+        <polyline points={points(dfsBranchPath(state.trail).reverse())} fill="none" stroke={playerTokens.text} strokeWidth={2} strokeDasharray="7 5" markerEnd={`url(#${returnArrow})`} />
       </>}
       {state.annotations && <>
         <text x={point("A").x - maze.cell * 0.6} y={point("A").y + 7} textAnchor="end" fill={playerTokens.text} fontSize={18}>場所（ノード）</text>

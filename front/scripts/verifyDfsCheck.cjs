@@ -28,7 +28,7 @@ const node = nodeId => ({ kind: "node", nodeId });
 const NONE = { kind: "none" };
 const { dfsCheckContent: content } = load(file("dfs/check/check.content.ts"));
 const { dfsExecutionContent: execution } = load(file("dfs/execution/execution.content.ts"));
-const { searchGraph: graph } = load(file("graphs/searchGraph.ts"));
+const { dfsGraph: graph } = load(file("graphs/dfsGraph.ts"));
 const { getLearningStep: get, selectReviewContent } = load(file("review/reviewContent.ts"));
 const { validateAssessment, createAssessmentState, answerQuestion, advanceAssessment, activeQuestion, assessmentComplete } = load(file("assessment/assessment.ts"));
 const { newAnswerFeedback } = load(file("assessment/answerFeedbackState.ts"));
