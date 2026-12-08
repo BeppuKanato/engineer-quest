@@ -526,6 +526,60 @@ export function recordFeedbackActionStarted(start: "board-draft" | "board-reply-
   });
 }
 
+type FramingSlot = "meaning" | "invite";
+export type FramingDwellRecord = { viewId: string; slot: FramingSlot; durationMs: number };
+/** 時計が止まっていた間（タイマーの間引き・スリープ）を表示時間に数えないための上限。 */
+const FRAMING_MAX_TICK_GAP_MS = 1000;
+
+/**
+ * 価値づけ2枠が読める状態で画面にあった時間の累計（計測専用）。
+ * - tick には、その時点で読める枠の集合を渡す。前回の tick と今回の tick の
+ *   両方で読めた枠にだけ、その間の経過時間を足す（片方だけなら数えない）。
+ * - pause は計時の区切り（タブが隠れた・枠が画面から外れた）。次の tick は
+ *   経過を足さずに起点だけを取り直す。
+ * - 送るのは (viewId, slot) ごとの「この閲覧での累計」。読めなくなった枠は
+ *   その時点で送り、flush では未送信の増分がある枠をすべて送る。
+ */
+export class FramingDwellTracker {
+  private totals = new Map<FramingSlot, { ms: number; flushedMs: number }>();
+  private lastTick: number | null = null;
+  private lastReadable = new Set<FramingSlot>();
+
+  constructor(readonly viewId: string, private now: () => number, private send: (record: FramingDwellRecord) => void) {}
+
+  tick(readable: ReadonlySet<FramingSlot>) {
+    const now = this.now();
+    if (this.lastTick !== null) {
+      const elapsed = Math.min(Math.max(now - this.lastTick, 0), FRAMING_MAX_TICK_GAP_MS);
+      for (const slot of readable) {
+        if (!this.lastReadable.has(slot)) continue;
+        const total = this.totals.get(slot) ?? { ms: 0, flushedMs: 0 };
+        total.ms += elapsed;
+        this.totals.set(slot, total);
+      }
+    }
+    for (const slot of this.lastReadable) if (!readable.has(slot)) this.flushSlot(slot);
+    this.lastTick = now;
+    this.lastReadable = new Set(readable);
+  }
+
+  pause() {
+    this.lastTick = null;
+    this.lastReadable = new Set();
+  }
+
+  flush() {
+    for (const slot of this.totals.keys()) this.flushSlot(slot);
+  }
+
+  private flushSlot(slot: FramingSlot) {
+    const total = this.totals.get(slot);
+    if (!total || Math.round(total.ms) <= Math.round(total.flushedMs)) return;
+    total.flushedMs = total.ms;
+    this.send({ viewId: this.viewId, slot, durationMs: Math.round(total.ms) });
+  }
+}
+
 export function FeedbackObservation({ id, href, candidates }: { id: string; href?: string | null; candidates?: FeedbackCandidate[] }) {
   const marker = useRef<HTMLSpanElement>(null);
   const serialized = JSON.stringify(candidates ?? [{candidateId:"candidate-1",actionHref:href ?? null}]);
@@ -543,27 +597,39 @@ export function FeedbackObservation({ id, href, candidates }: { id: string; href
     sessionStorage.removeItem("feedback-v1-pending");
     sessionStorage.removeItem(ACTION_SCOPE);
     const viewed = new Set<string>();
-    const visibleFrames = new Map<Element, "meaning" | "invite">();
+    const visibleFrames = new Map<Element, FramingSlot>();
     const shownFrames = new Set<string>();
+    // 価値づけ2枠（意味づけ・誘い）が「読める状態で画面にあった時間」の累計
+    // （2026-12-08 所有者決定、実験2 RQ2 の主指標）。読めるかの判定は
+    // FRAMING_VIEWPORT と同じ。表示・生成・条件には影響しない計測専用。
+    // 受け側は作成のみなので、flush のたびに (viewId, slot) の累計を送り、
+    // 分析では最大値を取る（segmentDwell.ts と同じ規則）。
+    const framingDwell = new FramingDwellTracker(crypto.randomUUID(), () => performance.now(), record =>
+      void log("VISIBLE_DURATION", { scope: "framing", ...record, candidateId: presented[0]?.candidateId ?? null, definition: "readable_viewport_dwell_not_read_confirmation" }));
+    function frameIsReadable(node: Element) {
+      const rect = node.getBoundingClientRect();
+      const visible = rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
+      if (!visible) return false;
+      // Staged sections can intersect while still transparent. Check all
+      // ancestors and exclude content obscured by the fixed controls.
+      for (let current: Element | null = node; current; current = current.parentElement) {
+        const style = window.getComputedStyle(current);
+        if (Number(style.opacity) < 0.9 || style.visibility !== "visible" || style.display === "none") return false;
+      }
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return !!hit && node.contains(hit);
+    }
     function checkVisibleFrames() {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible") { framingDwell.pause(); return; }
+      const readable = new Set<FramingSlot>();
       for (const [node, slot] of visibleFrames) {
+        if (readable.has(slot) || !frameIsReadable(node)) continue;
+        readable.add(slot);
         if (shownFrames.has(slot)) continue;
-        const rect = node.getBoundingClientRect();
-        const visible = rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
-        if (!visible) continue;
-        // Staged sections can intersect while still transparent. Check all
-        // ancestors and exclude content obscured by the fixed controls.
-        let shown = true;
-        for (let current: Element | null = node; current; current = current.parentElement) {
-          const style = window.getComputedStyle(current);
-          if (Number(style.opacity) < 0.9 || style.visibility !== "visible" || style.display === "none") { shown = false; break; }
-        }
-        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-        if (!shown || !hit || !node.contains(hit)) continue;
         shownFrames.add(slot);
         void log("FRAMING_VIEWPORT", { slot, candidateId:presented[0]?.candidateId ?? null, definition:"readable_viewport_not_read_confirmation" });
       }
+      framingDwell.tick(readable);
     }
     let frameTimer: ReturnType<typeof setInterval> | undefined;
     const observer = new IntersectionObserver(entries => {
@@ -580,7 +646,7 @@ export function FeedbackObservation({ id, href, candidates }: { id: string; href
         }
       }
       if (visibleFrames.size && !frameTimer) frameTimer = setInterval(checkVisibleFrames, 150);
-      if (!visibleFrames.size && frameTimer) { clearInterval(frameTimer); frameTimer = undefined; }
+      if (!visibleFrames.size && frameTimer) { clearInterval(frameTimer); frameTimer = undefined; framingDwell.pause(); framingDwell.flush(); }
     });
     const nodes = scope?.querySelectorAll("[data-feedback-candidate-id]:not(button)");
     scope?.querySelectorAll("[data-feedback-framing-slot]")?.forEach(node => {
@@ -590,7 +656,11 @@ export function FeedbackObservation({ id, href, candidates }: { id: string; href
     else if (marker.current) observer.observe(marker.current);
     let start = document.visibilityState === "visible" ? performance.now() : null;
     let durationMs = 0;
-    const flush = () => { if (start !== null) durationMs += performance.now() - start; start = document.visibilityState === "visible" ? performance.now() : null; void log("VISIBLE_DURATION", { durationMs }); };
+    const flush = () => {
+      if (start !== null) durationMs += performance.now() - start; start = document.visibilityState === "visible" ? performance.now() : null; void log("VISIBLE_DURATION", { durationMs });
+      if (document.visibilityState !== "visible") framingDwell.pause();
+      framingDwell.flush();
+    };
     const click = (event: MouseEvent) => {
       const target = (event.target as Element).closest("a,button");
       if (!target) return;
@@ -618,7 +688,7 @@ export function FeedbackObservation({ id, href, candidates }: { id: string; href
     };
     document.addEventListener("visibilitychange", flush);
     document.addEventListener("click", click, true);
-    return () => { if (frameTimer) clearInterval(frameTimer); observer.disconnect(); flush(); document.removeEventListener("visibilitychange", flush); document.removeEventListener("click", click, true); };
+    return () => { if (frameTimer) clearInterval(frameTimer); framingDwell.pause(); observer.disconnect(); flush(); document.removeEventListener("visibilitychange", flush); document.removeEventListener("click", click, true); };
   }, [id, href, serialized]);
   return <span ref={marker} aria-hidden="true" />;
 }
