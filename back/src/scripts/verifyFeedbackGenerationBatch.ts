@@ -60,17 +60,17 @@ async function main() {
         schemaVersion:"feedback-result-v6",
         praise:"探索範囲の更新を最後までやり切った",praiseHeadline:"範囲の更新をやり切った",
         meaningText:details.hexadContext?.kind === "single" && details.hexadContext.type === "Philanthropist"
-          ? "残す範囲を見分けた判断は、同じ点で迷う人の助けになります。"
+          ? "残す範囲を見分けた判断を、人に伝えられる形で持てています。"
           : details.hexadContext?.kind === "single" && details.hexadContext.type === "Socialiser"
-            ? "残す範囲を見分けた判断は、他の学習者の考えと比べる手がかりになります。"
+            ? "残す範囲を見分けた判断が、同じ単元を学ぶ人と話せる共通の話題になります。"
             : "更新をやり切ったことが、次の判断の土台になる",
         observedFact:"比較結果と残す範囲を対応づけて判断できた",strengthDetail:null,strengthHeadline:"比較と範囲の対応づけ",
         improvement:null,improvementHeadline:null,currentState:"探索範囲の更新を終えた現在地",
         nextGoalText:"同じ判断を説明できるようになる",
         inviteText:details.hexadContext?.kind === "single" && details.hexadContext.type === "Philanthropist"
-          ? "残す側で迷う人に説明できる根拠を確かめられます。"
+          ? "残す側を決める根拠を、人に説明できる形に整えられます。"
           : details.hexadContext?.kind === "single" && details.hexadContext.type === "Socialiser"
-            ? "残す範囲の根拠を他の学習者の見方と比べられます。"
+            ? "残す範囲の根拠が、同じ単元を学ぶ仲間との共通の話題になります。"
             : "残す範囲を、図でもう一度確かめよう",
         recommendations:[{candidateId:(details.approvedCandidates ?? details.inviteContext!.recommendations)[0].candidateId,
           nextStepText:"図で残す範囲を追う",reasonText:"同じ判断をもう一度確認できる"}],
@@ -120,8 +120,8 @@ async function main() {
     // is copied to hexadSlots (null on STANDARD, present otherwise).
     assert(results.filter(result => result.condition === "STANDARD").every(result => result.sections?.meaningText === "更新をやり切ったことが、次の判断の土台になる"));
     assert(results.filter(result => result.condition === "STANDARD").every(result => result.sections?.inviteText === "残す範囲を、図でもう一度確かめよう"));
-    assert(results.some(result => result.sections?.meaningText?.includes("他の学習者の考え")));
-    assert(results.some(result => result.sections?.inviteText?.includes("迷う人に説明")));
+    assert(results.some(result => result.sections?.meaningText?.includes("同じ単元を学ぶ人と話せる")));
+    assert(results.some(result => result.sections?.inviteText?.includes("人に説明できる形")));
     assert(results.every(result => result.condition === "STANDARD"
       ? result.hexadSlots === null
       : Array.isArray(result.hexadSlots?.meaning) && Array.isArray(result.hexadSlots?.invite)));

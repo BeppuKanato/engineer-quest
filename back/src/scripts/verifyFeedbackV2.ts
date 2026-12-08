@@ -30,7 +30,7 @@ assert(!stage1Prompt(base, candidates).includes("Achiever"), "HEXAD must not rea
 assert(!stage1Prompt(base, candidates).includes("HEXAD"));
 assert.equal(FEEDBACK_V2_STAGE1_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v14");
 assert(stage1Prompt(base, candidates).includes("stageGoals.unitがある場合"), "Stage1 explains the unit route");
-assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v52");
+assert.equal(FEEDBACK_V2_PROMPT_VERSION, "feedback-four-arm-two-stage-2026-12-05-v53");
 assert(stage1Prompt(base, candidates).includes("【学習状況の分析】"));
 assert(stage1Prompt(base, candidates).includes("【支援レベルと出力の焦点】"));
 assert(stage1Prompt(base, candidates).includes("【チューターへの引き継ぎ】"));
@@ -314,7 +314,7 @@ for (const prompt of [standardFrame, typedFrame]) {
   assert(prompt.includes("スタックに残っていた未調査の場所は「戻る」のではなく「取り出す」"));
 }
 assert.throws(()=>validateStage2(standardFacts,composed),/V2_STANDARD_HEXAD_LEAK/);
-assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v31");
+assert.equal(HEXAD_DEFINITION_VERSION, "hexad-framing-ja-2026-12-v32");
 const soloCondition = (type: "Socialiser" | "Philanthropist" | "FreeSpirit") =>
   ({...standard, experimentV2:resolveHexadCondition("TOP_1",{...scores,[type]:28},type)});
 const soloFrame = async (type: "Socialiser" | "Philanthropist" | "FreeSpirit", meaningText: string, inviteText: string) =>
@@ -326,11 +326,11 @@ const soloFrame = async (type: "Socialiser" | "Philanthropist" | "FreeSpirit", m
     model:"scripted",responseId:"transfer-regression",usage:null,
   }));
 const socialTransfer = await soloFrame("Socialiser",
-  "比較の根拠は、同じ場面を見た別の人の着眼点を理解する手がかりになります。",
-  "残す側の判断を、別の人の見方と比べるよりどころにできます。");
+  "比較の根拠は、同じ単元を学ぶ人と話せる共通の話題になります。",
+  "残す側の判断が、同じ単元を学ぶ仲間と共有できる話題になります。");
 const helpTransfer = await soloFrame("Philanthropist",
-  "比較の着眼点は、残す側に迷う人の手がかりになります。",
-  "残す側を決める根拠は、同じ疑問で迷う人の助けになります。");
+  "比較の着眼点を、人に伝えられる形で整理できています。",
+  "残す側を決める根拠を、人に説明できる形に整えられます。");
 assert.deepEqual(socialTransfer.composedFeedback.hexadAudit?.slots,{meaning:["Socialiser"],invite:["Socialiser"]});
 assert.deepEqual(helpTransfer.composedFeedback.hexadAudit?.slots,{meaning:["Philanthropist"],invite:["Philanthropist"]});
 assert.deepEqual(socialTransfer.composedFeedback.recommendations,helpTransfer.composedFeedback.recommendations);
@@ -496,20 +496,29 @@ const promptPayload = (source:FeedbackV2Input) => {
 const sharedFeatureKeys = ["commonFeedback","sharedActionNotices","approvedCandidates","activityFacts","rewardContext"];
 const [standardPayload,playerPayload] = [promptPayload(practiceStandard),promptPayload(practiceInput)];
 for(const key of sharedFeatureKeys) assert.deepEqual(standardPayload[key],playerPayload[key],`shared frame fact: ${key}`);
-assert(framePrompt(stage2Input(soloCondition("Socialiser"),checked,candidates),common).includes("対等な相互理解"));
+assert(framePrompt(stage2Input(soloCondition("Socialiser"),checked,candidates),common).includes("共通の話題"));
 const socialOnPractice = {...practiceInput,experimentV2:resolveHexadCondition("TOP_1",{...scores,Socialiser:28},"Socialiser")};
 const peerAudit = {appliedTypes:["Socialiser"],rationale:"構造回帰",slots:{meaning:["Socialiser"],invite:["Socialiser"]}};
-const peerPerspective = {meaningText:"コードの順番が分かると、同じ図を見た別の人がどこを手がかりにしたか照らし合わせやすくなります。",
-  inviteText:"空リストを見る別の人の着眼点と比べる基準になります。",hexadAudit:peerAudit};
+const peerPerspective = {meaningText:"コードの順番を追えたことは、同じ単元を学ぶ人と話せる共通の足場になります。",
+  inviteText:"空リストの扱いが、同じ単元を学ぶ仲間との共通の話題になります。",hexadAudit:peerAudit};
 const soloPerspectives = {...peerPerspective,meaningText:"コードの流れを整理すると、別の見方も分かります。",
   inviteText:"空リストを別の着眼点から考えられます。"};
+const hypotheticalPeer = {...peerPerspective,meaningText:"コードの順番が分かると、同じ図を見た別の人の見方と比べやすくなります。",
+  inviteText:"空リストを見る別の人の着眼点と比べる基準になります。"};
 const socialIssues:string[] = [];
 await assert.rejects(()=>practiceFrame(socialOnPractice,soloPerspectives,async entry=>{
   const item = entry as {stage:string;issues?:string[]};
   if(item.stage==="frame-adaptation-incomplete" && item.issues) socialIssues.push(...item.issues);
 }),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
-assert(socialIssues.includes("MEANING_SOCIALISER_PEER_PERSPECTIVE_REQUIRED"));
-assert(socialIssues.includes("INVITE_SOCIALISER_PEER_PERSPECTIVE_REQUIRED"));
+assert(socialIssues.includes("MEANING_SOCIALISER_SHARED_GROUND_REQUIRED"));
+assert(socialIssues.includes("INVITE_SOCIALISER_SHARED_GROUND_REQUIRED"));
+const hypotheticalIssues:string[] = [];
+await assert.rejects(()=>practiceFrame(socialOnPractice,hypotheticalPeer,async entry=>{
+  const item = entry as {stage:string;issues?:string[]};
+  if(item.stage==="frame-adaptation-incomplete" && item.issues) hypotheticalIssues.push(...item.issues);
+}),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
+assert(hypotheticalIssues.includes("MEANING_SOCIAL_OTHER_ASSERTED"));
+assert(hypotheticalIssues.includes("INVITE_SOCIAL_OTHER_ASSERTED"));
 const truePeerResult = await practiceFrame(socialOnPractice,peerPerspective);
 assert.equal(truePeerResult.composedFeedback.inviteText,peerPerspective.inviteText);
 const shortInvitePrompts:string[] = [];
@@ -837,15 +846,15 @@ assert(noRewardFramePrompt.includes("正答が一度だけなら、その選択�
 assert(!noRewardFramePrompt.includes("具体的な報酬を目指す価値を優先"));
 const philInput = {...practiceInput,experimentV2:resolveHexadCondition("TOP_1",{...scores,Philanthropist:28},"Philanthropist")};
 const philAudit = {appliedTypes:["Philanthropist"],rationale:"構造回帰",slots:{meaning:["Philanthropist"],invite:["Philanthropist"]}};
-const goodPhil = {meaningText:"コードの流れを順に追う視点は、流れを見失った人への手がかりにもなります。",
-  inviteText:"空リストの扱いを確かめれば、同じ箇所で迷う人への助けにもなります。",hexadAudit:philAudit};
-const badPhil = {...goodPhil,meaningText:"隣の情報がないときの処理まで整理できたことは、同じ箇所で迷う人が状況を整理する助けになりそうです。"};
+const goodPhil = {meaningText:"コードの流れを順に追う視点を、人に伝えられる形で持てています。",
+  inviteText:"空リストの扱いを、人に説明できる形に整えられます。",hexadAudit:philAudit};
+const badPhil = {...goodPhil,meaningText:"隣の情報がないときの処理まで整理できたので、人に伝えられる形になっています。"};
 await assert.rejects(()=>practiceFrame(philInput,badPhil,collectIssues),/HEXAD_FRAMING_ATTEMPTS_EXHAUSTED/);
 assert(activeIssues.includes("MEANING_TEXT_UNRESOLVED_TOPIC_ASSERTED_AS_LEARNED"));
 assert.equal((await practiceFrame(philInput,goodPhil)).composedFeedback.inviteText,goodPhil.inviteText);
-const relativeBeneficiary = "確認したコードの順番は、同じ処理を二度呼んでしまう人が見直す手がかりになります。";
+const relativeBeneficiary = "確認したコードの順番を、二度呼ばないための見方として人に伝えられます。";
 assert.equal((await practiceFrame(philInput,{...goodPhil,meaningText:relativeBeneficiary})).composedFeedback.meaningText,relativeBeneficiary);
-const validAdjacentMeaning = "コードの流れを整理できた視点は、隣の情報がない処理で迷う人が後で見直す土台になります。";
+const validAdjacentMeaning = "コードの流れを整理できた視点を、隣の情報がない処理の見直し方として人に伝えられます。";
 assert.equal((await practiceFrame(philInput,{...goodPhil,meaningText:validAdjacentMeaning})).composedFeedback.meaningText,validAdjacentMeaning);
 const genericPhilInvite = "隣がないときの進み方が、同じ疑問を解く手がかりになります。";
 const philRetryPrompts:string[] = [];
@@ -859,8 +868,8 @@ const retriedPhil = await generateFeedbackV2(philInput,async(stage,prompt)=>{
 assert.equal(retriedPhil.composedFeedback.meaningText,goodPhil.meaningText);
 assert.equal(retriedPhil.composedFeedback.inviteText,goodPhil.inviteText);
 assert.equal(philRetryPrompts.length,2);
-assert(philRetryPrompts[1].includes("INVITE_PHILANTHROPIST_BENEFICIARY_REQUIRED"));
-assert(!philRetryPrompts[1].includes("MEANING_PHILANTHROPIST_BENEFICIARY_REQUIRED"));
+assert(philRetryPrompts[1].includes("INVITE_PHILANTHROPIST_SHAREABLE_REQUIRED"));
+assert(!philRetryPrompts[1].includes("MEANING_PHILANTHROPIST_SHAREABLE_REQUIRED"));
 assert.equal(philRetryPrompts[0].split("\n").at(-1),philRetryPrompts[1].split("\n").at(-1));
 const longPhilPrompts:string[] = [];
 const lengthFixedPhil = await generateFeedbackV2(philInput,async(stage,prompt)=>{
@@ -873,8 +882,8 @@ const lengthFixedPhil = await generateFeedbackV2(philInput,async(stage,prompt)=>
 assert.equal(lengthFixedPhil.composedFeedback.meaningText,goodPhil.meaningText);
 assert.equal(lengthFixedPhil.composedFeedback.inviteText,goodPhil.inviteText);
 assert(longPhilPrompts[1].includes("INVITE_TEXT_OVER_40_CHARS"));
-assert(longPhilPrompts[1].includes("〜で迷う人"));
-assert(longPhilPrompts[1].includes("助けになる点は一つ"));
+assert(longPhilPrompts[1].includes("人に伝えられる判断を一つに絞"));
+assert(longPhilPrompts[1].includes("受け手を書き足さない"));
 assert.equal(longPhilPrompts[0].split("\n").at(-1),longPhilPrompts[1].split("\n").at(-1));
 
 const dfsDirection = "逆順でスタックに加える行がどこか、自分の着眼点から見つけられます。";
@@ -902,10 +911,10 @@ const dfsP5Common = {...practiceCommon,
 };
 const socialDirectionSource = {...directionSource,experimentV2:resolveHexadCondition("TOP_1",{...scores,Socialiser:28},"Socialiser")};
 const socialDirectionAudit = {appliedTypes:["Socialiser"],rationale:"構造回帰",slots:{meaning:["Socialiser"],invite:["Socialiser"]}};
-const dfsP5Frame = {meaningText:"逆順に積む理由まで言葉にできたことは、他の人の判断を理解する手がかりになります。",
-  inviteText:"逆順の理由を他の人の見方と照らせます。",hexadAudit:socialDirectionAudit};
+const dfsP5Frame = {meaningText:"逆順に積む理由まで言葉にできたことは、同じ単元を学ぶ人と話せる共通の話題になります。",
+  inviteText:"逆順の理由が、同じ単元を学ぶ仲間との共通の話題になります。",hexadAudit:socialDirectionAudit};
 const prospectiveOnly = await directionAttempt(socialDirectionSource,dfsP5Common,{...dfsP5Frame,
-  meaningText:"重複を防ぐ流れを選べたことが、他の人の判断と比べる出発点になります。"});
+  meaningText:"重複を防ぐ流れを選べたことが、同じ単元を学ぶ人と話せる共通の話題になります。"});
 assert.equal(prospectiveOnly.composedFeedback.inviteText,dfsP5Frame.inviteText);
 assert(!("meaningAnchor" in prospectiveOnly.composedFeedback));
 const directionIssuesBeforeDfsP5 = activeIssues.length;
@@ -937,8 +946,8 @@ const withCorrection = await generateFeedbackV2(correctedDfsSource,async (stage,
   correctionStages.push(stage);
   if (stage === "compose") assert(prompt.includes("Zも探索に含まれる") && prompt.includes("たどれる辺がない"));
   const output = stage === "support" ? correctedDfsPlan : stage === "compose" ? fixtureCompose(dfsP6Corrected) : {
-    ...dfsP5Frame, meaningText:"Zが追加されない理由をあとから説明できたことは、別の人の判断と比べる出発点になります。",
-    inviteText:"同じ手順を別の学習者の見方と照らせます。",
+    ...dfsP5Frame, meaningText:"Zが追加されない理由をあとから説明できたことは、同じ単元を学ぶ人と話せる共通の話題になります。",
+    inviteText:"同じ手順が、同じ単元を学ぶ仲間との共通の話題になります。",
   };
   return { output, model:"scripted", responseId:stage, usage:null };
 });
@@ -1090,7 +1099,7 @@ for (const course of conceptDefinitions.filter(c=>/course-algorithm-(breadth|dep
   assert.equal(unitComposePrompts[0],unitComposePrompts[1]);
 
 }
-console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v52 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
+console.log("PASS: contract (Stage1 v14/support-plan-v4, Stage2 v53 compose+frame/feedback-result-v6), frozen Stage1, HEXAD isolation, short candidate IDs, Stage2 audit (incl. per-slot) and compatibility");
 
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
