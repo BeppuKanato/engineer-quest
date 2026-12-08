@@ -116,7 +116,9 @@ export const FEEDBACK_V2_STAGE1_PROMPT_VERSION = "feedback-four-arm-two-stage-20
 // v46: put the contextual Player earned-outcome language next to the output.
 // v47: prioritize verified app acquisition; distinguish observed learning gains.
 // v52: compose a single observed sentence used by both the strength and frame.
-export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v52";
+// v53: Philanthropist / Socialiser framed as the learner's own shareable
+// outcome / common ground with peers; hypothetical others are rejected.
+export const FEEDBACK_V2_PROMPT_VERSION = "feedback-four-arm-two-stage-2026-12-05-v53";
 export type InviteMaxChars = 40 | 80;
 export type FeedbackV2Options = { inviteMaxChars?: InviteMaxChars };
 export const DEFAULT_INVITE_MAX_CHARS: InviteMaxChars = 40;
@@ -833,7 +835,7 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
       ...(required ? [
         "指定された同じ一タイプの具体的な価値を両方の文に必ず示し、両方の監査スロットにそのタイプだけを記録する。事実を増やさずに、その価値が読める表現を探す。表現の多少のぎこちなさより、価値の違いが読み手に伝わることと事実が正確であることを優先する。",
         ...(required === "Philanthropist" ? [
-          "Philanthropistの各欄を単独で読んでも、何の学習上の判断が、同じ点で困る別の学習者などの理解をどう助けうるかが分かるようにする。「疑問を解く手がかり」だけでは誰のためか不明なので、援助を受けうる人を文の中で示す。実際の相手の存在・交流・助けた結果は断定しない。",
+          "Philanthropistの各欄を単独で読んでも、どの具体的な判断が人に伝えられる・手渡せる形になるのかが分かるようにする。価値は学習者自身の理解の性質として書き、他者を主語にしない。受け手の存在・助けになること・助けた結果は書かない。",
         ] : []),
         ...(required === "Player" ? [
           ...(contextReward ? [] : futureReward ? [
@@ -860,18 +862,18 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
           ] : []),
         ] : []),
         ...(required === "Socialiser" ? [
-          "Socialiserでは、同じ場面を見た別の学習者がどこを手がかりにするか、自分との違いをどう読み取れるかという対等な相互理解を各欄に出す。単なる別解の発見や、相手を助ける一方向の価値ではない。各欄を単独で読んで、別の学習者など誰の視点なのかが分かるようにする。「別の見方」「別の着眼点」だけだと本人の別解とも読める。会話・投稿の存在が共通で確認されない場面では、他の人の見方に出会ったときの可能性として示す。",
+          "Socialiserでは、確かめた具体的な判断が、同じ単元を学ぶ人と対等に話せる共通の話題・足場になることを各欄に出す。相手を助ける一方向の価値ではない。他の人の見方を知っている・比べられる・出会えるとは書かず、他者を主語にしない。",
         ] : []),
         ...(repair ? [
           "前回の検証項目：" + repair.issues.join("、") + "。指摘された欄を、指定タイプの動機づけを保ったまま直す。文が長い・複数ある場合は、価値の中心を残して一文にまとめる。括弧や引用の内側の句読点は外側の文を終えない。根拠のない情報は削り、共通本文・推薦・条件は変えない。",
           ...(repair.issues.includes(`INVITE_TEXT_OVER_${inviteMaxChars}_CHARS`) ? [
             `誘いだけは${targetLength}字を目安、${inviteMaxChars}字を上限に、一つの具体的な価値だけを一文で返す。前置き、行動や教材名の繰り返し、二つ目の利点を削り、指定タイプの価値は残す。`,
             ...(required === "Philanthropist" ? [
-              "長い説明を二つに分けず、同じ難所で「〜で迷う人」のように受け手を短く示す。助けになる点は一つに絞り、具体的な人に会ったり助けたりしたとは書かない。",
+              "長い説明を二つに分けず、人に伝えられる判断を一つに絞って短く示す。受け手を書き足さない。",
             ] : []),
           ] : []),
-          ...(repair.issues.some(i => i.endsWith("_SOCIALISER_PEER_PERSPECTIVE_REQUIRED")) ? [
-            "SOCIALISER_PEER_PERSPECTIVE_REQUIREDの欄には、別の学習者の視点・判断と自分の理解の関係が見えなかった。誰の見方かを示して対等な比較・相互理解に結び、実際に会話や交流をした、または行うよう求める文にはしない。",
+          ...(repair.issues.some(i => i.endsWith("_SOCIALISER_SHARED_GROUND_REQUIRED")) ? [
+            "SOCIALISER_SHARED_GROUND_REQUIREDの欄には、確かめた判断が同じ単元を学ぶ人との共通の話題・足場になることが見えなかった。「同じ単元を学ぶ人と話せる共通の話題」のように示し、会話や交流をした、または行うよう求める文にはしない。",
           ] : []),
           ...(required === "Player" && contextReward && repair.issues.includes("MEANING_PLAYER_CONTEXTUAL_ACQUISITION_REQUIRED") ? [
             `意味づけの修正：「実績を目指す準備」「報酬を狙う準備」で止めない。先に書いた観測済みの判断は維持し、「実績が手に入る『${contextReward.phaseName}』への準備」の形で、完了すると何が得られるかを明記する。すでに通った誘いはそのまま返す。`,
@@ -888,8 +890,11 @@ export function framePrompt(input: ReturnType<typeof stage2Input>, common: Commo
           ...(repair.issues.some(i => i.endsWith("_TEXT_GENERIC_MOTIVE")) ? [
             "TEXT_GENERIC_MOTIVEの欄は、今回の判断や処理を受けず一般的な手応え・確認にとどまっていた。記録にある具体的な対象を使い、タイプに固有の価値を言葉にする。機能名や決まり文句を足すだけで直したと判断しない。",
           ] : []),
-          ...(repair.issues.some(i => i.endsWith("_PHILANTHROPIST_BENEFICIARY_REQUIRED")) ? [
-            "PHILANTHROPIST_BENEFICIARY_REQUIREDの欄は、誰の理解の役に立つ可能性があるかが文中に無かった。元の学習内容を変えず、助けになりうる相手を短く示す。交流・共有を新たな行動として求めない。",
+          ...(repair.issues.some(i => i.endsWith("_PHILANTHROPIST_SHAREABLE_REQUIRED")) ? [
+            "PHILANTHROPIST_SHAREABLE_REQUIREDの欄には、どの判断が人に伝えられる・手渡せる形になるのかが見えなかった。元の学習内容を変えず、「人に伝えられる形」のように学習者自身の理解の性質として短く示す。説明・共有を新たな行動として求めない。",
+          ] : []),
+          ...(repair.issues.some(i => i.endsWith("_SOCIAL_OTHER_ASSERTED")) ? [
+            "SOCIAL_OTHER_ASSERTEDの欄は、実在を確認できない他者を主語にしたり、他者の助けになる・他者の見方と比べられると述べたりした。他者を主語にせず、価値を学習者自身の理解の性質（人に伝えられる形、同じ単元を学ぶ人との共通の話題）として書き直す。",
           ] : []),
           "すでに適合した欄はそのまま返す：" + JSON.stringify(repair.keep),
         ] : []),
@@ -1127,19 +1132,22 @@ function inspectFrame(input: ReturnType<typeof stage2Input>, common: CommonFeedb
       if (assertsUnresolved)
         return `${prefix}_TEXT_UNRESOLVED_TOPIC_ASSERTED_AS_LEARNED`;
     }
-    // Intended as a lexical presence check, not verification of a peer
-    // or proof of motivational quality. A hypothetical beneficiary counts.
-    if (requiredFrameType(input) === "Philanthropist"
-        && !/(?:誰か|他(?:の人|者|の学習者)|別の学習者|相手|仲間|初学者|学び始めた人|同級生|後輩|[うるた]人(?:に|へ|が|の|を|も)|(?:迷|困|つまず|悩|見失|学んでい|学習してい|間違えた|取り組む|分からない|わからない)[^。！？、]{0,10}人)/u.test(compact))
-      return `${prefix}_PHILANTHROPIST_BENEFICIARY_REQUIRED`;
-    if (requiredFrameType(input) === "Socialiser") {
-      // A lexical proxy for interpersonal perspective, not an inference
-      // that any other person or exchange actually exists.
-      const peer = /(?:他の(?:人|学習者)|他者|他人|別の(?:人|学習者)|相手|仲間|同級生|受講者同士|学習者同士)/u;
-      const perspective = /(?:見方|視点|着眼点|捉え方|考え|判断|意見|比べ|照らし|違い|相互理解|共通点|受け止め)/u;
-      if (!peer.test(compact) || !perspective.test(compact))
-        return `${prefix}_SOCIALISER_PEER_PERSPECTIVE_REQUIRED`;
-    }
+    // v53: Philanthropist / Socialiser frame the learner's own outcome
+    // (shareable / common ground with peers). An unverified other person
+    // must not be the subject, nor be said to benefit or be compared with.
+    // Lexical proxies only, not proof of motivational quality.
+    const socialType = requiredFrameType(input);
+    if ((socialType === "Philanthropist" || socialType === "Socialiser")
+        && /(?:(?:初学者|学習者|人|仲間|後輩)(?:が|も)[^。！？]{0,25}(?:助け|手がかり|整理しやす|つかめ|つかみやす|迷わず|理解しやす)|(?:初学者|学習者|人|仲間|後輩)(?:の|への)(?:助け|手がかり|つまずき)|(?:見方|着眼点|受け止め方|捉え方)(?:の違い|と(?:比べ|照ら)|を比べ)|助けに(?:も)?な(?:ります|る|り)|役に立(?:ちます|つ|てます))/u.test(compact))
+      return `${prefix}_SOCIAL_OTHER_ASSERTED`;
+    if (socialType === "Philanthropist"
+        && !/伝わ/u.test(compact)
+        && !(/(?:伝え|説明|手渡|渡せ|教え|共有)/u.test(compact) && /(?:人|誰か|相手)/u.test(compact)))
+      return `${prefix}_PHILANTHROPIST_SHAREABLE_REQUIRED`;
+    if (socialType === "Socialiser"
+        && !(/(?:学ぶ人|学ぶ仲間|学んでいる人|仲間|他の(?:人|学習者)|ほかの人|学習者同士|受講者同士)/u.test(compact)
+          && /(?:共通|話題|話せ|語り合|共有|分かち合)/u.test(compact)))
+      return `${prefix}_SOCIALISER_SHARED_GROUND_REQUIRED`;
     // Reject only observed stock neutral forms across the single-type arms.
     // Wording outside these examples is not proof of a particular motive.
     if (requiredFrameType(input) && /^(?:今回の手応えが次の確認につながります|応用問題をやり切った経験が、次の課題にも進んでみようと思える手応えにつながります|[0-9一二三]+つの処理を確かめて、次の実装への手応えに|できたところを確かめられます|今回の取り組みが(?:次の|今後の)(?:学習|確認|復習)に役立ちます|次の取り組みで理解を深められます|自分のペースで学びを進められます)[。.!！]?$/u.test(compact))

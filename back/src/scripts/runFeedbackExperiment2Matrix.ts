@@ -194,12 +194,12 @@ function scriptCall(scene: Scene): V2LlmCall {
     const profile=stage==="frame" ? ["STANDARD",...HEXAD_TYPES][frame++] : null;
     const output=stage==="support" ? support : stage==="compose" ? compose : {
       meaningText:profile==="Player" ? "集めた知識カードで探索の手順を振り返れるようになりました。"
-        : profile==="Philanthropist" ? "確認した探索の順序は、取り出し順に迷う人の助けにもなります。"
-        : profile==="Socialiser" ? "探索の順序を追えたことで、他の学習者の考えと比べる手がかりができました。"
+        : profile==="Philanthropist" ? "確認した探索の順序を、取り出し順の見方として人に伝えられます。"
+        : profile==="Socialiser" ? "探索の順序を追えたことが、同じ単元を学ぶ人と話せる共通の話題になります。"
         : "探索の手順を振り返る手がかりになりました。",
       inviteText:profile==="Player" ? "手元の知識カードで探索の順序を確かめよう。"
-        : profile==="Philanthropist" ? "探索の順序が分かれば、同じところで迷う人の助けになります。"
-        : profile==="Socialiser" ? "探索の順序から、別の学習者との着眼点の違いを読み解けます。"
+        : profile==="Philanthropist" ? "探索の順序を、人に説明できる形に整えられます。"
+        : profile==="Socialiser" ? "探索の順序が、同じ単元を学ぶ仲間との共通の話題になります。"
         : "次の場面で探索の順序を確かめよう。",
       hexadAudit:profile==="STANDARD" || !profile ? null : {appliedTypes:[profile],rationale:"構造だけを確認する自動テスト用の値です。",slots:{meaning:[profile],invite:[profile]}},
     };
