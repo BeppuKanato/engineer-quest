@@ -49,7 +49,8 @@ async function main() {
     composeCalls++;
     const details = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1)) as {
       hexadContext: null | {kind:"single";type:string} | {kind:"multi";scores:unknown};
-      approvedCandidates: Array<{candidateId:string}>;
+      approvedCandidates?: Array<{candidateId:string}>;
+      inviteContext?: { recommendations: Array<{candidateId:string}> };
     };
     const appliedTypes = details.hexadContext?.kind === "single"
       ? [details.hexadContext.type]
@@ -58,12 +59,20 @@ async function main() {
       output:{
         schemaVersion:"feedback-result-v6",
         praise:"探索範囲の更新を最後までやり切った",praiseHeadline:"範囲の更新をやり切った",
-        meaningText:"更新をやり切ったことが、次の判断の土台になる",
-        strength:"比較結果と残す範囲を対応づけて判断できた",strengthHeadline:"比較と範囲の対応づけ",
+        meaningText:details.hexadContext?.kind === "single" && details.hexadContext.type === "Philanthropist"
+          ? "残す範囲を見分けた判断は、同じ点で迷う人の助けになります。"
+          : details.hexadContext?.kind === "single" && details.hexadContext.type === "Socialiser"
+            ? "残す範囲を見分けた判断は、他の学習者の考えと比べる手がかりになります。"
+            : "更新をやり切ったことが、次の判断の土台になる",
+        observedFact:"比較結果と残す範囲を対応づけて判断できた",strengthDetail:null,strengthHeadline:"比較と範囲の対応づけ",
         improvement:null,improvementHeadline:null,currentState:"探索範囲の更新を終えた現在地",
         nextGoalText:"同じ判断を説明できるようになる",
-        inviteText:"残す範囲を、図でもう一度確かめよう",
-        recommendations:[{candidateId:details.approvedCandidates[0].candidateId,
+        inviteText:details.hexadContext?.kind === "single" && details.hexadContext.type === "Philanthropist"
+          ? "残す側で迷う人に説明できる根拠を確かめられます。"
+          : details.hexadContext?.kind === "single" && details.hexadContext.type === "Socialiser"
+            ? "残す範囲の根拠を他の学習者の見方と比べられます。"
+            : "残す範囲を、図でもう一度確かめよう",
+        recommendations:[{candidateId:(details.approvedCandidates ?? details.inviteContext!.recommendations)[0].candidateId,
           nextStepText:"図で残す範囲を追う",reasonText:"同じ判断をもう一度確認できる"}],
         hexadAudit:details.hexadContext
           ? {appliedTypes,rationale:"テスト用の選択",
@@ -109,8 +118,10 @@ async function main() {
     assert(results.every(result => result.feedbackText?.includes("探索範囲の更新を最後までやり切った")));
     // Two-slot fields are recorded in the sections, and the per-slot audit
     // is copied to hexadSlots (null on STANDARD, present otherwise).
-    assert(results.every(result => result.sections?.meaningText === "更新をやり切ったことが、次の判断の土台になる"));
-    assert(results.every(result => result.sections?.inviteText === "残す範囲を、図でもう一度確かめよう"));
+    assert(results.filter(result => result.condition === "STANDARD").every(result => result.sections?.meaningText === "更新をやり切ったことが、次の判断の土台になる"));
+    assert(results.filter(result => result.condition === "STANDARD").every(result => result.sections?.inviteText === "残す範囲を、図でもう一度確かめよう"));
+    assert(results.some(result => result.sections?.meaningText?.includes("他の学習者の考え")));
+    assert(results.some(result => result.sections?.inviteText?.includes("迷う人に説明")));
     assert(results.every(result => result.condition === "STANDARD"
       ? result.hexadSlots === null
       : Array.isArray(result.hexadSlots?.meaning) && Array.isArray(result.hexadSlots?.invite)));

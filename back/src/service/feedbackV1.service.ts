@@ -3,7 +3,7 @@ import { prisma } from "../lib/prisma";
 import { AppError } from "../error/appError";
 import { buildFeedbackV1Context } from "./feedbackV1.context";
 import { generate, validateSelection, type Input } from "./feedbackV1.engine";
-import { generateFeedbackV2, feedbackActionNotices, feedbackPlanningKey, feedbackSupportKey, supportPlanSchema, commonFeedbackSchema, FEEDBACK_V2_STAGE1_PROMPT_VERSION, FEEDBACK_V2_PROMPT_VERSION, type CommonFeedback, type FeedbackV2Input, type SupportPlanResult } from "./feedbackV2.engine";
+import { generateFeedbackV2, feedbackActionNotices, feedbackPlanningKey, feedbackSupportKey, supportPlanSchema, normalizedCommonFeedbackSchema, FEEDBACK_V2_STAGE1_PROMPT_VERSION, FEEDBACK_V2_PROMPT_VERSION, type CommonFeedback, type FeedbackV2Input, type SupportPlanResult } from "./feedbackV2.engine";
 import { enqueueFeedbackTask, tasksEnabled, type FeedbackTaskPayload } from "./feedbackV1.tasks";
 const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v));
 /** Only a fully validated plan from this same feedback event and prompt version
@@ -35,7 +35,7 @@ async function reusableCommon(feedbackId: string, planningKey: string, plan: Sup
   });
   const entry = record?.data;
   if (!entry || typeof entry !== "object" || Array.isArray(entry) || entry.promptVersion !== FEEDBACK_V2_PROMPT_VERSION || entry.planningKey !== planningKey || entry.supportKey !== feedbackSupportKey(plan)) return undefined;
-  const parsed = commonFeedbackSchema.safeParse(entry.common);
+  const parsed = normalizedCommonFeedbackSchema.safeParse(entry.common);
   return parsed.success ? parsed.data : undefined;
 }
 const generateForExperiment = async (

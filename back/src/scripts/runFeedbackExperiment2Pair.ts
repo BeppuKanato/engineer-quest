@@ -5,7 +5,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import { HEXAD_TYPES, resolveHexadCondition, type HexadScores } from "../service/feedbackHexadConditions";
 import {
-  availableFeedbackCandidates, commonFeedbackSchema, generateFeedbackV2, stage1Prompt,
+  availableFeedbackCandidates, commonFeedbackSchema, frozenCommonFeedbackSchema, generateFeedbackV2, stage1Prompt,
   supportPlanSchema, v2OpenAiCall, type CommonFeedback, type FeedbackV2Input,
   type SupportPlanResult, type V2LlmCall, type V2LlmStage,
 } from "../service/feedbackV2.engine";
@@ -22,6 +22,9 @@ export async function generateExperiment2Variants(
   input: FeedbackV2Input,
   variants: readonly { name: string; scores: HexadScores }[],
   call: V2LlmCall,
+  diagnosticPartial = false,
+  frameOptions?: { inviteMaxChars?: 40 | 80 },
+  replayCommon?: CommonFeedback,
 ) {
   const standard = { ...input, hexad: null, experimentV2: resolveHexadCondition("STANDARD", null), recommendationPolicy: "fixed-plan" as const };
   const roulette = variants.map(v => ({ name: v.name, input: { ...standard, experimentV2: resolveHexadCondition("ROULETTE", v.scores) } }));
@@ -31,7 +34,7 @@ export async function generateExperiment2Variants(
     assert.equal(stage1Prompt(standard, candidates), stage1Prompt(variant.input, candidates));
   }
   let plan: SupportPlanResult | undefined;
-  let common: CommonFeedback | undefined;
+  let common: CommonFeedback | undefined = replayCommon;
   const calls: { stage: V2LlmStage; model: string; responseId: string }[] = [];
   const tracked: V2LlmCall = async (stage,prompt,schema) => {
     const result = await call(stage,prompt,schema);
@@ -41,23 +44,51 @@ export async function generateExperiment2Variants(
   const a = await generateFeedbackV2(standard, tracked, async raw => {
     const entry = raw as { stage: string; plan?: unknown; common?: unknown };
     if (entry.stage === "support-plan-validated") plan = supportPlanSchema.parse(entry.plan);
-    if (entry.stage === "common-text-validated") common = commonFeedbackSchema.parse(entry.common);
-  });
+    if (entry.stage === "common-text-validated") common = frozenCommonFeedbackSchema.parse(entry.common);
+    if (entry.stage === "common-text-reused" && replayCommon)
+      calls.push({stage:"compose",model:"REPLAY_VALIDATED_COMMON",responseId:"qa-replay-common"});
+  }, undefined, replayCommon, frameOptions);
   assert.ok(plan && common,"validated shared plan and text were not frozen");
-  assert.deepEqual(commonFeedbackSchema.parse(a.composedFeedback), common);
+  assert.deepEqual(commonFeedbackSchema.parse(a.composedFeedback), commonFeedbackSchema.parse(common));
+  assert.deepEqual(calls.map(c => c.stage), ["support", "compose", "frame"]);
   const profiles = [];
+  const failures: Array<{ condition: string; selectedType: string | null; attempts: Array<{ attempt: number; issues: string[] }> }> = [];
   for (const r of roulette) {
-    const b = await generateFeedbackV2(r.input, tracked, async () => {}, plan, common);
-    assert.deepEqual(commonFeedbackSchema.parse(b.composedFeedback), common);
+    const before = calls.length;
+    const attempts: Array<{ attempt: number; issues: string[] }> = [];
+    const b: Awaited<ReturnType<typeof generateFeedbackV2>> | null = await generateFeedbackV2(r.input, tracked, async raw => {
+      const entry = raw as { stage: string; attempt?: number; issues?: unknown[] };
+      if (entry.stage === "frame-adaptation-incomplete" && typeof entry.attempt === "number") {
+        attempts.push({ attempt: entry.attempt, issues: (entry.issues ?? []).filter(
+          (issue): issue is string => typeof issue === "string" && /^[A-Z0-9_]{1,80}$/.test(issue)) });
+      }
+    }, plan, common, frameOptions).catch((error: unknown) => {
+      if (error instanceof Error && error.message === "HEXAD_FRAMING_ATTEMPTS_EXHAUSTED") {
+        if (diagnosticPartial) {
+          failures.push({ condition: r.name, selectedType: r.input.experimentV2.audit.selectedType ?? null, attempts });
+          return null;
+        }
+        throw new Error("EQ_VARIANT_FAILURE " + JSON.stringify({
+          condition: r.name, selectedType: r.input.experimentV2.audit.selectedType,
+          attempts, recommendedActionId: a.selection.actionId, recommendedTargetId: a.selection.targetId,
+          sharedNoticeCount: a.actionNotices.length,
+        }));
+      }
+      throw error;
+    });
+    if (!b) continue;
+    assert.deepEqual(commonFeedbackSchema.parse(b.composedFeedback), commonFeedbackSchema.parse(common));
     assert.deepEqual(a.selection, b.selection);
     assert.deepEqual(a.validation, b.validation);
     assert.deepEqual(a.actionNotices, b.actionNotices);
+    const variantCalls = calls.slice(before);
+    assert.ok(variantCalls.length >= 1 && variantCalls.length <= 2 && variantCalls.every(c => c.stage === "frame"),
+      "A variant can only frame its frozen common text, with at most one retry");
     profiles.push({ name: r.name, selectedType: r.input.experimentV2.audit.selectedType,
       meaningText: b.composedFeedback.meaningText, inviteText: b.composedFeedback.inviteText,
       audit: b.hexadAudit, adaptationLimits: b.adaptationLimits });
   }
-  assert.deepEqual(calls.map(c => c.stage), ["support", "compose", ...Array.from({ length: 1 + variants.length }, () => "frame")]);
-  return { plan, common, calls, profiles,
+  return { plan, common, calls, profiles, ...(diagnosticPartial ? { failures } : {}),
     standard: { meaningText: a.composedFeedback.meaningText, inviteText: a.composedFeedback.inviteText, adaptationLimits: a.adaptationLimits },
     recommendation: a.selection, validation: a.validation, sharedActionNotices: a.actionNotices };
 }
@@ -73,7 +104,7 @@ async function main() {
   if (argv.includes("--help")) {
     console.log("feedback:compare-exp2 -- --cases=FILE [--fixture|--execute --limit=N] [--out=NEW_FILE]\n" +
       "Cases: [{ caseId, input: feedbackV1.input, scores: six HEXAD scores, fixture?: { support, compose, standard, roulette } }]\n" +
-      "Default preview. --fixture uses scripted output only. --execute makes four provider calls per case, requires OPENAI_API_KEY, OPENAI_MODEL and --out.");
+      "Default preview. --fixture uses scripted output only. --execute makes four to five provider calls per case, requires OPENAI_API_KEY, OPENAI_MODEL and --out.");
     return;
   }
   if (argv.some(a => !/^--(cases=.+|fixture|execute|limit=[0-9]+|out=.+)$/.test(a))) throw new Error("Invalid argument. Use --help.");
@@ -90,7 +121,7 @@ async function main() {
   }
   const cases = caseList.parse(JSON.parse(await readFile(casesPath,"utf8"))).slice(0, limit);
   const mode = execute ? "LIVE_PROVIDER" : fixture ? "SCRIPTED_FIXTURE" : "PREVIEW_NO_CALLS";
-  console.log(JSON.stringify({ mode, cases: cases.map(c => c.caseId), plannedProviderCalls: execute ? 4 * cases.length : 0 }));
+  console.log(JSON.stringify({ mode, cases: cases.map(c => c.caseId), maxProviderCalls: execute ? 5 * cases.length : 0 }));
   if (!execute && !fixture) return;
   const results = [];
   for (const c of cases) {
