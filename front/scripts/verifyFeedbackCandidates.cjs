@@ -100,6 +100,19 @@ async function main(){
   assert.equal(started.length,1,'the first observed action, never a mismatched target or duplicate');
   assert.ok(records.some(r=>r.type==='CLICKED'&&r.data.choiceId===started[0].data.choiceId));
   leave();
+  // 価値づけ2枠の表示時間（2026-12-08）：前後の tick の両方で読めた区間だけを数え、
+  // 止まっていた時計・pause をまたぐ区間は数えない。送るのは (viewId, slot) の累計。
+  let clock=0; const sent=[];
+  const dwell=new exportsObject.FramingDwellTracker('view-1',()=>clock,record=>sent.push({...record}));
+  const at=(ms,slots)=>{clock=ms;dwell.tick(new Set(slots));};
+  at(0,['meaning']); at(150,['meaning']); at(300,['meaning','invite']); at(450,['invite']);
+  assert.deepEqual(sent,[{viewId:'view-1',slot:'meaning',durationMs:300}],'meaning counts only intervals readable at both ends and is sent when it leaves');
+  at(600,['invite']); dwell.pause(); clock=60_000; dwell.tick(new Set(['invite'])); at(60_150,['invite']);
+  at(70_150,['invite']);
+  dwell.flush();
+  assert.deepEqual(sent.at(-1),{viewId:'view-1',slot:'invite',durationMs:1450},'pause restarts the clock and a stalled timer adds at most 1s');
+  const before=sent.length; dwell.flush();
+  assert.equal(sent.length,before,'flush without new time sends nothing');
   console.log('PASS: candidate SSR, presentation/click/arrival/start separation, same route identity, and no stale start attribution');
 }
 void main().catch(e=>{console.error(e);process.exitCode=1;});

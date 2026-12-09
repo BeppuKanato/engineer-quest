@@ -149,6 +149,7 @@
 | [feedback-stage1-single-candidate-2026-12-03.md](feedback-stage1-single-candidate-2026-12-03.md) | 記録 | 2026-12-03のStage 1単一候補化の本体統合（Stage1 v10/support-plan-v3・Stage2 v20/feedback-result-v6、分析者は次の行動を1件だけ承認、推薦判断は学習記録のみで特性情報を用いない旨の明記と確認、応答・ホームの追随、検証結果） |
 | [common-text-then-framing-2026-12-03.md](common-text-then-framing-2026-12-03.md) | 記録 | 2026-12-03のフィードバック生成の本体統合（Stage2 v24・フレーミングv21、共通文を先に生成し適応は意味づけと誘いの2か所だけ、STANDARDは共通の価値、画面でできることの一覧、検証結果と未実施の確認） |
 | [feedback-unit-condition-2026-12-04.md](feedback-unit-condition-2026-12-04.md) | 記録 | 2026-12-04の実験条件の単元ごとの切替（ExperimentUnitAssignment、STANDARD/ROULETTEのみ、単元のフィードバック作成後は変更不可、設定スクリプト、デプロイ前のmigration適用が必須） |
+| [feedback-framing-dwell-2026-12-08.md](feedback-framing-dwell-2026-12-08.md) | 記録 | 2026-12-08の価値づけ2枠（意味づけ・誘い）の表示時間の記録（VISIBLE_DURATION scope=framing、実験2 RQ2 の主指標、計測のみで刺激は不変、migration 不要） |
 | [feedback-explanations-guidance-2026-12-04.md](feedback-explanations-guidance-2026-12-04.md) | 記録 | 2026-12-04のアルドへの説明（フェーズ3・5・6の固定の問い、150字・分からない・あとで答える、説明が済むまで生成しない）とフェーズ到達目標・レベル方針（Stage1 v11/support-plan-v4、範囲外レベルの拒否、要点ごとの判定）、デプロイ前のmigration適用が必須 |
 | [feedback-phase-objectives-draft-2026-12-04.md](feedback-phase-objectives-draft-2026-12-04.md) | 設計 | 2026-12-04のフェーズ到達目標・レベル方針・説明の問いの下書き（4単元、決まったことと未決事項） |
 | [feedback-unit-route-2026-12-04.md](feedback-unit-route-2026-12-04.md) | 変更案 | 2026-12-04のフィードバックの現在地への単元の到達目標と残りの場面の追加（stageGoals.unit、Stage 1 v12・Stage 2 v26、所有者の確認待ち） |
