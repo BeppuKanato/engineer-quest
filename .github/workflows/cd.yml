@@ -62,13 +62,22 @@ jobs:
           done
 
       - name: Deploy Backend
+        # Feedback generation runs through the Cloud Tasks queue feedback-generation-prod (2026-12-10).
+        # The queue, service accounts and IAM bindings are created beforehand (docs/cloud-tasks-feedback-prod.md).
         run: |
+          PROJECT_ID="${{ secrets.GCP_PROJECT_ID }}"
+          BACK_SA="engineer-quest-prod-back@${PROJECT_ID}.iam.gserviceaccount.com"
+          TASKS_SA="eq-feedback-tasks-prod@${PROJECT_ID}.iam.gserviceaccount.com"
+          BACK_URL="$(gcloud run services describe engineer-quest-back-prod --region "${REGION}" --format='value(status.url)')"
+          [[ "${BACK_URL}" == https://* ]]
           gcloud run deploy engineer-quest-back-prod \
-            --image "${REGION}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${REPO_NAME}/back:latest" \
+            --image "${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO_NAME}/back:latest" \
             --region "${REGION}" \
             --platform managed \
             --allow-unauthenticated \
-            --set-env-vars "NODE_ENV=production,ALLOWED_ORIGINS=${{ secrets.ALLOWED_ORIGINS }}" \
+            --service-account "${BACK_SA}" \
+            --timeout 300 \
+            --set-env-vars "^|^NODE_ENV=production|ALLOWED_ORIGINS=${{ secrets.ALLOWED_ORIGINS }}|GOOGLE_CLOUD_PROJECT=${PROJECT_ID}|FEEDBACK_TASKS_ENABLED=true|FEEDBACK_TASKS_QUEUE=feedback-generation-prod|FEEDBACK_TASKS_REGION=${REGION}|FEEDBACK_TASKS_CALLER_SA=${TASKS_SA}|FEEDBACK_TASKS_HANDLER_URL=${BACK_URL}/internal/feedback/generate|FEEDBACK_TASKS_AUDIENCE=${BACK_URL}" \
             --set-secrets "DATABASE_URL=DATABASE_URL:latest,OPENAI_API_KEY=OPENAI_API_KEY:latest"
 
       # =========================

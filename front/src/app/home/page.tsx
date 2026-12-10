@@ -1,229 +1,174 @@
 "use client";
-
-import { HomePageResponse, MISSION_TYPE, MissionSentence } from "@/type";
+import { Alert, Box, Button, Chip, Container, Paper, Skeleton, Stack, Typography } from "@mui/material";
+import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
+import FlagIcon from "@mui/icons-material/Flag";
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import {
-  Card,
-  Typography,
-  Skeleton,
-  LinearProgress,
-} from "@mui/material";
-import { Star } from "lucide-react";
-import { MissionDialog } from "./component/missionDialog";
-import { MissionSnackbar } from "./component/acceptSnackbar";
-import { NavBar } from "../component/common/navBar";
-import { MissionTypeBadge, getMissionTypeConfig } from "../component/common/missionTypeConfig";
-import { MissionDifficultyBadge } from "../component/common/missionDifficultyConfig";
-import { auth } from "@/lib/firebase";
-import { onAuthStateChanged, User } from "firebase/auth";
-import { useRouter } from "next/navigation";
-import { fetchWithUserId } from "@/utils/fetchers";
+import { getHome, type HomeResponse } from "@/api/home.api";
+import { completeTutorial } from "@/api/profile.api";
+import { AppHeader } from "@/app/component/appHeader";
+import { FeedbackDestination } from "@/app/component/feedbackV1";
+import { RobotBust } from "@/app/component/robotBust";
+import { useUserSession } from "@/app/component/userSession";
+import { HomeDashboard } from "@/features/home/HomeDashboard";
+import { HomeTutorialDialog } from "@/features/home/HomeTutorialDialog";
+import { goalAchievement, goalStore, useGoalCourseId, type GoalAchievement } from "@/features/learning/app/goalStore";
+import { findUnitMission } from "@/features/learning/app/missionRegistry";
+import { ResultConfetti } from "@/features/learning/app/ResultConfetti";
+import { DailyReviewCardContent } from "@/features/learning/daily-review/DailyReviewCard";
+import { resolveReviewMaterial } from "@/features/learning/daily-review/reviewMaterials";
+import { useDailyReview } from "@/features/learning/daily-review/useDailyReview";
+import { peekClientQueryData } from "@/lib/clientQueryCache";
+
+const PRIMARY = "#2563eb";
+const GREEN = "#16a34a";
+const HAIRLINE = "#e3e9f4";
+
+/**
+ * 目標達成の帯（2026-11-28）。目標の単元が完了していたら、目標は自動で
+ * 取り消され、代わりにこの帯で称賛と「達成したので取り消した」ことを知らせる。
+ * 紙吹雪は同じ達成につき1セッションに1回だけ（帯自体は閉じるまで残る）。
+ */
+function GoalAchievementBand({ record, onDismiss }: { record: GoalAchievement; onDismiss: () => void }) {
+  const [celebrate] = useState(() => {
+    try {
+      const key = `engineer-quest:goal-celebrated:${record.courseId}`;
+      if (sessionStorage.getItem(key)) return false;
+      sessionStorage.setItem(key, "1");
+      return true;
+    } catch {
+      return true;
+    }
+  });
+  return (
+    <Paper component="section" data-home-section="goal" aria-label="目標の達成" elevation={0} sx={{ borderRadius: "18px", border: `1px solid ${HAIRLINE}`, boxShadow: "0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 28px rgba(15, 23, 42, 0.06)", px: { xs: 2.5, md: 3.5 }, py: 2.5 }}>
+      {celebrate && <ResultConfetti preset="final" />}
+      <Box sx={{ display: "flex", gap: 2, alignItems: "center" }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <EmojiEventsIcon sx={{ color: "#d97706", fontSize: 20 }} />
+            <Typography sx={{ fontSize: 14, fontWeight: 900, letterSpacing: "0.08em" }}>目標</Typography>
+            <Chip label={record.unitTitle} size="small" sx={{ fontSize: 14, fontWeight: 800, height: 26, bgcolor: "#fdf3e3", color: "#b45309" }} />
+          </Box>
+          <Typography sx={{ fontSize: 22, fontWeight: 900, lineHeight: 1.4, mt: 1 }}>目標を達成しました！</Typography>
+          <Typography sx={{ fontSize: 16, lineHeight: 1.7, mt: 0.25 }}>「{record.missionTitle}」を達成しました。目標は達成したので取り消しました。</Typography>
+          <Box sx={{ display: "flex", gap: 1.5, mt: 2, flexWrap: "wrap" }}>
+            <Button component={Link} href="/courses" variant="contained" sx={{ fontSize: 16, fontWeight: 900, px: 2.5, py: 1, borderRadius: "12px", bgcolor: PRIMARY, "&:hover": { bgcolor: "#1d4ed8" } }}>
+              単元一覧で次の目標を設定する
+            </Button>
+            <Button variant="text" onClick={onDismiss} sx={{ fontSize: 16, fontWeight: 800, px: 2, py: 1, borderRadius: "12px", color: PRIMARY }}>
+              閉じる
+            </Button>
+          </Box>
+        </Box>
+        <Box sx={{ display: { xs: "none", sm: "block" }, flexShrink: 0 }}>
+          <RobotBust state="happy" width={148} height={102} />
+        </Box>
+      </Box>
+    </Paper>
+  );
+}
+
+/**
+ * 目標帯（2026-11-27 確定）：大目標（LLM生成）は廃止され、目標は学習者が自分で
+ * 設定した単元ミッション（goalStore の旗）を表示する。目標は「場所・目標」なので
+ * 未設定でも帯は消さず、設定への促す形で出す（2026-11-27 の空状態方針）。
+ * 進み具合はその単元の段階の完了量（緑）で示す。
+ * 目標の単元が完了していたら、達成を記録して目標を自動で取り消し、達成の帯を
+ * 出す（2026-11-28）。達成していない目標には触らない。
+ */
+function GoalBand({ data }: { data: HomeResponse }) {
+  const goalCourseId = useGoalCourseId();
+  const unit = goalCourseId ? data.overview.units.find(item => item.id === goalCourseId) : undefined;
+  const mission = goalCourseId ? findUnitMission(goalCourseId) : undefined;
+  const [achieved, setAchieved] = useState<GoalAchievement | null>(() => goalAchievement.read());
+  const goalStatus = unit?.status;
+  const goalMissionTitle = mission?.title;
+  useEffect(() => {
+    if (!goalCourseId || !unit || !mission || goalStatus !== "COMPLETED") return;
+    const record: GoalAchievement = { courseId: goalCourseId, missionTitle: goalMissionTitle ?? mission.title, unitTitle: unit.title };
+    goalAchievement.record(record);
+    setAchieved(record);
+    goalStore.set(null);
+    // unit / mission は参照が変わるため、判定に使うプリミティブ値だけを依存にする
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goalCourseId, goalStatus, goalMissionTitle]);
+  if (achieved && !unit) {
+    return <GoalAchievementBand record={achieved} onDismiss={() => { goalAchievement.clear(); setAchieved(null); }} />;
+  }
+  if (!unit || !mission) {
+    return (
+      <Paper component="section" data-home-section="goal" aria-label="目標" elevation={0} sx={{ borderRadius: "18px", border: `1px solid ${HAIRLINE}`, boxShadow: "0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 28px rgba(15, 23, 42, 0.06)", px: { xs: 2.5, md: 3.5 }, py: 2.5 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <FlagIcon sx={{ color: PRIMARY, fontSize: 20 }} />
+          <Typography sx={{ fontSize: 14, fontWeight: 900, letterSpacing: "0.08em" }}>目標</Typography>
+        </Box>
+        <Typography sx={{ fontSize: 22, fontWeight: 900, lineHeight: 1.4, mt: 1 }}>目標はまだ設定されていません</Typography>
+        <Typography sx={{ fontSize: 16, lineHeight: 1.7, mt: 0.25 }}>単元一覧や各単元の画面で旗を立てると、ここに単元ミッションと進み具合が表示されます</Typography>
+        <Button component={Link} href="/courses" variant="outlined" sx={{ mt: 2, fontSize: 16, fontWeight: 900, px: 2.5, py: 1, borderRadius: "12px", color: PRIMARY, borderColor: PRIMARY }}>
+          単元一覧で目標を設定する
+        </Button>
+      </Paper>
+    );
+  }
+  const percent = unit.totalPhases > 0 ? Math.round((unit.completedPhases / unit.totalPhases) * 100) : 0;
+  return (
+    <Paper component="section" data-home-section="goal" aria-label="目標" elevation={0} sx={{ borderRadius: "18px", border: `1px solid ${HAIRLINE}`, boxShadow: "0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 28px rgba(15, 23, 42, 0.06)", px: { xs: 2.5, md: 3.5 }, py: 2.5 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+        <FlagIcon sx={{ color: PRIMARY, fontSize: 20 }} />
+        <Typography sx={{ fontSize: 14, fontWeight: 900, letterSpacing: "0.08em" }}>目標</Typography>
+        <Chip label={unit.title} size="small" sx={{ fontSize: 14, fontWeight: 800, height: 26, bgcolor: "#eef4ff", color: PRIMARY }} />
+      </Box>
+      <Typography sx={{ fontSize: 22, fontWeight: 900, lineHeight: 1.4, mt: 1 }}>{mission.title}</Typography>
+      <Typography sx={{ fontSize: 16, lineHeight: 1.7, mt: 0.25 }}>{mission.description}</Typography>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mt: 1.5 }}>
+        <Typography sx={{ fontSize: 14, fontWeight: 800 }}>段階 {unit.completedPhases} / {unit.totalPhases}</Typography>
+        <Box sx={{ flex: 1, height: 10, borderRadius: "999px", bgcolor: "#e5eaf3", overflow: "hidden" }} role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="目標の単元の進み具合">
+          <Box sx={{ width: `${percent}%`, height: "100%", bgcolor: GREEN, borderRadius: "999px" }} />
+        </Box>
+        <Typography sx={{ fontSize: 14, fontWeight: 900, color: GREEN }}>{percent}%</Typography>
+      </Box>
+    </Paper>
+  );
+}
 
 export default function HomePage() {
-  const [responseData, setResponseData] = useState<HomePageResponse | null>(null);
-  const [showMissionSentence, setShowMissionSentence] = useState(false);
-  const [missionSentence, setMissionSentence] = useState<MissionSentence | null>(null);
-  const [showSnackbar, setShowSnackbar] = useState(false);
-  const [snackbarMessage, setSnackbarMessage] = useState("");
-
-  const [user, setUser] = useState<User | null>();
-  
-  const router = useRouter();
-
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        router.push("/auth/login");
-        return;
-      }
-      setUser(user);
-    });
-
-    return () => unsub();
-  }, [router]);
-  //HomeAPIへ通信
-  useEffect(() => {
-    if (!user) {
-      return;
-    }
-
-    const fetchData = async() => {
-      const res = await fetchWithUserId(user, "/home", {method: "POST"});
-      const json: HomePageResponse = await res?.json();
-      setResponseData(json);
-    };
-
-    fetchData();
-  }, [user]);
-
-  const onClickMissionCard = (
-    id: string,
-    title: string,
-    detail: string,
-    type: MISSION_TYPE,
-    sentences: {
-      sentence: string;
-      speaker: { name: string; imagePath: string };
-    }[]
-  ) => {
-    setMissionSentence({ id, title, detail, type, sentences });
-    setShowMissionSentence(true);
+  const { status, token, appUser, updateAppUser } = useUserSession();
+  // 初回のチュートリアル（2026-12-10）。未表示の人にだけ、ホームで一度出す。
+  const [tutorialSaving, setTutorialSaving] = useState(false);
+  const [tutorialError, setTutorialError] = useState<string | null>(null);
+  const showTutorial = status === "authenticated" && !!appUser && !appUser.hasCompletedTutorial;
+  const finishTutorial = () => {
+    if (!token) return;
+    setTutorialSaving(true);
+    setTutorialError(null);
+    void completeTutorial(token)
+      .then(() => updateAppUser({ hasCompletedTutorial: true }))
+      .catch(() => setTutorialError("チュートリアルの記録を保存できませんでした。もう一度「はじめる」を押してください。"))
+      .finally(() => setTutorialSaving(false));
   };
-
-  const onClickMissionAccept = async (
-    missionId: string,
-    missionTitle: string
-  ) => {
-    if(!user) return;
-    await fetchWithUserId(user, "/home/acceptMission", {method: "POST", body: JSON.stringify({missionId})});
-    setResponseData((prev) =>
-      prev
-        ? {
-            ...prev,
-            acceptableMission: prev.acceptableMission.filter((m) => m.id !== missionId),
-          }
-        : prev
-    );
-    setSnackbarMessage(`ミッション「${missionTitle}」を受注しました！`);
-    setShowSnackbar(true);
-    setShowMissionSentence(false);
-  };
-
-  return (
-    <div className="min-h-screen bg-indigo-50 pb-20">
-      <NavBar />
-
-      {/* Header */}
-      <header className="bg-white/90 backdrop-blur-sm border-b border-gray-200 p-4 sticky top-0 z-40 flex items-center justify-between">
-        {responseData ? (
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-gradient-to-r from-blue-500 to-purple-500 flex items-center justify-center text-white text-lg">
-              🙂
-            </div>
-            <div>
-              <p className="font-medium">{responseData.user.rank.name}</p>
-              <p className="text-xs text-gray-500">EngineerQueest</p>
-            </div>
-          </div>
-        ) : (
-          <Skeleton variant="rectangular" width={150} height={24} />
-        )}
-        <div className="flex items-center gap-3">
-          {responseData ? (
-            <>
-              <div className="flex items-center gap-1 bg-yellow-100 px-3 py-1 rounded-full text-yellow-700 text-sm font-medium">
-                <Star className="w-4 h-4" /> Lv.{responseData.user.level}
-              </div>
-              <LinearProgress
-                variant="determinate"
-                value={responseData.experienceStatus.progressRate * 100}
-                className="w-24 h-2 rounded-full"
-              />
-            </>
-          ) : (
-            <Skeleton variant="rectangular" width={100} height={24} />
-          )}
-        </div>
-      </header>
-
-      {/* Stats */}
-      <div className="p-4 grid grid-cols-2 gap-4 max-w-2xl mx-auto">
-        {responseData ? (
-          <Card className="p-4 shadow-sm">
-            <Typography className="text-lg font-bold text-orange-600">
-              {responseData.user.experience}
-            </Typography>
-            <Typography className="text-xs text-gray-500">総EXP</Typography>
-          </Card>
-        ) : (
-          <Skeleton variant="rectangular" height={72} />
-        )}
-      </div>
-
-      {/* Missions */}
-      <div className="p-4 max-w-2xl mx-auto space-y-4">
-        <h2 className="text-lg font-bold mb-2">受注可能なミッション</h2>
-        {responseData?.acceptableMission ? (
-          responseData.acceptableMission.map((mission) => {
-            const typeConfig = getMissionTypeConfig(mission.type);
-
-            return (
-              <Card
-                key={mission.id}
-                variant="outlined"
-                className="flex items-center gap-4 p-4 hover:shadow-lg transition cursor-pointer border-2"
-                onClick={() =>
-                  onClickMissionCard(
-                    mission.id,
-                    mission.title,
-                    mission.detail,
-                    mission.type,
-                    mission.beforeSentences.map((s) => ({
-                      sentence: s.sentence,
-                      speaker: {
-                        name: s.speaker.name,
-                        imagePath: s.speaker.imagePath,
-                      },
-                    }))
-                  )
-                }
-                style={{
-                  borderColor: typeConfig.color,
-                }}
-              >
-                <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center text-xl">
-                  {mission.client.imagePath}
-                </div>
-                <div className="flex-1">
-                  <Typography className="text-sm font-medium">{mission.title}</Typography>
-                  <Typography className="text-xs text-gray-500 line-clamp-2">
-                    {mission.detail}
-                  </Typography>
-                </div>
-
-                <div className="flex flex-col gap-1 items-end text-xs">
-                  {/* ミッションタイプ */}
-                  <MissionTypeBadge type={mission.type} />
-
-                  {/* ✅ 難易度バッジをコンポーネント化 */}
-                  <MissionDifficultyBadge difficulty={mission.difficulty.name} star={mission.star} />
-                </div>
-              </Card>
-            );
-          })
-        ) : (
-          Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} variant="rectangular" height={72} className="rounded-lg" />
-          ))
-        )}
-      </div>
-
-      {/* Dialog */}
-      {missionSentence && (
-        <MissionDialog
-          isOpen={showMissionSentence}
-          mission={missionSentence}
-          missionTypeLabel={getMissionTypeConfig(missionSentence.type).label}
-          missionTypeColor={getMissionTypeConfig(missionSentence.type).color}
-          missionTypeIcon={getMissionTypeConfig(missionSentence.type).icon}
-          onClose={() => setShowMissionSentence(false)}
-          onAccept={() =>
-            onClickMissionAccept(
-              missionSentence.id,
-              missionSentence.title
-            )
-          }
-        />
-      )}
-
-      {/* Snackbar */}
-      {showSnackbar && (
-        <MissionSnackbar
-          message={snackbarMessage}
-          duration={3000}
-          onClose={() => setShowSnackbar(false)}
-        />
-      )}
-    </div>
-  );
+  // 復習は「進捗データ」：割り当てが無い日は枠ごと出さず、狙いを広げる。
+  // 有無をここで判定し、ある時だけ中身をスロットに渡す（カード側の null 判定と同条件）。
+  const { review } = useDailyReview();
+  const reviewReady = review && resolveReviewMaterial(review) ? review : null;
+  const [cachedHome] = useState(() => peekClientQueryData<HomeResponse>("home"));
+  const [homeData, setHomeData] = useState<HomeResponse | null>(cachedHome ?? null);
+  const [isLoading, setIsLoading] = useState(!cachedHome);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (status === "loading") return;
+    if (status !== "authenticated" || !token) { setHomeData(null); setIsLoading(false); setErrorMessage("ログインが必要です。"); return; }
+    let active = true;
+    void getHome(token).then(data => { if (active) { setHomeData(data); setErrorMessage(null); } }, () => { if (active) setErrorMessage("ホーム情報を取得できませんでした。"); }).finally(() => { if (active) setIsLoading(false); });
+    return () => { active = false; };
+  }, [status, token]);
+  return <Box sx={{ minHeight: "100vh", bgcolor: "#f3f6fb" }}>
+    <HomeTutorialDialog open={showTutorial} saving={tutorialSaving} onComplete={finishTutorial} />
+    <AppHeader /><FeedbackDestination failed={!!errorMessage} ready={!isLoading && !!homeData && !errorMessage} />
+    <Container maxWidth={false} sx={{ maxWidth: 1440, py: { xs: 3, md: 4 } }}>
+      {tutorialError && <Alert severity="error" sx={{ mb: 3 }}>{tutorialError}</Alert>}
+      {errorMessage && <Alert severity={homeData ? "warning" : "error"} sx={{ mb: 3 }}>{errorMessage}</Alert>}
+      {homeData ? <HomeDashboard data={homeData} review={reviewReady ? <DailyReviewCardContent review={reviewReady} /> : undefined} goalBand={<GoalBand data={homeData} />} /> : isLoading ? <Stack spacing={3}><Skeleton variant="rounded" height={260} /><Skeleton variant="rounded" height={180} /></Stack> : null}
+    </Container>
+  </Box>;
 }

@@ -85,6 +85,7 @@ web_modules/
 
 # Next.js build output
 .next
+/front/.next-migration/
 out
 
 # Nuxt.js build / generate output
@@ -136,3 +137,12 @@ dist
 .pnp.*
 
 back/src/firebase-admin/serviceAccountKey.local.json
+
+# Prisma generate が Windows で残す一時ファイル（Issue #278）
+back/src/generated/prisma/*.tmp*
+# Local offline HEXAD generation experiments: learner input and model results
+/back/.feedback-generation-input/
+/back/.feedback-generation-results/
+
+# Classification labels and analysis of potentially private learning text
+/back/.feedback-classification-results/

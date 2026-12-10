@@ -1,6 +1,7 @@
+// prisma/schema.prisma
+
 generator client {
-  provider      = "prisma-client-js"
-  binaryTargets = ["native", "debian-openssl-3.0.x"]
+  provider = "prisma-client-js"
 }
 
 datasource db {
@@ -8,335 +9,1057 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum JudgeType {
-  PHILANTHROPIST
-  ACHIEVER
-  FREE_SPIRIT
-  SOCIALIZER
-  PLAYER
-  DISRUPTOR
-}
-
-enum MissionExamLanguages {
-  HTML
-  CSS
-  JavaScript
-  Java
-}
-
-enum MissionStatus {
-  NOT_STARTED   
-  IN_PROGRESS   
-  COMPLETED     
-  CANCELED      
-}
-
-enum MissionType {
-  PROMOTION
-  MAIN
-  SUB
-}
-
-enum ExamType {
-  REPRODUCTION
-  FREE_CREATION
-  HYBRID
-}
-
-model Character {
-  id    String @id @default(uuid())
-  name  String
-  slug  String @unique
-  imagePath String
-
-  clientMissions     Mission[] @relation("MissionClient")
-  supportExplanations Explain[] @relation("ExplainSupporter")
-  supportStepExams    StepExam[] @relation("StepExamSupporter")
-  missionBeforeSentences MissionBeforeSentence[] @relation("MissionBeforeSpeaker")
-  missionAfterSentences MissionAfterSentence[] @relation("MissionAfterSpeaker")
-}
+// =========================
+// User
+// =========================
 
 model User {
-  id   String @id
-  rankId String
-  name String
-  level Int
-  experience Int
+  id                          String  @id @default(cuid())
+  firebaseUid                 String  @unique
+  displayName                 String?
+  experience                  Int     @default(0)
+  // 旧認証APIとの互換用。配布では使わず、新規ユーザーは既定値のみ。
+  knowledgeCardTableNumber    Int     @default(1)
+  selectedMascotId            String  @default("red-panda")
+  selectedTargetAchievementId String?
+  selectedProfileAchievementId String?
+  // ホームのチュートリアル（画像と一文）を最後まで見た時刻。null なら未表示（2026-12-10）。
+  tutorialCompletedAt         DateTime?
 
-  rank Rank @relation(fields: [rankId], references: [id])
-  missionExamProgress MissionExamProgress[]
-  userAchievements UserAchievement[] 
-  missionProgresses MissionProgress[]
-  usageTimes UsageTime[]
-  experienceLogs ExperienceLog[]
-  sharedExams SharedMissionExamProgress[]
-}
+  achievements              UserAchievement[]
+  knowledgeCards            UserKnowledgeCard[]
+  selectedTargetAchievement Achievement?                  @relation("SelectedTargetAchievement", fields: [selectedTargetAchievementId], references: [id], onDelete: SetNull)
+  selectedProfileAchievement Achievement?                 @relation("SelectedProfileAchievement", fields: [selectedProfileAchievementId], references: [id], onDelete: SetNull)
+  createQuestAttempts       CreateQuestAttempt[]
+  questPosts                QuestPost[]
+  questComments             QuestComment[]
+  questReactions            QuestReaction[]
+  questCommentReactions     QuestCommentReaction[]
+  hexadResponse             HexadResponse?
+  experimentAssignments     ExperimentAssignment[]
+  experimentUnitAssignments ExperimentUnitAssignment[]
 
-model Difficulty {
-  id       String @id @default(uuid())
-  name     String
-  slug     String @unique
-  missions Mission[]
-}
+  feedbackV1Records FeedbackV1[]
+  unitProgresses    UnitLearningProgress[]
+  phaseProgresses   PhaseLearningProgress[]
+  dailyReviews      DailyReview[]
+  learningEvents    LearningEvent[]
+  bigGoals          BigGoal[]
+  bigGoalProposals  BigGoalProposal[]
+  developmentMissionAttempts DevelopmentMissionAttempt[]
+  aiConsultations           AiConsultation[]
+  explanationResponses      ExplanationResponse[]
+  practiceSets              PracticeSet[]
 
-model Mission {
-  id           String @id @default(uuid())
-  difficultyId String
-  clientId     String
-  title        String
-  detail       String
-  component    String
-  experience   Int @default(1)
-  type         MissionType
-  slug         String @unique
-
-  difficulty Difficulty @relation(fields: [difficultyId], references: [id])
-  star       Int
-  client     Character  @relation("MissionClient", fields: [clientId], references: [id])
-  steps      Step[]
-  exam      MissionExam?
-  unlockByRank          MissionUnlockByRank[]
-  unlockByLevel         MissionUnlockByLevel[]
-  unlockByMission       MissionUnlockByMission[] @relation("MissionUnlockByMission")
-  requiredMission       MissionUnlockByMission[] @relation("RequiredMission")
-  unlockByAchievement   MissionUnlockByAchievement[]
-  beforeSentences       MissionBeforeSentence[] @relation("MissionBeforeSentence")
-  afterSentences        MissionAfterSentence[]  @relation("MissionAfterSentence")
-  rank                 Rank? @relation("UpdateRankByMission")
-  missionProgresses     MissionProgress[] @relation("MissionProgress")
-}
-
-model Step {
-  id        String @id @default(uuid())
-  missionId String
-  order    Int
-  title     String
-  detail    String
-
-  mission   Mission @relation(fields: [missionId], references: [id], onDelete: Cascade)
-  explains  Explain[]
-  stepExams StepExam[]
-}
-
-model Explain {
-  id          String @id @default(uuid())
-  stepId      String
-  supporterId String
-  order      Int
-  content     String
-  highlight   String?
-  componentType String?
-  code       String?
-
-  step      Step      @relation(fields: [stepId], references: [id], onDelete: Cascade)
-  supporter Character @relation("ExplainSupporter", fields: [supporterId], references: [id])
-}
-
-model MissionExam {
-  id        String @id @default(uuid())
-  missionId String @unique
-  criteria  Json
-  type      ExamType?
-  instructions String[]
-  component String?
-  exampleCode Json?
-  language  MissionExamLanguages[]
-
-  mission Mission @relation(fields: [missionId], references: [id], onDelete: Cascade)
-  progress MissionExamProgress[]
-}
-
-model StepExam {
-  id          String @id @default(uuid())
-  stepId      String
-  supporterId String
-  content     String
-  answer      String
-  order       Int?
-  instructions String[]
-  highlight   String?
-  componentType String?
-
-  step      Step      @relation(fields: [stepId], references: [id], onDelete: Cascade)
-  supporter Character @relation("StepExamSupporter", fields: [supporterId], references: [id])
-}
-
-model MissionExamProgress {
-  id       String @id @default(uuid())
-  examId   String
-  userId   String
-  progressId String
-  point    Int
-  isPassed Boolean
-  good     String[]
-  bad      String[]
-  feedbacks Json
-  selectedFeedbackType JudgeType?
-  selectedFeedbackIndex Int?
   createdAt DateTime @default(now())
-  learningTimeSec Int?
-
-  progress MissionProgress @relation(fields: [progressId], references: [id], onDelete: Cascade)
-  exam MissionExam @relation(fields: [examId], references: [id], onDelete: Cascade)
-  user User        @relation(fields: [userId], references: [id])
-
-  userCodes MissionExamUserCode[]
-  shared SharedMissionExamProgress[]
+  updatedAt DateTime @updatedAt
 }
 
-model MissionExamUserCode {
-  id       String @id @default(uuid())
-  examProgressId String
-  code     String
-  language  MissionExamLanguages
-  fileName String?
+// =========================
+// HEXAD Questionnaire
+// =========================
 
-  examProgress MissionExamProgress @relation(fields: [examProgressId], references: [id], onDelete: Cascade)
+model HexadResponse {
+  id                   String @id @default(cuid())
+  userId               String @unique
+  questionnaireVersion String
+
+  q1  Int
+  q2  Int
+  q3  Int
+  q4  Int
+  q5  Int
+  q6  Int
+  q7  Int
+  q8  Int
+  q9  Int
+  q10 Int
+  q11 Int
+  q12 Int
+  q13 Int
+  q14 Int
+  q15 Int
+  q16 Int
+  q17 Int
+  q18 Int
+  q19 Int
+  q20 Int
+  q21 Int
+  q22 Int
+  q23 Int
+  q24 Int
+
+  philanthropistScore Int
+  socialiserScore     Int
+  freeSpiritScore     Int
+  achieverScore       Int
+  disruptorScore      Int
+  playerScore         Int
+
+  completedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-model MissionUnlockByRank {
-  id String @id @default(uuid())
-  missionId String
-  rankId String
+model ExperimentAssignment {
+  id            String            @id @default(cuid())
+  userId        String
+  experimentKey String
+  condition     FeedbackCondition
+  top1Type      String?
+  assignedAt    DateTime          @default(now())
 
-  mission Mission @relation(fields: [missionId], references: [id], onDelete: Cascade)
-  rank Rank @relation(fields: [rankId], references: [id])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, experimentKey])
+  @@index([experimentKey, condition])
 }
 
-model MissionUnlockByLevel {
-  id String @id @default(uuid())
-  missionId String
-  level Int
+// 単元ごとの条件（2026-12-04、所有者の指示）。同じ人が単元ごとに別の条件を
+// 受け取る実験に使う。行がない単元は ExperimentAssignment（人ごとの条件）に従う。
+// 条件は STANDARD / ROULETTE のみ（設定スクリプトで制限）。その単元の
+// フィードバックが作られた後は変えない。
+model ExperimentUnitAssignment {
+  id            String            @id @default(cuid())
+  userId        String
+  experimentKey String
+  courseId      String
+  condition     FeedbackCondition
+  assignedAt    DateTime          @default(now())
 
-  mission Mission @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, experimentKey, courseId])
+  @@index([experimentKey, courseId, condition])
 }
 
-model MissionUnlockByMission {
-  id String @id @default(uuid())
-  missionId String
-  requiredId String
+// =========================
+// Course Master
+// =========================
 
-  mission Mission @relation("MissionUnlockByMission", fields: [missionId], references: [id], onDelete: Cascade)
-  required Mission @relation("RequiredMission", fields: [requiredId], references: [id], onDelete: Cascade)
-}
+model Course {
+  id          String           @id @default(cuid())
+  title       String
+  description String
+  difficulty  CourseDifficulty
 
-model MissionUnlockByAchievement {
-  id String @id @default(uuid())
-  missionId String
-  requiredId String
+  isInitiallyUnlocked Boolean @default(true)
+  isPublished         Boolean @default(true)
+  version             Int     @default(1)
 
-  mission Mission @relation(fields: [missionId], references: [id], onDelete: Cascade)
-  required Achievement @relation(fields: [requiredId], references: [id], onDelete: Cascade)
-}
+  categories       CourseCategoryMap[]
+  achievements     Achievement[]
+  knowledgeCards   KnowledgeCard[]
+  createQuestLinks CreateQuestCourse[]
+  unitProgresses   UnitLearningProgress[]
+  phaseProgresses  PhaseLearningProgress[]
+  knowledgeCardPhaseScheduleEntries KnowledgeCardPhaseScheduleEntry[]
+  questPosts       QuestPost[]
 
-model Rank {
-  id String @id @default(uuid())
-  name String 
-  order Int
-  slug  String @unique
-  requiredId String? @unique
-
-  required Mission? @relation("UpdateRankByMission", fields: [requiredId], references: [id])
-  unlockedMissions MissionUnlockByRank[]
-  user User[]
-}
-
-model MissionBeforeSentence {
-  id String @id @default(uuid())
-  missionId String
-  speakerId String
-  sentence String
-  order Int
-
-  mission Mission @relation("MissionBeforeSentence", fields: [missionId], references: [id], onDelete: Cascade)
-  speaker Character @relation("MissionBeforeSpeaker", fields: [speakerId], references: [id])
-}
-
-model MissionAfterSentence {
-  id String @id @default(uuid())
-  missionId String
-  speakerId String
-  sentence String
-  order Int
-  
-  mission Mission @relation("MissionAfterSentence", fields: [missionId], references: [id], onDelete: Cascade)
-  speaker Character @relation("MissionAfterSpeaker", fields: [speakerId], references: [id])
-}
-
-model MissionProgress {
-  id          String   @id @default(uuid())
-  missionId   String
-  userId      String
-  status      MissionStatus    
-  currentStep Int          
-  completedAt DateTime?
   createdAt DateTime @default(now())
-
-  mission Mission @relation("MissionProgress", fields: [missionId], references: [id], onDelete: Cascade)
-  user    User    @relation(fields: [userId], references: [id])
-  
-  examProgress MissionExamProgress[]
-  experienceLogs ExperienceLog[]
+  updatedAt DateTime @updatedAt
 }
+
+model CourseCategory {
+  id   String             @id @default(cuid())
+  name CourseCategoryType @unique
+
+  courses CourseCategoryMap[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CourseCategoryMap {
+  courseId   String
+  categoryId String
+
+  course   Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  category CourseCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([courseId, categoryId])
+}
+
+// =========================
+// Activity Master
+// =========================
+
+
+// =========================
+// User Progress
+// =========================
+
+
+// =========================
+// COURSE_EXAM Attempts
+// =========================
+
+
+// =========================
+// Achievement
+// =========================
 
 model Achievement {
-  id String @id @default(uuid())
-  name String
-  detail String
-  slug   String @unique
-  type String
-  conditions    AchievementCondition[]
-  userAchievements UserAchievement[]
-  unlockedMissions MissionUnlockByAchievement[]
-}
+  id          String              @id @default(cuid())
+  title       String
+  description String
+  category    AchievementCategory
+  rarity      AchievementRarity   @default(COMMON)
+  iconKey     String              @default("achievement")
 
-model AchievementCondition {
-  id String @id @default(uuid())
-  achievementId String 
-  stringCondition String
-  intCondition Int
-  type String
+  conditionType  AchievementConditionType
+  conditionValue Int?
+  conditionUnitIds String[] @default([])
+  conditionGroupName String?
+  courseId       String?
+  createQuestId  String?
+  phaseKey       String?
 
-  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  isSecret  Boolean @default(false)
+  sortOrder Int     @default(0)
+
+  course  Course?  @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  createQuest CreateQuest? @relation(fields: [createQuestId], references: [id], onDelete: SetNull)
+
+  userAchievements        UserAchievement[]
+  selectedAsTargetByUsers User[]            @relation("SelectedTargetAchievement")
+  selectedForProfileByUsers User[]           @relation("SelectedProfileAchievement")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category])
+  @@index([conditionType])
+  @@index([courseId])
+  @@index([createQuestId])
 }
 
 model UserAchievement {
-  id String @id @default(uuid())
-  userId String
+  id            String @id @default(cuid())
+  userId        String
   achievementId String
+
+  achievedAt DateTime @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+  @@index([achievementId])
+}
+
+// =========================
+// Knowledge Card
+// =========================
+
+model KnowledgeCard {
+  id          String              @id @default(cuid())
+  courseId    String
+  label       String
+  title       String
+  description String
+  connection  String
+  useCase     String
+  // 作業状況の文言と分離した、関連する作るクエストの安定ID。対応なしは空配列。
+  relatedCreateQuestIds String[] @default([])
+  searchKeywords String[] @default([])
+  catalogNumber Int
+  rarity      KnowledgeCardRarity @default(COMMON)
+  sortOrder   Int                 @default(0)
+  isPublished Boolean             @default(true)
+
+  course             Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  userKnowledgeCards UserKnowledgeCard[]
+  phaseScheduleEntries KnowledgeCardPhaseScheduleEntry[]
+
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([courseId])
+  @@index([rarity])
+  @@unique([courseId, catalogNumber])
+}
+
+model UserKnowledgeCard {
+  id              String @id @default(cuid())
+  userId          String
+  knowledgeCardId String
+
+  collectedAt DateTime @default(now())
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  knowledgeCard KnowledgeCard @relation(fields: [knowledgeCardId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, knowledgeCardId])
+  @@index([userId])
+  @@index([knowledgeCardId])
+}
+
+// =========================
+// Knowledge Card Schedule
+// =========================
+
+
+// =========================
+// Create Quest
+// =========================
+
+model CreateQuest {
+  id               String   @id
+  title            String
+  description      String
+  scenario         String
+  problemType      String
+  functionName     String
+  starterCode      String
+  estimatedMinutes Int      @default(45)
+  tags             String[] @default([])
+  thumbnailUrl     String?
+  previewData      Json
+  sortOrder        Int      @default(0)
+  isPublished      Boolean  @default(true)
+
+  requirements   CreateQuestRequirement[]
+  relatedCourses CreateQuestCourse[]
+  attempts       CreateQuestAttempt[]
+  achievements   Achievement[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sortOrder])
+  @@index([problemType])
+}
+
+model CreateQuestRequirement {
+  id          String                         @id
+  questId     String
+  title       String
+  description String
+  kind        CreateQuestRequirementKind
+  category    CreateQuestRequirementCategory
+  points      Int
+  order       Int                            @default(0)
+  tests       Json
+  hints       Json
+
+  quest     CreateQuest           @relation(fields: [questId], references: [id], onDelete: Cascade)
+  hintViews CreateQuestHintView[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([questId, order])
+  @@index([kind])
+}
+
+model CreateQuestCourse {
+  questId  String
+  courseId String
+  reason   String
+  order    Int    @default(0)
+
+  quest  CreateQuest @relation(fields: [questId], references: [id], onDelete: Cascade)
+  course Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@id([questId, courseId])
+  @@index([courseId])
+}
+
+model CreateQuestAttempt {
+  id                     String                   @id @default(cuid())
+  userId                 String
+  questId                String
+  code                   String
+  selectedRequirementIds String[]                 @default([])
+  status                 CreateQuestAttemptStatus @default(IN_PROGRESS)
+  bestScore              Int                      @default(0)
+  startedAt              DateTime                 @default(now())
+  completedAt            DateTime?
+
+  user        User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quest       CreateQuest                @relation(fields: [questId], references: [id], onDelete: Cascade)
+  executions  CreateQuestTestExecution[]
+  submissions CreateQuestSubmission[]
+  hintViews   CreateQuestHintView[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, questId])
+  @@index([userId, updatedAt])
+  @@index([questId])
+}
+
+model CreateQuestTestExecution {
+  id           String   @id @default(cuid())
+  attemptId    String
+  code         String
+  score        Int
+  basicPassed  Boolean
+  results      Json
+  runtimeError String?
+  executedAt   DateTime @default(now())
+
+  attempt CreateQuestAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId, executedAt])
+}
+
+model CreateQuestSubmission {
+  id          String   @id @default(cuid())
+  attemptId   String
+  code        String
+  score       Int
+  maxScore    Int
+  basicPassed Boolean
+  results     Json
+  submittedAt DateTime @default(now())
+
+  attempt  CreateQuestAttempt   @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  feedback CreateQuestFeedback?
+
+  @@index([attemptId, submittedAt])
+}
+
+model CreateQuestHintView {
+  id            String   @id @default(cuid())
+  attemptId     String
+  requirementId String
+  hintId        String
+  viewedAt      DateTime @default(now())
+
+  attempt     CreateQuestAttempt     @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  requirement CreateQuestRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, requirementId, hintId])
+  @@index([attemptId, viewedAt])
+}
+
+model CreateQuestFeedback {
+  id           String @id @default(cuid())
+  submissionId String @unique
+
+  status    CourseExamFeedbackStatus
+  condition FeedbackCondition
+
+  currentState String?
+  nextGoal     String?
+  nextStep     String?
+  actionType   CourseExamFeedbackActionType?
+  actionLabel  String?
+
+  learningAnalysis  Json?
+  selectionAnalysis Json?
+  inputSnapshot     Json
+
+  model            String
+  openAiResponseId String?
+  usage            Json?
+  failureCode      String?
+  generatedAt      DateTime?
+
+  submission CreateQuestSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([condition])
+}
+
+// =========================
+// Quest Board
+// =========================
+
+model QuestPost {
+  id           String              @id @default(cuid())
+  userId       String
+  category     QuestPostCategory
+  title        String
+  body         String
+  code         String?
+  referenceUrl String?
+  courseId     String?
+  status       QuestPostStatus     @default(OPEN)
+  visibility   QuestPostVisibility @default(PUBLIC)
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course  Course?  @relation(fields: [courseId], references: [id], onDelete: SetNull)
+
+  comments  QuestComment[]
+  reactions QuestReaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([category])
+  @@index([status])
+  @@index([courseId])
+  @@index([createdAt])
+}
+
+model QuestComment {
+  id         String  @id @default(cuid())
+  postId     String
+  userId     String
+  body       String
+  isSolution Boolean @default(false)
+
+  post QuestPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  reactions QuestCommentReaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([postId])
+  @@index([userId])
+}
+
+model QuestReaction {
+  id     String            @id @default(cuid())
+  postId String
+  userId String
+  type   QuestReactionType
+
+  post QuestPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([postId, userId, type])
+  @@index([postId])
+  @@index([userId])
+  @@index([type])
+}
+
+model QuestCommentReaction {
+  id        String                   @id @default(cuid())
+  commentId String
+  userId    String
+  type      QuestCommentReactionType
+
+  comment QuestComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([commentId, userId, type])
+  @@index([commentId])
+  @@index([userId])
+  @@index([type])
+}
+
+
+// =========================
+// Logs
+// =========================
+
+
+// =========================
+// Enums
+// =========================
+
+enum CourseDifficulty {
+  EASY
+  NORMAL
+  HARD
+}
+
+enum FeedbackCondition {
+  STANDARD
+  PERSONALIZED // legacy two-arm assignments; do not silently reinterpret
+  TOP_1
+  ROULETTE
+  MULTI
+}
+
+enum CourseExamFeedbackStatus {
+  GENERATING
+  COMPLETED
+  FAILED
+}
+
+enum CourseExamFeedbackActionType {
+  RETRY_COURSE_EXAM
+  SOLVE_PRACTICE_PROBLEM
+  CREATE_LEARNING_MEMO
+  CREATE_QUESTION_POST
+  CREATE_ERROR_HELP_POST
+  CREATE_WORK_POST
+  VIEW_BOARD_POSTS
+  ANSWER_BOARD_POST
+  REVIEW_KNOWLEDGE_CARDS
+  VIEW_ACHIEVEMENTS
+  SET_TARGET_ACHIEVEMENT
+  USE_BADGE_TICKET
+  VIEW_BADGE_COLLECTION
+  SET_PROFILE_BADGE
+  VIEW_PROFILE
+  RETRY_CREATE_QUEST
+  OPEN_RELATED_COURSE
+  SHARE_CREATE_QUEST
+  NO_APP_ACTION
+}
+
+
+enum CourseCategoryType {
+  GAME
+  ALGORITHM
+  TOOL
+  UI
+  DATA
+  SORT
+  SEARCH
+  GRAPH
+  DATA_STRUCTURE
+  DYNAMIC_PROGRAMMING
+}
+
+enum CreateQuestRequirementKind {
+  BASIC
+  OPTIONAL
+}
+
+enum CreateQuestRequirementCategory {
+  FUNCTIONAL
+  QUALITY
+  PERFORMANCE
+  IMPLEMENTATION
+}
+
+enum CreateQuestAttemptStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+
+enum AchievementCategory {
+  MISSION_COUNT
+  MISSION_CLEAR
+  MISSION_COMPLETE
+  COURSE_EXAM
+  LEARNING_ACTION
+  COURSE_COMPLETE
+  STREAK
+  CREATE_QUEST
+  COLLECTION
+}
+
+enum AchievementConditionType {
+  BOARD_SAVED_ME_COUNT
+  DAILY_REVIEW_CORRECT_STREAK
+  EPIC_KNOWLEDGE_CARD_COUNT
+  CREATE_QUEST_PERSONAL_BEST
+  MISSION_COUNT
+  SPECIFIC_MISSION_CLEAR
+  COURSE_REQUIRED_MISSION_COMPLETE
+  COURSE_ALL_MISSION_COMPLETE
+  COURSE_EXAM_HARD_CLEAR
+  ACTIVITY_COUNT
+  COURSE_COMPLETE
+  STREAK_DAYS
+  CREATE_QUEST_SCORE
+  CREATE_QUEST_COMPLETED_COUNT
+  CREATE_QUEST_OPTIONAL_REQUIREMENT_COUNT
+  CREATE_QUEST_PERFECT_COUNT
+  KNOWLEDGE_CARD_COUNT
+  COURSE_COMPLETED_COUNT
+  UNIT_COMPLETE
+  UNIT_COMPLETED_COUNT
+  UNIT_GROUP_COMPLETE
+  PHASE_COMPLETED
+  PHASE_FIRST_ATTEMPT_PERFECT
+  PHASE_NO_HINT_COMPLETE
+  PHASE_FULL_NO_HINT_COMPLETE
+}
+
+enum AchievementRarity {
+  COMMON
+  RARE
+  EPIC
+  LEGENDARY
+}
+
+enum KnowledgeCardRarity {
+  COMMON
+  RARE
+  EPIC
+}
+
+enum QuestPostCategory {
+  QUESTION
+  ERROR_HELP
+  WORK_SHARE
+  CODE_SHARE
+  MEMO
+  REFERENCE
+}
+
+enum QuestPostStatus {
+  OPEN
+  RESOLVED
+}
+
+enum QuestPostVisibility {
+  PUBLIC
+}
+
+enum QuestReactionType {
+  LIKE
+  HELPFUL
+  SAVED_ME
+}
+
+enum QuestCommentReactionType {
+  HELPFUL
+  THANKS
+}
+
+model FeedbackV1 {
+ runToken String?
+ runExpiresAt DateTime?
+ runAttempts Int @default(0)
+ retryCount Int @default(0) // user-initiated retries, independent from internal attempts
+ user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+ id String @id @default(cuid())
+ userId String
+ eventKey String @unique
+ condition FeedbackCondition
+ status CourseExamFeedbackStatus
+ input Json
+ result Json?
+ failureCode String?
+ createdAt DateTime @default(now())
+ generatedAt DateTime?
+ calls FeedbackV1Call[]
+ interactions FeedbackV1Interaction[]
+ @@index([userId, createdAt])
+}
+model FeedbackV1Call {
+ id String @id @default(cuid())
+ feedbackId String
+ data Json
+ createdAt DateTime @default(now())
+ feedback FeedbackV1 @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+}
+model FeedbackV1Interaction {
+ id String @id
+ feedbackId String
+ type String
+ data Json
+ createdAt DateTime @default(now())
+ feedback FeedbackV1 @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+ @@index([feedbackId, createdAt])
+}
+
+// =========================
+// New-flow learning progress / events
+// =========================
+
+enum LearningProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+model UnitLearningProgress {
+  id           String                 @id @default(cuid())
+  userId       String
+  courseId     String
+  status       LearningProgressStatus @default(IN_PROGRESS)
+  lastPhaseKey String?
+  startedAt    DateTime               @default(now())
+  completedAt  DateTime?
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@index([userId])
+}
+
+model PhaseLearningProgress {
+  id          String                 @id @default(cuid())
+  userId      String
+  courseId    String
+  phaseKey    String
+  status      LearningProgressStatus @default(IN_PROGRESS)
+  summary     Json?
+  startedAt   DateTime               @default(now())
+  completedAt DateTime?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId, phaseKey])
+  @@index([userId, courseId])
+}
+
+model LearningEvent {
+  id              String   @id @default(cuid())
+  userId          String
+  sessionId       String
+  eventType       String
+  courseId        String?
+  phaseKey        String?
+  targetId        String?
+  payload         Json?
+  clientTimestamp DateTime
+  serverTimestamp DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@index([userId, sessionId, serverTimestamp])
+  @@index([userId, courseId])
 }
 
-model UsageTime {
-  id String @id @default(uuid())
-  userId String
-  date DateTime
-  usageTime Int 
+model KnowledgeCardPhaseScheduleEntry {
+  id              String @id @default(cuid())
+  courseId        String
+  courseVersion   Int
+  tableNumber     Int // 0=全員共通。旧1〜15は保持seedの移行互換用。
+  phaseKey        String
+  knowledgeCardId String
 
-  user User @relation(fields: [userId], references: [id])
-  @@unique([userId, date])
+  course        Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  knowledgeCard KnowledgeCard @relation(fields: [knowledgeCardId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, courseVersion, tableNumber, phaseKey])
+  @@index([courseId, tableNumber])
 }
 
-model ExperienceLog {
-  id String @id @default(uuid())
-  missionProgressId String
-  userId  String
-  experience Int
+// =========================
+// Big goal (大目標) model — Issue #365
+// =========================
+
+enum BigGoalType {
+  UNIT_COMPLETION
+  ACHIEVEMENT
+  CREATE_QUEST
+  INTEGRATION
+  SHARING
+  RETENTION
+}
+
+enum BigGoalStatus {
+  PROPOSED
+  ACTIVE
+  ACHIEVED
+  CLOSED_UNMET
+  REVISED
+}
+
+enum BigGoalProposalTiming {
+  UNIT_START
+  ON_ACHIEVEMENT
+}
+
+enum BigGoalProposalStatus {
+  GENERATING
+  GENERATED
+  FAILED
+}
+
+model BigGoalProposal {
+  id                 String                @id @default(cuid())
+  userId             String
+  eventKey           String                @unique
+  timing             BigGoalProposalTiming
+  startCourseId      String?
+  condition          FeedbackCondition?
+  status             BigGoalProposalStatus @default(GENERATING)
+  input              Json
+  result             Json?
+  failureCode        String?
+  selectedCandidateKey String?
+  createdAt          DateTime              @default(now())
+  generatedAt        DateTime?
+
+  user  User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goals BigGoal[]
+  calls BigGoalProposalCall[]
+
+  @@index([userId, createdAt])
+}
+
+model BigGoalProposalCall {
+  id         String   @id @default(cuid())
+  proposalId String
+  data       Json
+  createdAt  DateTime @default(now())
+
+  proposal BigGoalProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId, createdAt])
+}
+
+model BigGoal {
+  id           String        @id @default(cuid())
+  userId       String
+  proposalId   String?
+  candidateKey String
+  type         BigGoalType
+  params       Json
+  displayText  String
+  status       BigGoalStatus @default(PROPOSED)
+  confirmedAt  DateTime?
+  evaluation   Json?
+  evaluatedAt  DateTime?
+  closedAt     DateTime?
+  supersedesId String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  proposal BigGoalProposal? @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([userId, createdAt])
+}
+
+// 復習は実験用の学習進捗・評価証拠・概念到達判定から独立して保存する。
+model DailyReview {
+  id           String   @id @default(cuid())
+  userId       String
+  reviewDate   DateTime @db.Date
+  courseId     String
+  phaseKey     String
+  assessmentId String
+  questionId   String
+  selectedAt   DateTime @default(now())
+  answeredAt   DateTime?
+  correct      Boolean?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, reviewDate])
+  @@index([userId, correct, answeredAt])
+}
+
+// =========================
+// 発展ミッション（第2層・活用）
+// =========================
+// ミッションの定義（課題文・テスト・スコア基準）は教材データとしてフロントに持つ。
+// ここには挑戦の記録だけを保存する。スコアはクライアント側で決定的に計算され、
+// 自己ベストの更新が再挑戦の動機になる（Issue #507）。
+model DevelopmentMissionAttempt {
+  id        String   @id @default(cuid())
+  userId    String
+  missionId String
+  points    Int
+  count     Int
+  code      String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   createdAt DateTime @default(now())
 
-  missionProgress MissionProgress @relation(fields: [missionProgressId], references: [id])
-  user User @relation(fields: [userId], references: [id])
+  @@index([userId, missionId, createdAt])
+  @@index([userId, createdAt])
 }
 
-model SharedMissionExamProgress {
-  id String @id @default(uuid())
-  examProgressId String @unique
-  userId String
+// =========================
+// AI 相談（ステージ1）
+// =========================
+// 学習プレイヤー常駐の相談ログ。誰が・どの単元で・どのフェーズで・いつ・
+// 何を聞き何が返ったかを保存し、後段（フィードバック入力・実績判定）の入力になる。
+// blocked は事後チェックで解法コードらしい応答を差し替えた記録。
+// context には文脈として渡したコード・テスト結果とプロンプト版を残す。
+model AiConsultation {
+  id               String  @id @default(cuid())
+  userId           String
+  courseId         String
+  phaseKey         String?
+  userMessage      String
+  assistantMessage String
+  blocked          Boolean @default(false)
+  context          Json?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   createdAt DateTime @default(now())
 
-  examProgress MissionExamProgress @relation(fields: [examProgressId], references: [id], onDelete: Cascade)
-  user         User @relation(fields: [userId], references: [id])
+  @@index([userId, courseId, createdAt])
+  @@index([userId, createdAt])
+}
+
+// =========================
+// アルドへの説明（2026-12-04、オーナー指示）
+// =========================
+// フェーズ3・5・6のフィードバック生成前に、アルドが固定の問い
+// （feedbackGuidance.ts の EXPLANATION_PROMPTS）をたずねた記録。追記のみ。
+// 問いごとに「あとで答える」(DEFERRED) は何度でも記録でき、ANSWERED /
+// DONT_KNOW が付いた問いはそれ以降たずねない。askedPhaseKey はたずねた場面。
+model ExplanationResponse {
+  id            String                    @id @default(cuid())
+  userId        String
+  courseId      String
+  promptId      String
+  askedPhaseKey String
+  status        ExplanationResponseStatus
+  text          String?
+  promptVersion String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, courseId, createdAt])
+  @@index([userId, promptId])
+}
+
+enum ExplanationResponseStatus {
+  ANSWERED
+  DONT_KNOW
+  DEFERRED
+}
+
+// =========================
+// 問題集（2026-12-04、オーナー指示）
+// =========================
+// フィードバックを作るときに、その単元で初回に間違えた問題と、アルドに
+// 「分からない」と答えた概念の問題から、コードで選んで作る解き直しの問題集。
+// sourceKey はフィードバックの対象（フェーズ／単元の完了1回）ごとに1つ。
+// 中身は作成時に固定し、あとから入れ替えない。正誤は概念の理解度の記録
+// （評価証拠）には入れない。
+model PracticeSet {
+  id        String @id @default(cuid())
+  userId    String
+  courseId  String
+  sourceKey String
+  version   String
+
+  user  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items PracticeSetItem[]
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, sourceKey])
+  @@index([userId, courseId, createdAt])
+}
+
+// reason: FIRST_MISS（初回で間違えた）/ DONT_KNOW_CONCEPT（「分からない」と答えた概念）
+model PracticeSetItem {
+  id           String    @id @default(cuid())
+  setId        String
+  position     Int
+  phaseKey     String
+  assessmentId String
+  questionId   String
+  reason       String
+  answeredAt   DateTime?
+  correct      Boolean?
+
+  set PracticeSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+
+  @@unique([setId, position])
 }
