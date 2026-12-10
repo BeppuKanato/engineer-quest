@@ -47,7 +47,7 @@ export const getCollectionByUser = async (user: { id: string; selectedProfileAch
     return {
       id: card.id, courseId: card.courseId, courseTitle: card.course.title,
       catalogNumber: card.catalogNumber, label: unlocked ? card.label : "未発見",
-      title: unlocked ? card.title : "???", description: unlocked ? card.description : "このコースのMissionを進めると発見できます。",
+      title: unlocked ? card.title : "???", description: unlocked ? card.description : "この単元のミッションを進めると発見できます。",
       connection: unlocked ? card.connection : null, useCase: unlocked ? card.useCase : null,
       searchKeywords: unlocked ? card.searchKeywords : [], rarity: card.rarity,
       isCollected: unlocked, collectedAt: collectedAt?.toISOString() ?? null,

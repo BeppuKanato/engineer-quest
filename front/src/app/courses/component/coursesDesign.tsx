@@ -518,7 +518,7 @@ export const CoursesDesign: React.FC<{ courses: Course[] }> = ({ courses }) => {
     <Stack spacing={4}>
       <Box>
         <Typography component="h1" fontSize={24} fontWeight={900} color={TEXT}>
-          コース一覧
+          単元一覧
         </Typography>
         <Paper elevation={0} sx={{ mt: 2, px: 3, py: 2, borderRadius: 3, border: `1px solid ${BORDER}` }}>
           <Stack direction={{ xs: "column", md: "row" }} spacing={2} alignItems={{ md: "center" }}>
@@ -556,9 +556,9 @@ export const CoursesDesign: React.FC<{ courses: Course[] }> = ({ courses }) => {
       </Box>
 
       {otherOrdered.length > 0 && (
-        <Box component="section" aria-label="その他のコース">
+        <Box component="section" aria-label="その他の単元">
           <Typography component="h2" fontSize={18} fontWeight={900} color={TEXT} sx={{ mb: 2 }}>
-            その他のコース
+            その他の単元
           </Typography>
           <CardGrid>
             {otherOrdered.map((course) => (

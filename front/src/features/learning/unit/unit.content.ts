@@ -3,5 +3,5 @@ export const unitText = {
   finalChip: "単元リザルト",
   summaryHeading: "この単元の到達状況",
   reviewNote: "気になる段階は、上のナビゲーションからいつでも戻って復習できます。",
-  backToCourses: "コース一覧に戻る",
+  backToCourses: "単元一覧に戻る",
 } as const;

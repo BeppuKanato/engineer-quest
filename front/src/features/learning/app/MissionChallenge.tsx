@@ -636,7 +636,7 @@ export function MissionChallengePage({ missionId }: { missionId: string }) {
             <Typography component="p" sx={{ fontSize: 16, lineHeight: 1.8, mb: 2 }}>
               {mission.unlockUnitName}の単元を完了すると挑戦できます。解放は、どの考え方を持っていけばいいかの案内でもあります。
             </Typography>
-            <Button variant="contained" onClick={() => { window.location.href = "/courses"; }}>コース一覧へ</Button>
+            <Button variant="contained" onClick={() => { window.location.href = "/courses"; }}>単元一覧へ</Button>
           </Box>
         ) : (
           <MissionChallengeDraft missionId={missionId} initialBest={initialBest} allCards={allCards} ownedCardIds={ownedCardIds} token={token} />

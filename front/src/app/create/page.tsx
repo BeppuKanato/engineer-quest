@@ -77,7 +77,7 @@ export default function CreatePage() {
           <Box><Typography variant="h3" fontWeight={950}>作る</Typography><Typography color="text.secondary" sx={{ mt: 1 }}>Pythonで機能を完成させ、達成した要件の分だけ得点を伸ばします。</Typography></Box>
           <Button component={Link} href="/my-works" variant="outlined" sx={{ alignSelf: { md: "center" }, fontWeight: 900 }}>挑戦中・提出済み</Button>
         </Stack>
-        <Alert severity="info">すべての要件は最初から確認できます。基本要件を満たすとクリアになり、追加要件は好きな順番で挑戦できます。関連コースは未修了でも課題を始められます。</Alert>
+        <Alert severity="info">すべての要件は最初から確認できます。基本要件を満たすとクリアになり、追加要件は好きな順番で挑戦できます。関連する単元は未修了でも課題を始められます。</Alert>
         {error && <Alert severity="error">{error}</Alert>}
         {loading ? <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" }, gap: 2 }}>{[0,1,2].map((item) => <Skeleton key={item} variant="rounded" height={470} />)}</Box> :
           <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" }, gap: 2 }}>{quests.map((quest) => <QuestCard key={quest.id} quest={quest} />)}</Box>}

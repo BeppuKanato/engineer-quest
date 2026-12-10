@@ -65,7 +65,7 @@ export default function CoursesPage() {
             return;
           }
         }
-        setErrorMessage("コース情報の取得に失敗しました。");
+        setErrorMessage("単元の情報を取得できませんでした。");
       } finally {
         if (request === requestRef.current) setIsLoading(false);
       }
@@ -78,7 +78,7 @@ export default function CoursesPage() {
 
       <Container maxWidth={false} sx={{ maxWidth: 1440, py: { xs: 3, md: 4 } }}>
         <Stack spacing={3}>
-          <AppBreadcrumbs items={[{ label: "コース" }]} />
+          <AppBreadcrumbs items={[{ label: "単元一覧" }]} />
           {isLoading ? (
             <CourseSkeleton />
           ) : errorMessage ? (
