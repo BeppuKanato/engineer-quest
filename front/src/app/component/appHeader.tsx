@@ -20,6 +20,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import * as React from "react";
 
+import { LogoutButton } from "./logoutButton";
 import { RobotFigure } from "./robotFigure";
 
 const pages = [
@@ -171,6 +172,7 @@ export const AppHeader: React.FC = () => {
                 <RobotFigure alt="ユーザーアイコン" size="S" presentation="circle" />
               </IconButton>
             </Tooltip>
+            <LogoutButton />
           </Box>
         </Toolbar>
       </Container>
