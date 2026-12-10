@@ -37,6 +37,7 @@ import { findDevelopmentLinks, findUnitMission, type DevelopmentMissionLink } fr
 import { developmentMissionThumbnailFor } from "./DevelopmentMissionThumbnail";
 import { findDevelopmentMission } from "./developmentMissions";
 import { getDevelopmentMissionBests } from "@/api/developmentMissions.api";
+import { userScopedKey } from "@/lib/userStorageScope";
 
 
 // 波形の形状は unitPathGeometry に共通化（最終リザルトのミニマップと共有）。
@@ -250,10 +251,11 @@ function UnitPathMap({ unit, next, completedIds, hasProgress, starting, missionR
     const [dx, dy] = (devOffsets[devMissions.length] ?? devOffsets[1])[i] ?? [0, 0];
     return { x: last.x + dx, y: last.y + dy };
   };
-  const devStorageKey = `engineer-quest:mission-nodes-celebrated:${unit.courseId}`;
+  // 演出を見たかどうかはユーザーごとに覚える（2026-12-10、同じ PC の前の人の記録で演出が消えないように）。
+  const devStorageKey = userScopedKey(`engineer-quest:mission-nodes-celebrated:${unit.courseId}`);
   const [devCelebrate, setDevCelebrate] = useState(false);
   useEffect(() => {
-    if (!missionDone || devMissions.length === 0) return;
+    if (!missionDone || devMissions.length === 0 || !devStorageKey) return;
     let seen = false;
     try { seen = localStorage.getItem(devStorageKey) === "1"; } catch { /* 読めなければ初回扱い */ }
     if (!seen) {

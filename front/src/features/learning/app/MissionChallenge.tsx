@@ -16,6 +16,7 @@ import {
 import { QuickPostDialog, type QuickPostPreset } from "@/app/quest-board/_components/QuickPostDialog";
 import { LEARNING_EDITOR_THEME, setupLearningEditor } from "@/features/learning/code/learningEditor";
 import { preparePyodide, runProgramFree, runProgramTests } from "@/lib/pyodideRunner";
+import { userScopedKey } from "@/lib/userStorageScope";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import { Box, Button, Chip, Dialog, Tab, Tabs, Typography } from "@mui/material";
 import { useRouter } from "next/navigation";
@@ -29,7 +30,8 @@ import type { CardFaceData } from "@/features/learning/app/KnowledgeCardFace";
 type Outcome = { status: "unrun" | "pass" | "fail" | "error"; answer?: string; count?: number; error?: string };
 
 
-const draftKey = (missionId: string) => `engineer-quest:mission-code:${missionId}`;
+// 下書きはユーザーごとに分ける（2026-12-10）。ログインしていなければ保存しない。
+const draftKey = (missionId: string) => userScopedKey(`engineer-quest:mission-code:${missionId}`);
 
 /** ミッション→対応単元（掲示板への関連付けに使う）。 */
 const missionCourseIds: Record<string, string> = {
@@ -75,7 +77,9 @@ export function MissionChallengeDraft({ missionId, initialBest, allCards, ownedC
   const mission = findDevelopmentMission(missionId);
   const [code, setCode] = useState<string>(() => {
     if (!mission) return "";
-    try { return localStorage.getItem(draftKey(mission.id)) ?? mission.starterCode; } catch { return mission.starterCode; }
+    const key = draftKey(mission.id);
+    if (!key) return mission.starterCode;
+    try { return localStorage.getItem(key) ?? mission.starterCode; } catch { return mission.starterCode; }
   });
   const [panel, setPanel] = useState<"statement" | "tests" | "console" | "hints">("statement");
   const [quickPost, setQuickPost] = useState<QuickPostPreset | null>(null);
@@ -124,7 +128,9 @@ export function MissionChallengeDraft({ missionId, initialBest, allCards, ownedC
 
   const persist = (next: string) => {
     setCode(next);
-    try { localStorage.setItem(draftKey(mission.id), next); } catch { /* noop */ }
+    const key = draftKey(mission.id);
+    if (!key) return;
+    try { localStorage.setItem(key, next); } catch { /* noop */ }
   };
 
   const runTests = async () => {

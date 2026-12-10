@@ -136,8 +136,11 @@ export type HexadDecision = {
     top1Ties: HexadType[];
     rouletteWeights: Record<HexadType, number> | null;
     rouletteProbabilities: Record<HexadType, number> | null;
+    /** ROULETTE only: set when no type scored above 16 and the max-score fallback chose the type (2026-12-10). */
+    rouletteFallback?: typeof ROULETTE_FALLBACK_MAX_SCORE | null;
   };
 };
+export const ROULETTE_FALLBACK_MAX_SCORE = "MAX_SCORE_FIRST_IN_TYPE_ORDER" as const;
 
 export function assertHexadScores(value: unknown): asserts value is HexadScores {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("HEXAD_SCORES_REQUIRED");
@@ -172,11 +175,17 @@ export function selectRoulette(scores: HexadScores, random: () => number = Math.
   assertHexadScores(scores);
   const values = HEXAD_TYPES.map(type => Math.max(0, scores[type] - 16));
   const total = values.reduce((a, b) => a + b, 0);
-  // No arbitrary fallback until participant assignment and analysis rules are agreed.
-  if (total === 0) throw new Error("ROULETTE_NO_ELIGIBLE_TYPE");
   const weights = Object.fromEntries(HEXAD_TYPES.map((type, i) => [type, values[i]])) as Record<HexadType, number>;
+  if (total === 0) {
+    // Fallback agreed by the repository owner on 2026-12-10: when every type scores 16 or less,
+    // use the highest score deterministically; ties go to the first type in HEXAD_TYPES order.
+    const max = Math.max(...HEXAD_TYPES.map(type => scores[type]));
+    const type = HEXAD_TYPES.find(candidate => scores[candidate] === max)!;
+    const probabilities = Object.fromEntries(HEXAD_TYPES.map(candidate => [candidate, candidate === type ? 1 : 0])) as Record<HexadType, number>;
+    return { type, weights, probabilities, fallback: ROULETTE_FALLBACK_MAX_SCORE };
+  }
   const probabilities = Object.fromEntries(HEXAD_TYPES.map((type, i) => [type, values[i] / total])) as Record<HexadType, number>;
-  return { type: HEXAD_TYPES[pickIndex(values, random)], weights, probabilities };
+  return { type: HEXAD_TYPES[pickIndex(values, random)], weights, probabilities, fallback: null };
 }
 
 /**
@@ -222,6 +231,6 @@ export function resolveHexadCondition(
     condition, definitionVersion: HEXAD_DEFINITION_VERSION,
     promptContext: { kind: "single", type: drawn.type, definition: HEXAD_FRAMING_BLOCKS[drawn.type] },
     audit: { scores: { ...scores }, selectedType: drawn.type, top1Ties: [],
-      rouletteWeights: drawn.weights, rouletteProbabilities: drawn.probabilities },
+      rouletteWeights: drawn.weights, rouletteProbabilities: drawn.probabilities, rouletteFallback: drawn.fallback },
   };
 }

@@ -36,8 +36,8 @@ npx ts-node src/scripts/setFeedbackExperimentCondition.ts --user-id=<user-db-id>
 
 ### ROULETTE全重み0について
 
-6タイプすべて16点以下の場合は、`ROULETTE_NO_ELIGIBLE_TYPE`でエラーとする**暫定の未対応状態**。
-「全タイプ中立だから均等抽選」や「該当者は除外」といった研究仕様を勝手に導入しない。被験者実験の参加条件・割付・解析方針と合わせて**実験開始前に定義する**。
+6タイプすべて16点以下の場合は、得点が最も高いタイプを抽選なしで選ぶ（2026-12-10、リポジトリ所有者の決定）。最高点が複数あるときは `HEXAD_TYPES` の順（Achiever、Philanthropist、Socialiser、FreeSpirit、Player、Disruptor）で最初のタイプにする。
+この場合、監査情報の `rouletteFallback` に `MAX_SCORE_FIRST_IN_TYPE_ORDER` を記録し、`rouletteProbabilities` は選んだタイプだけを 1 とする。通常の抽選では `rouletteFallback` は `null`。分析ではこの印で、抽選で選ばれたフィードバックと区別できる。
 
 ## 最低限のdev実機確認
 

@@ -37,7 +37,18 @@ assert.equal(roulette.audit.rouletteWeights?.Socialiser, 8);
 assert.equal(roulette.audit.rouletteWeights?.Player, 0);
 assert.equal(roulette.audit.rouletteProbabilities?.Achiever, 0.5);
 assert.equal(selectRoulette(normal, () => 0.5).type, "Achiever");
-assert.throws(() => selectRoulette(Object.fromEntries(HEXAD_TYPES.map(t => [t, 16])) as HexadScores), /ROULETTE_NO_ELIGIBLE_TYPE/);
+// 2026-12-10: no type above 16 -> highest score, ties broken by HEXAD_TYPES order (no randomness).
+const flat = selectRoulette(Object.fromEntries(HEXAD_TYPES.map(t => [t, 16])) as HexadScores, () => 0.99);
+assert.equal(flat.type, "Achiever");
+assert.equal(flat.fallback, "MAX_SCORE_FIRST_IN_TYPE_ORDER");
+assert.equal(flat.probabilities.Achiever, 1);
+const low = { Achiever: 8, Philanthropist: 12, Socialiser: 15, FreeSpirit: 15, Player: 4, Disruptor: 10 } as HexadScores;
+assert.equal(selectRoulette(low, () => 0).type, "Socialiser");
+assert.equal(selectRoulette(low, () => 0.99).type, "Socialiser");
+const lowDecision = resolveHexadCondition("ROULETTE", low, null, () => 0.5);
+assert.equal(lowDecision.audit.selectedType, "Socialiser");
+assert.equal(lowDecision.audit.rouletteFallback, "MAX_SCORE_FIRST_IN_TYPE_ORDER");
+assert.equal(resolveHexadCondition("ROULETTE", normal, null, () => 0.5).audit.rouletteFallback, null);
 
 const multi = resolveHexadCondition("MULTI", ties);
 assert.equal(multi.promptContext?.kind, "multi");
