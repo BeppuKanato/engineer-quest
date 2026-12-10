@@ -15,6 +15,7 @@ declare global {
         selectedMascotId: string;
         selectedTargetAchievementId: string | null;
         hasHexadResponse: boolean;
+        hasCompletedTutorial: boolean;
       };
       firebaseUser?: DecodedIdToken;
     }

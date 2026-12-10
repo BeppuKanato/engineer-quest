@@ -36,6 +36,7 @@ const setAuthUserByFirebaseUid = async (
       selectedProfileAchievementId: true,
       selectedMascotId: true,
       selectedTargetAchievementId: true,
+      tutorialCompletedAt: true,
       hexadResponse: {
         select: { id: true },
       },
@@ -56,6 +57,7 @@ const setAuthUserByFirebaseUid = async (
     selectedMascotId: user.selectedMascotId,
     selectedTargetAchievementId: user.selectedTargetAchievementId,
     hasHexadResponse: user.hexadResponse !== null,
+    hasCompletedTutorial: user.tutorialCompletedAt !== null,
   };
 
   return true;

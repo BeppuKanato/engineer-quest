@@ -11,3 +11,6 @@ export type ProfileResponse = {
   history: ProfileHistoryItem[];
 };
 export const getProfile = (token: string): Promise<ProfileResponse> => fetchClientQuery("profile", () => fetcher<ProfileResponse>("/profile", { method: "GET", token }), { staleTimeMs: 15_000, tags: [queryTags.profile] });
+export type CompleteTutorialResponse = { hasCompletedTutorial: boolean; tutorialCompletedAt: string | null };
+/** ホームのチュートリアルを最後まで見たことを記録する（2026-12-10）。 */
+export const completeTutorial = (token: string): Promise<CompleteTutorialResponse> => fetcher<CompleteTutorialResponse>("/profile/tutorial/complete", { method: "POST", token });

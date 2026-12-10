@@ -5,11 +5,13 @@ import FlagIcon from "@mui/icons-material/Flag";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getHome, type HomeResponse } from "@/api/home.api";
+import { completeTutorial } from "@/api/profile.api";
 import { AppHeader } from "@/app/component/appHeader";
 import { FeedbackDestination } from "@/app/component/feedbackV1";
 import { RobotBust } from "@/app/component/robotBust";
 import { useUserSession } from "@/app/component/userSession";
 import { HomeDashboard } from "@/features/home/HomeDashboard";
+import { HomeTutorialDialog } from "@/features/home/HomeTutorialDialog";
 import { goalAchievement, goalStore, useGoalCourseId, type GoalAchievement } from "@/features/learning/app/goalStore";
 import { findUnitMission } from "@/features/learning/app/missionRegistry";
 import { ResultConfetti } from "@/features/learning/app/ResultConfetti";
@@ -52,7 +54,7 @@ function GoalAchievementBand({ record, onDismiss }: { record: GoalAchievement; o
           <Typography sx={{ fontSize: 16, lineHeight: 1.7, mt: 0.25 }}>「{record.missionTitle}」を達成しました。目標は達成したので取り消しました。</Typography>
           <Box sx={{ display: "flex", gap: 1.5, mt: 2, flexWrap: "wrap" }}>
             <Button component={Link} href="/courses" variant="contained" sx={{ fontSize: 16, fontWeight: 900, px: 2.5, py: 1, borderRadius: "12px", bgcolor: PRIMARY, "&:hover": { bgcolor: "#1d4ed8" } }}>
-              コース一覧で次の目標を設定する
+              単元一覧で次の目標を設定する
             </Button>
             <Button variant="text" onClick={onDismiss} sx={{ fontSize: 16, fontWeight: 800, px: 2, py: 1, borderRadius: "12px", color: PRIMARY }}>
               閉じる
@@ -102,9 +104,9 @@ function GoalBand({ data }: { data: HomeResponse }) {
           <Typography sx={{ fontSize: 14, fontWeight: 900, letterSpacing: "0.08em" }}>目標</Typography>
         </Box>
         <Typography sx={{ fontSize: 22, fontWeight: 900, lineHeight: 1.4, mt: 1 }}>目標はまだ設定されていません</Typography>
-        <Typography sx={{ fontSize: 16, lineHeight: 1.7, mt: 0.25 }}>コース一覧や単元画面で旗を立てると、ここに単元ミッションと進み具合が表示されます</Typography>
+        <Typography sx={{ fontSize: 16, lineHeight: 1.7, mt: 0.25 }}>単元一覧や各単元の画面で旗を立てると、ここに単元ミッションと進み具合が表示されます</Typography>
         <Button component={Link} href="/courses" variant="outlined" sx={{ mt: 2, fontSize: 16, fontWeight: 900, px: 2.5, py: 1, borderRadius: "12px", color: PRIMARY, borderColor: PRIMARY }}>
-          コース一覧で目標を設定する
+          単元一覧で目標を設定する
         </Button>
       </Paper>
     );
@@ -131,7 +133,20 @@ function GoalBand({ data }: { data: HomeResponse }) {
 }
 
 export default function HomePage() {
-  const { status, token } = useUserSession();
+  const { status, token, appUser, updateAppUser } = useUserSession();
+  // 初回のチュートリアル（2026-12-10）。未表示の人にだけ、ホームで一度出す。
+  const [tutorialSaving, setTutorialSaving] = useState(false);
+  const [tutorialError, setTutorialError] = useState<string | null>(null);
+  const showTutorial = status === "authenticated" && !!appUser && !appUser.hasCompletedTutorial;
+  const finishTutorial = () => {
+    if (!token) return;
+    setTutorialSaving(true);
+    setTutorialError(null);
+    void completeTutorial(token)
+      .then(() => updateAppUser({ hasCompletedTutorial: true }))
+      .catch(() => setTutorialError("チュートリアルの記録を保存できませんでした。もう一度「はじめる」を押してください。"))
+      .finally(() => setTutorialSaving(false));
+  };
   // 復習は「進捗データ」：割り当てが無い日は枠ごと出さず、狙いを広げる。
   // 有無をここで判定し、ある時だけ中身をスロットに渡す（カード側の null 判定と同条件）。
   const { review } = useDailyReview();
@@ -148,8 +163,10 @@ export default function HomePage() {
     return () => { active = false; };
   }, [status, token]);
   return <Box sx={{ minHeight: "100vh", bgcolor: "#f3f6fb" }}>
+    <HomeTutorialDialog open={showTutorial} saving={tutorialSaving} onComplete={finishTutorial} />
     <AppHeader /><FeedbackDestination failed={!!errorMessage} ready={!isLoading && !!homeData && !errorMessage} />
     <Container maxWidth={false} sx={{ maxWidth: 1440, py: { xs: 3, md: 4 } }}>
+      {tutorialError && <Alert severity="error" sx={{ mb: 3 }}>{tutorialError}</Alert>}
       {errorMessage && <Alert severity={homeData ? "warning" : "error"} sx={{ mb: 3 }}>{errorMessage}</Alert>}
       {homeData ? <HomeDashboard data={homeData} review={reviewReady ? <DailyReviewCardContent review={reviewReady} /> : undefined} goalBand={<GoalBand data={homeData} />} /> : isLoading ? <Stack spacing={3}><Skeleton variant="rounded" height={260} /><Skeleton variant="rounded" height={180} /></Stack> : null}
     </Container>

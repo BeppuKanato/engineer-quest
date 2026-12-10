@@ -23,6 +23,8 @@ model User {
   selectedMascotId            String  @default("red-panda")
   selectedTargetAchievementId String?
   selectedProfileAchievementId String?
+  // ホームのチュートリアル（画像と一文）を最後まで見た時刻。null なら未表示（2026-12-10）。
+  tutorialCompletedAt         DateTime?
 
   achievements              UserAchievement[]
   knowledgeCards            UserKnowledgeCard[]

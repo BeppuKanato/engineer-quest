@@ -78,6 +78,7 @@ export const ensureUserService = async ({
     selectedMascotId: user.selectedMascotId,
     selectedTargetAchievementId: user.selectedTargetAchievementId,
     hasHexadResponse: user.hexadResponse !== null,
+    hasCompletedTutorial: user.tutorialCompletedAt !== null,
   };
 };
 
@@ -107,5 +108,6 @@ export const getUserByFirebaseUidService = async (firebaseUid: string) => {
     selectedMascotId: user.selectedMascotId,
     selectedTargetAchievementId: user.selectedTargetAchievementId,
     hasHexadResponse: user.hexadResponse !== null,
+    hasCompletedTutorial: user.tutorialCompletedAt !== null,
   };
 };
