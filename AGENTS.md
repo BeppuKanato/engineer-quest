@@ -71,7 +71,7 @@ Engineer Quest は、プログラミングとアルゴリズムの学習を支�
 - バックエンドの新規コードは `router -> controller -> service` を基本とし、永続化は service から `back/src/lib/prisma.ts` の `prisma` を使う。
 - フロントエンドの API 呼び出しは `front/src/api/` のクライアントと `front/src/lib/fetcher.ts` を経由し、画面コンポーネントへ HTTP の詳細を持ち込まない。
 - 学習機能の画面とロジックは `front/src/features/learning/` を優先し、ルート配下には画面の入口と薄い構成だけを置く。
-- 新規コードでは `olds/` 配下を雛形にしない。`olds/` は履歴参照専用である。
+- 旧フローの `olds/` 配下は 2026-12-10 に削除した。参照が必要なときは git の履歴を見る。
 - 既存コードの広範囲な整形や無関係なリファクタリングを同じ PR に混ぜない。
 - 秘密情報、接続文字列、API キーをコード、ドキュメント、PR、チャットへ書かない。
 
