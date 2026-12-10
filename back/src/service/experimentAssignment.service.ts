@@ -211,3 +211,49 @@ export const listUnitExperimentConditions = (userId: string) =>
     orderBy: { courseId: "asc" },
     select: { courseId: true, condition: true, assignedAt: true },
   });
+
+/**
+ * 単元ごとの条件の自動割り当て（2026-12-10、リポジトリ所有者の指示。凍結範囲の例外）。
+ * アカウント（User の行）を作る時点で、それまでにいる User の人数の偶数・奇数で決める。
+ * - 偶数（最初の1人は 0 人目なので偶数）: 幅優先探索 STANDARD / 深さ優先探索 ROULETTE
+ * - 奇数: 幅優先探索 ROULETTE / 深さ優先探索 STANDARD
+ * 本番では研究者が参加者のアカウントを事前に順に作る運用を前提にする。
+ * 既に条件がある単元と、フィードバックが出ている単元は変えない。
+ * 例外の手直しは、これまでどおり setFeedbackUnitCondition スクリプトで行う。
+ */
+export const AUTO_ASSIGNED_BFS_COURSE_ID = "course-algorithm-breadth-first-search-v1";
+export const AUTO_ASSIGNED_DFS_COURSE_ID = "course-algorithm-depth-first-search-v1";
+
+export const unitConditionsForUserCount = (
+  existingUserCount: number
+): { courseId: string; condition: UnitAssignmentCondition }[] => {
+  if (!Number.isInteger(existingUserCount) || existingUserCount < 0) {
+    throw new Error(`Invalid user count: ${existingUserCount}`);
+  }
+  const even = existingUserCount % 2 === 0;
+  return [
+    { courseId: AUTO_ASSIGNED_BFS_COURSE_ID, condition: even ? FeedbackCondition.STANDARD : FeedbackCondition.ROULETTE },
+    { courseId: AUTO_ASSIGNED_DFS_COURSE_ID, condition: even ? FeedbackCondition.ROULETTE : FeedbackCondition.STANDARD },
+  ];
+};
+
+export const autoAssignUnitConditions = async (
+  tx: Prisma.TransactionClient,
+  userId: string,
+  existingUserCount: number
+) => {
+  const assigned: { courseId: string; condition: UnitAssignmentCondition }[] = [];
+  for (const target of unitConditionsForUserCount(existingUserCount)) {
+    const existing = await tx.experimentUnitAssignment.findUnique({
+      where: { userId_experimentKey_courseId: { userId, experimentKey: HEXAD_FEEDBACK_EXPERIMENT_KEY, courseId: target.courseId } },
+      select: { id: true },
+    });
+    if (existing) continue;
+    if ((await countUnitFeedback(tx, userId, target.courseId)) > 0) continue;
+    await tx.experimentUnitAssignment.create({
+      data: { userId, experimentKey: HEXAD_FEEDBACK_EXPERIMENT_KEY, courseId: target.courseId, condition: target.condition },
+    });
+    assigned.push(target);
+  }
+  return assigned;
+};
