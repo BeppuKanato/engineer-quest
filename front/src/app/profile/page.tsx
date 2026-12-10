@@ -35,7 +35,6 @@ import {
 } from "@/api/profile.api";
 import { AppBreadcrumbs } from "@/app/component/appBreadcrumbs";
 import { ActionButton } from "@/app/component/actionButton";
-import { FeedbackAssignmentSetting } from "@/app/component/feedbackAssignmentSetting";
 import { AppHeader } from "@/app/component/appHeader";
 import { RobotFigure } from "@/app/component/robotFigure";
 import { auth } from "@/lib/firebase";
@@ -182,8 +181,6 @@ export default function ProfilePage() {
               </Paper>
             )}
 
-            <FeedbackAssignmentSetting />
-
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1.35fr) 0.9fr" }, gap: 3 }}>
               <RecentActivityCard items={history.slice(0, 5)} />
               <LearningSummaryCard summary={summary} />
@@ -290,7 +287,7 @@ const LearningSummaryCard = ({
     </Stack>
     <Stack spacing={1.2}>
       <SummaryRow icon={<FlagIcon />} label="完了ミッション" value={summary.missions} suffix="件" color="#0052d9" />
-      <SummaryRow icon={<WorkspacePremiumIcon />} label="完了コース" value={summary.courses} suffix="件" color="#16a34a" />
+      <SummaryRow icon={<WorkspacePremiumIcon />} label="完了した単元" value={summary.courses} suffix="件" color="#16a34a" />
       <SummaryRow icon={<MenuBookIcon />} label="知識カード" value={summary.knowledgeCards} suffix="枚" color="#7e22ce" />
       <SummaryRow icon={<EmojiEventsIcon />} label="獲得称号" value={summary.achievements} suffix="個" color="#f59e0b" />
     </Stack>
