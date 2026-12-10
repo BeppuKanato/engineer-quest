@@ -19,6 +19,7 @@ import { DailyReviewCardContent } from "@/features/learning/daily-review/DailyRe
 import { resolveReviewMaterial } from "@/features/learning/daily-review/reviewMaterials";
 import { useDailyReview } from "@/features/learning/daily-review/useDailyReview";
 import { peekClientQueryData } from "@/lib/clientQueryCache";
+import { userScopedKey } from "@/lib/userStorageScope";
 
 const PRIMARY = "#2563eb";
 const GREEN = "#16a34a";
@@ -32,8 +33,8 @@ const HAIRLINE = "#e3e9f4";
 function GoalAchievementBand({ record, onDismiss }: { record: GoalAchievement; onDismiss: () => void }) {
   const [celebrate] = useState(() => {
     try {
-      const key = `engineer-quest:goal-celebrated:${record.courseId}`;
-      if (sessionStorage.getItem(key)) return false;
+      const key = userScopedKey(`engineer-quest:goal-celebrated:${record.courseId}`);
+      if (!key || sessionStorage.getItem(key)) return false;
       sessionStorage.setItem(key, "1");
       return true;
     } catch {
