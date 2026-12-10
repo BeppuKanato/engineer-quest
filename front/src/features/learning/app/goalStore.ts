@@ -5,34 +5,48 @@
 // 表示できないため）。コース一覧の旗トグルと単元画面の帯ボタンが同じ状態を見る。
 // 状態は localStorage に保存し、画面遷移や再読込でも保つ。サーバー側の保存は
 // ホームの目標帯とあわせて別途検討する。
+// 2026-12-10：キーをログイン中のユーザーで分けた（同じ PC で別の人がログインしたとき、
+// 前の人の目標や達成記録が出ないように）。ログインしていなければ目標はない扱い。
 import { useSyncExternalStore } from "react";
+
+import { getUserStorageScope, subscribeUserStorageScope, userScopedKey } from "@/lib/userStorageScope";
 
 const STORAGE_KEY = "engineer-quest:goal-course";
 
 const readStored = (): string | null => {
+  const key = userScopedKey(STORAGE_KEY);
+  if (!key) return null;
   try {
-    return localStorage.getItem(STORAGE_KEY);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 };
 
 let goalCourseId: string | null = null;
-let initialized = false;
+let loadedScope: string | null | undefined;
 const ensureInitialized = () => {
-  if (initialized) return;
-  initialized = true;
+  const scope = getUserStorageScope();
+  if (loadedScope === scope) return;
+  loadedScope = scope;
   goalCourseId = readStored();
 };
 const persist = () => {
+  const key = userScopedKey(STORAGE_KEY);
+  if (!key) return;
   try {
-    if (goalCourseId) localStorage.setItem(STORAGE_KEY, goalCourseId);
-    else localStorage.removeItem(STORAGE_KEY);
+    if (goalCourseId) localStorage.setItem(key, goalCourseId);
+    else localStorage.removeItem(key);
   } catch { /* 保存できなくても表示は続ける */ }
 };
 
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
+// ログインするユーザーが替わったら、そのユーザーの目標を読み直して画面に知らせる。
+subscribeUserStorageScope(() => {
+  ensureInitialized();
+  emit();
+});
 
 export const goalStore = {
   get: () => {
@@ -72,8 +86,10 @@ const ACHIEVED_KEY = "engineer-quest:goal-achieved";
 
 export const goalAchievement = {
   read: (): GoalAchievement | null => {
+    const key = userScopedKey(ACHIEVED_KEY);
+    if (!key) return null;
     try {
-      const raw = localStorage.getItem(ACHIEVED_KEY);
+      const raw = localStorage.getItem(key);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as GoalAchievement;
       return parsed && typeof parsed.courseId === "string" ? parsed : null;
@@ -82,13 +98,17 @@ export const goalAchievement = {
     }
   },
   record: (achievement: GoalAchievement) => {
+    const key = userScopedKey(ACHIEVED_KEY);
+    if (!key) return;
     try {
-      localStorage.setItem(ACHIEVED_KEY, JSON.stringify(achievement));
+      localStorage.setItem(key, JSON.stringify(achievement));
     } catch { /* 保存できなくても取り消し自体は行う */ }
   },
   clear: () => {
+    const key = userScopedKey(ACHIEVED_KEY);
+    if (!key) return;
     try {
-      localStorage.removeItem(ACHIEVED_KEY);
+      localStorage.removeItem(key);
     } catch { /* 表示側の状態で閉じる */ }
   },
 };

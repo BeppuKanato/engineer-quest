@@ -17,6 +17,7 @@ import {
 import { getMe, type AuthUser } from "@/api/auth.api";
 import { auth } from "@/lib/firebase";
 import { setClientQueryCacheScope } from "@/lib/clientQueryCache";
+import { setUserStorageScope } from "@/lib/userStorageScope";
 
 type SessionStatus = "loading" | "authenticated" | "unauthenticated";
 
@@ -49,6 +50,7 @@ export const UserSessionProvider = ({ children }: { children: ReactNode }) => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       const sequence = ++loadSequence.current;
       setClientQueryCacheScope(nextUser?.uid ?? null);
+      setUserStorageScope(nextUser?.uid ?? null);
       setFirebaseUser(nextUser);
       setError(null);
 
