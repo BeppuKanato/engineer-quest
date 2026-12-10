@@ -20,6 +20,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { submitHexadResponse } from "@/api/hexad.api";
 import { ActionButton } from "@/app/component/actionButton";
+import { LogoutButton } from "@/app/component/logoutButton";
 import { useUserSession } from "@/app/component/userSession";
 import {
   HEXAD_QUESTIONS,
@@ -30,15 +31,6 @@ import { ApiError } from "@/lib/fetcher";
 import { auth } from "@/lib/firebase";
 
 type Answers = Partial<Record<HexadQuestionId, number>>;
-
-const shuffleQuestions = () => {
-  const questions = [...HEXAD_QUESTIONS];
-  for (let index = questions.length - 1; index > 0; index -= 1) {
-    const randomIndex = Math.floor(Math.random() * (index + 1));
-    [questions[index], questions[randomIndex]] = [questions[randomIndex], questions[index]];
-  }
-  return questions;
-};
 
 export default function HexadQuestionnairePage() {
   const router = useRouter();
@@ -51,7 +43,8 @@ export default function HexadQuestionnairePage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    setQuestions(shuffleQuestions());
+    // 設問は Q1〜Q24 の順に固定して出す（2026-12-10、並べ替えをやめた）。
+    setQuestions([...HEXAD_QUESTIONS]);
 
     let active = true;
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -128,6 +121,9 @@ export default function HexadQuestionnairePage() {
     <Box sx={{ minHeight: "100vh", bgcolor: "#f5f8fc", py: { xs: 3, md: 6 } }}>
       <Container maxWidth="md">
         <Stack spacing={3}>
+          <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+            <LogoutButton variant="text" />
+          </Box>
           <Paper elevation={0} sx={{ p: { xs: 3, md: 5 }, borderRadius: 4, color: "#fff", background: "linear-gradient(135deg, #0047c7 0%, #2563eb 65%, #0891b2 100%)" }}>
             <Typography variant="h3" fontWeight={900} sx={{ fontSize: { xs: 34, md: 48 } }}>
               動機づけアンケート
