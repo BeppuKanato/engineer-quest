@@ -24,7 +24,7 @@ import { RobotFigure } from "./robotFigure";
 
 const pages = [
   { label: "ホーム", href: "/home", icon: HomeRoundedIcon, match: ["/home"] },
-  { label: "コース", href: "/courses", icon: MenuBookRoundedIcon, match: ["/courses"] },
+  { label: "単元", href: "/courses", icon: MenuBookRoundedIcon, match: ["/courses"] },
   { label: "発展ミッション", href: "/missions", icon: FlagRoundedIcon, match: ["/missions", "/my-works"] },
   { label: "掲示板", href: "/quest-board", icon: SchoolRoundedIcon, match: ["/quest-board"] },
   { label: "履歴", href: "/history", icon: ArticleIcon, match: ["/history"] },
@@ -84,9 +84,6 @@ export const AppHeader: React.FC = () => {
                 }}
               >
                 FIT
-              </Typography>
-              <Typography component="div" sx={{ display: { xs: "none", lg: "block" }, mt: 0.4, fontSize: { sm: 13, md: 16 }, fontWeight: 700 }}>
-                Engineer Quest
               </Typography>
             </Box>
           </Box>

@@ -98,7 +98,7 @@ const FreshStartCard: React.FC<{ units: HomeUnit[] }> = ({ units }) => (
           ))}
         </Box>
         <Button component={Link} href="/courses" variant="contained" endIcon={<ArrowForwardIcon />} sx={{ mt: 2, bgcolor: PRIMARY, fontSize: 16, fontWeight: 900, px: 3, py: 1.25, borderRadius: "12px", boxShadow: "none", "&:hover": { bgcolor: PRIMARY, boxShadow: "none" } }}>
-          コース一覧を見る
+          単元一覧を見る
         </Button>
       </Box>
     </Box>

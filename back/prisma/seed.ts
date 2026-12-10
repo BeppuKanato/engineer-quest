@@ -42,7 +42,7 @@ async function seedCourse(
       description: course.description,
       difficulty: course.difficulty,
       isInitiallyUnlocked: course.isInitiallyUnlocked,
-      isPublished: course.isPublished,
+      isPublished: course.isPublished ?? false,
       version: course.version,
     },
     create: {
@@ -51,7 +51,7 @@ async function seedCourse(
       description: course.description,
       difficulty: course.difficulty,
       isInitiallyUnlocked: course.isInitiallyUnlocked,
-      isPublished: course.isPublished,
+      isPublished: course.isPublished ?? false,
       version: course.version,
     },
   });

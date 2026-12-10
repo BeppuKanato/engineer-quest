@@ -18,8 +18,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Engineer Quest",
-    template: "%s | Engineer Quest",
+    default: "アルゴリズム学習",
+    template: "%s",
   },
   description: "ゲーム感覚でプログラミングとアルゴリズムを学べる学習アプリ",
 };

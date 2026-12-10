@@ -44,7 +44,7 @@ const steps = [
   {
     icon: RouteIcon,
     title: "2. ミッションで学ぶ",
-    text: "コースごとに用意されたミッションを順に進めます。図解とステップ実行で、アルゴリズムの動きを目で追いながら理解できます。",
+    text: "単元ごとに用意されたミッションを順に進めます。図解とステップ実行で、アルゴリズムの動きを目で追いながら理解できます。",
   },
   {
     icon: AutoAwesomeIcon,
@@ -126,9 +126,6 @@ export default function TopPage() {
                 <Typography component="div" sx={{ fontSize: { xs: 20, md: 30 }, fontWeight: 900, fontStyle: "italic", lineHeight: 1 }}>
                   FIT
                 </Typography>
-                <Typography component="div" sx={{ mt: 0.4, fontSize: { xs: 12, md: 16 }, fontWeight: 700 }}>
-                  Engineer Quest
-                </Typography>
               </Box>
             </Box>
             {isAuthReady &&
@@ -190,7 +187,7 @@ export default function TopPage() {
                 プログラミングとアルゴリズム
               </Typography>
               <Typography sx={{ color: bodyColor, fontSize: { xs: 15, md: 17 }, lineHeight: 1.9 }}>
-                Engineer Quest は、ミッションを攻略しながらアルゴリズムを学べる学習アプリです。
+                このアプリは、ミッションを攻略しながらアルゴリズムを学べる学習アプリです。
                 図解とステップ実行で動きを確かめ、AIフィードバックで振り返りながら、自分のペースで進められます。
               </Typography>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
@@ -217,7 +214,7 @@ export default function TopPage() {
             <Card elevation={0} sx={{ border: cardBorder, borderRadius: 4, bgcolor: "#fff" }}>
               <CardContent sx={{ p: { xs: 3, md: 4 } }}>
                 <Stack spacing={2} alignItems="center">
-                  <RobotFigure state="cheer" alt="Engineer Quest の相棒キャラクター" size="L" grounding="disc" />
+                  <RobotFigure state="cheer" alt="相棒キャラクターのアルド" size="L" grounding="disc" />
                   <Box sx={{ bgcolor: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 3, px: 2.5, py: 1.75, width: "100%" }}>
                     <Typography sx={{ color: headingColor, fontWeight: 700, lineHeight: 1.8, textAlign: "center" }}>
                       相棒と一緒に少しずつ進めよう。
@@ -226,7 +223,7 @@ export default function TopPage() {
                     </Typography>
                   </Box>
                   <Stack direction="row" spacing={1} flexWrap="wrap" justifyContent="center">
-                    <Chip label="7つのコース" sx={{ fontWeight: 700 }} />
+                    <Chip label="7つの単元" sx={{ fontWeight: 700 }} />
                     <Chip label="ミッション形式" sx={{ fontWeight: 700 }} />
                     <Chip label="AIフィードバック" sx={{ fontWeight: 700 }} />
                   </Stack>
@@ -256,7 +253,7 @@ export default function TopPage() {
 
           <Stack spacing={3}>
             <Typography variant="h5" component="h2" sx={{ fontWeight: 900, color: headingColor }}>
-              Engineer Quest の特徴
+              このアプリの特徴
             </Typography>
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
               {features.map((feature) => (
@@ -275,7 +272,7 @@ export default function TopPage() {
 
           <Stack spacing={3}>
             <Typography variant="h5" component="h2" sx={{ fontWeight: 900, color: headingColor }}>
-              学べるコース
+              学べる単元
             </Typography>
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "repeat(4, 1fr)" }, gap: 2 }}>
               {courses.map((course) => (
@@ -297,7 +294,7 @@ export default function TopPage() {
                 さあ、冒険を始めよう
               </Typography>
               <Typography sx={{ color: "rgba(255,255,255,0.88)", lineHeight: 1.9, maxWidth: 560 }}>
-                最初のミッションは数分で終わります。まずは1つクリアして、Engineer Quest の学び方を体験してみてください。
+                最初のミッションは数分で終わります。まずは1つクリアして、このアプリの学び方を体験してみてください。
               </Typography>
               {isLoggedIn ? (
                 <Button component={Link} href="/home" variant="contained" size="large" startIcon={<PlayArrowIcon />} sx={{ bgcolor: "#fff", color: "#0047c7", fontWeight: 800, px: 4, "&:hover": { bgcolor: "#e3ecff" } }}>
@@ -312,7 +309,7 @@ export default function TopPage() {
           </Box>
 
           <Typography sx={{ color: bodyColor, fontSize: 12, textAlign: "center" }}>
-            © Engineer Quest / Fukuoka Institute of Technology
+            © Fukuoka Institute of Technology
           </Typography>
         </Stack>
       </Container>

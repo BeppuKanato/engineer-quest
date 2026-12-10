@@ -22,7 +22,7 @@ assert(empty.includes('掲示板')&&empty.includes('学んだ知識を活かそ�
 // 初回（記録なし）は狙いカードではなく、コース一覧への誘導カードになる。
 const freshUnit={...unit,status:'NOT_STARTED',completedPhases:0,nextPhase:null};
 const fresh=render({...data,overview:{...data.overview,completedUnits:0,units:[freshUnit]},today:{...data.today,recommended:freshUnit},resume:null,hasInProgressUnit:false});
-assert(fresh.includes('data-home-section="aim"')&&fresh.includes('学ぶ単元を選ぼう')&&fresh.includes('アルドはあいまいな判断ができないけど')&&fresh.includes('コース一覧を見る')&&!fresh.includes('学習をはじめる'));
+assert(fresh.includes('data-home-section="aim"')&&fresh.includes('学ぶ単元を選ぼう')&&fresh.includes('アルドはあいまいな判断ができないけど')&&fresh.includes('単元一覧を見る')&&!fresh.includes('学習をはじめる'));
 // 復習は「進捗データ」：無い日はスロットごと消えて狙いが広がる。
 const noReview=renderToStaticMarkup(React.createElement(HomeDashboard,{data,goalBand:React.createElement('aside',{'data-goal-band':true},'目標帯')}));
 assert.deepEqual([...noReview.matchAll(/data-home-section="([^"]+)"/g)].map(match=>match[1]),['aim','status']);
@@ -31,7 +31,7 @@ const dashboard=fs.readFileSync(path.join(root,'features/home/HomeDashboard.tsx'
 assert(dashboard.includes('{goalBand}')&&dashboard.includes('{review}'));
 const daily=fs.readFileSync(path.join(root,'features/learning/daily-review/DailyReviewCard.tsx'),'utf8');assert(daily.includes('!review')&&daily.includes('return null'));
 const page=fs.readFileSync(path.join(root,'app/home/page.tsx'),'utf8');assert(page.includes('review={reviewReady ? <DailyReviewCardContent review={reviewReady} /> : undefined}')&&page.includes('goalBand={<GoalBand data={homeData} />}'));
-assert(page.includes('目標はまだ設定されていません')&&page.includes('コース一覧で目標を設定する'));
+assert(page.includes('目標はまだ設定されていません')&&page.includes('単元一覧で目標を設定する'));
 assert(!page.includes('BigGoalBanner'));
 assert(page.includes('useGoalCourseId')&&page.includes('findUnitMission'));
 assert(!dashboard.includes('@/features/learning/'), 'Independent features are composed by the app through slots');

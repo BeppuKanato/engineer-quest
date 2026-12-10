@@ -54,7 +54,7 @@ export function LearningScreen({ courseId, reviewPhaseKey }: { courseId: string;
   return <Box sx={{ height: "100dvh", minHeight: 0, display: "flex", flexDirection: "column" }}>
     <Box sx={{ flexShrink: 0 }}><AppHeader /></Box>
     <Box component={motion.main} initial={{ opacity: 0 }} animate={{ opacity: 1 }} sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-      {!unit ? <Box sx={{ p: 3 }}><Typography>この単元は準備中です。</Typography><Button component={Link} href="/courses">コース一覧へ</Button></Box> : !authenticated && !loading ? <Button component={Link} href="/auth/login">ログインして学習する</Button> : error ?
+      {!unit ? <Box sx={{ p: 3 }}><Typography>この単元は準備中です。</Typography><Button component={Link} href="/courses">単元一覧へ</Button></Box> : !authenticated && !loading ? <Button component={Link} href="/auth/login">ログインして学習する</Button> : error ?
         <Alert severity="error" action={<Button onClick={reload}>再読み込み</Button>}>{error}</Alert> : loading || !progress || !firebaseUser ? <ProgressLoadingSkeleton variant="screen" /> :
           showGate && mission ? <MissionPresentation unit={unit} mission={mission} onStart={() => setGatePassed(true)} /> :
           <LearningRun key={`${firebaseUser.uid}:${courseId}:${reviewPhaseKey ?? ""}`} unit={unit} progress={progress} reviewPhaseKey={reviewPhaseKey} />}
@@ -241,10 +241,10 @@ function LearningRun({ unit, progress, reviewPhaseKey }: { unit: LearningUnit; p
       {unitAchievedGoals.length ? <BigGoalNextProposal achievedGoal={unitAchievedGoals[0]} getToken={getToken} /> : null}
       {/* 発展ミッションへの導線：単元完了で解放されるミッションを、フィードバックの流れの中で出す（主導線）。 */}
       <MissionUnlockNotice courseId={courseId} />
-      {/* 締めの出口：コース一覧へ戻る導線もここに置く（2026-12-03 所有者レビュー D2）。 */}
+      {/* 締めの出口：単元一覧へ戻る導線もここに置く（2026-12-03 所有者レビュー D2）。 */}
       <Box sx={{ display: "flex", justifyContent: "center", mt: 2 }}>
         <Button component={Link} href="/courses" variant="outlined" sx={{ minHeight: 48, px: 3, fontSize: 16, fontWeight: 700 }}>
-          コース一覧に戻る
+          単元一覧に戻る
         </Button>
       </Box>
     </FeedbackScreen>

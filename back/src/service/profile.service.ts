@@ -41,3 +41,13 @@ export const updateMascotByUserId = async (userId: string, mascotId: string) => 
   const user = await prisma.user.update({ where: { id: userId }, data: { selectedMascotId: mascotId }, select: { selectedMascotId: true } });
   return { selectedMascotId: user.selectedMascotId };
 };
+
+/**
+ * ホームのチュートリアルを最後まで見たことを記録する（2026-12-10）。
+ * 2回目以降は最初の時刻を残す。
+ */
+export const completeTutorialByUserId = async (userId: string) => {
+  await prisma.user.updateMany({ where: { id: userId, tutorialCompletedAt: null }, data: { tutorialCompletedAt: new Date() } });
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { tutorialCompletedAt: true } });
+  return { hasCompletedTutorial: user.tutorialCompletedAt !== null, tutorialCompletedAt: user.tutorialCompletedAt?.toISOString() ?? null };
+};

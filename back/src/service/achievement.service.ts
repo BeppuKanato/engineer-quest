@@ -59,7 +59,7 @@ const targetLink = (a: Achievement) => {
   if (a.createQuestId)
     return { href: `/create/quests/${encodeURIComponent(a.createQuestId)}`, actionLabel: "対象の作る課題を見る" };
   if (a.courseId)
-    return { href: "/courses", actionLabel: "対象コースを見る" };
+    return { href: "/courses", actionLabel: "対象の単元を見る" };
   if (a.conditionType === AchievementConditionType.KNOWLEDGE_CARD_COUNT)
     return { href: "/collection", actionLabel: "コレクションを見る" };
   if (([AchievementConditionType.CREATE_QUEST_COMPLETED_COUNT, AchievementConditionType.CREATE_QUEST_OPTIONAL_REQUIREMENT_COUNT, AchievementConditionType.CREATE_QUEST_PERFECT_COUNT] as AchievementConditionType[]).includes(a.conditionType))

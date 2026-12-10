@@ -88,7 +88,7 @@ export default function KnowledgeCardsPage() {
             <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" spacing={2}>
               <Box>
                 <Typography variant="h2" fontWeight={900} sx={{ fontSize: { xs: 38, md: 52 } }}>知識カード</Typography>
-                <Typography color="text.secondary" sx={{ mt: 1, fontSize: 17 }}>コースで学んだ考え方から、次に調べてみたい世界へつながるカードです。</Typography>
+                <Typography color="text.secondary" sx={{ mt: 1, fontSize: 17 }}>単元で学んだ考え方から、次に調べてみたい世界へつながるカードです。</Typography>
               </Box>
               <Chip icon={<InfoOutlinedIcon />} label="学習の区切りで獲得" sx={{ alignSelf: { xs: "flex-start", md: "center" }, px: 1, py: 2.3, fontWeight: 900, color: "#0052d9", bgcolor: "#fff", border: "1px solid #bfdbfe" }} />
             </Stack>
@@ -124,7 +124,7 @@ export default function KnowledgeCardsPage() {
                     <Select size="small" value={sort} onChange={(event) => setSort(event.target.value)} sx={{ minWidth: 150, borderRadius: 2 }}>
                       <MenuItem value="newest">新しい順</MenuItem>
                       <MenuItem value="rarity">レア度順</MenuItem>
-                      <MenuItem value="course">コース順</MenuItem>
+                      <MenuItem value="course">単元順</MenuItem>
                     </Select>
                   </Stack>
                 </Paper>
@@ -220,13 +220,13 @@ const KnowledgeDetailModal = ({ card, onClose }: { card: CollectionKnowledgeTip 
           <Typography color="text.secondary" sx={{ lineHeight: 1.8 }}>{card.isCollected ? card.description : "このカードを獲得すると、学習した知識をここで確認できます。"}</Typography>
         </Box>
         {card.isCollected && <>
-          <Box sx={{ borderTop: "1px solid #e2e8f0", pt: 2 }}><Typography fontWeight={900} color="#7e22ce" mb={1}>コースとのつながり</Typography><Typography color="text.secondary" sx={{ lineHeight: 1.8 }}>{card.connection}</Typography></Box>
+          <Box sx={{ borderTop: "1px solid #e2e8f0", pt: 2 }}><Typography fontWeight={900} color="#7e22ce" mb={1}>単元とのつながり</Typography><Typography color="text.secondary" sx={{ lineHeight: 1.8 }}>{card.connection}</Typography></Box>
           <Box sx={{ borderTop: "1px solid #e2e8f0", pt: 2 }}><Typography fontWeight={900} color="#7e22ce" mb={1}>どこで使われる？</Typography><Typography color="text.secondary" sx={{ lineHeight: 1.8 }}>{card.useCase}</Typography></Box>
           <Box><Typography fontWeight={900} mb={1}>もっと調べるキーワード</Typography><Stack direction="row" gap={1} flexWrap="wrap">{card.searchKeywords.map((word) => <Chip key={word} label={word} size="small" />)}</Stack></Box>
           <RelatedQuestLinks quests={card.relatedQuests ?? []} />
         </>}
         <DetailRow icon={<CalendarMonthIcon />} label="獲得日" value={card.collectedAt ? new Date(card.collectedAt).toLocaleString("ja-JP") : "未獲得"} />
-        <DetailRow icon={<MenuBookIcon />} label="対象コース" value={card.courseTitle} />
+        <DetailRow icon={<MenuBookIcon />} label="対象の単元" value={card.courseTitle} />
         <DetailRow icon={<ShieldOutlinedIcon />} label="レアリティ" value={card.isCollected ? style.label : "???"} />
       </Stack>
       </DialogContent>}

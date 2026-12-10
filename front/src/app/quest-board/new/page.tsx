@@ -195,7 +195,7 @@ export default function NewQuestPostPage() {
       .catch(error => {
         console.error(error);
         if (isMounted && !cachedBoard) {
-          setOptionsError("カテゴリや関連コースを取得できませんでした。");
+          setOptionsError("カテゴリや関連する単元を取得できませんでした。");
           setErrorMessage("投稿フォームの準備に失敗しました。");
         }
       })

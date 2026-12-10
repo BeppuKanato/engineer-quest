@@ -10,6 +10,7 @@ export type AuthUser = {
   selectedMascotId: string;
   selectedTargetAchievementId: string | null;
   hasHexadResponse: boolean;
+  hasCompletedTutorial: boolean;
 };
 
 export type GetMeResponse = {
