@@ -96,11 +96,24 @@ async function main() {
   await getCollectionByUser(user); assert.equal(owned.get(user.id)?.size, 27); assert.equal(evaluations, 1);
   await getCollectionByUser(user); assert.equal(evaluations, 1);
   // 新規登録にランダム番号は指定せず、互換列のDB既定値だけを使う。
-  db.user = { upsert: async ({ create }: { create: Record<string, unknown> }) => {
-    assert.equal(Object.hasOwn(create, "knowledgeCardTableNumber"), false);
-    return { id: "new", ...create, experience: 0, knowledgeCardTableNumber: 1, hexadResponse: null };
-  } };
+  // 新規作成はトランザクション内で人数を数えて作り、単元の条件も割り当てる（2026-12-10）。
+  const unitAssignments: unknown[] = [];
+  db.user = {
+    findUnique: async () => null,
+    count: async () => 0,
+    create: async ({ data }: { data: Record<string, unknown> }) => {
+      assert.equal(Object.hasOwn(data, "knowledgeCardTableNumber"), false);
+      return { id: "new", ...data, experience: 0, knowledgeCardTableNumber: 1, hexadResponse: null };
+    },
+  };
+  db.experimentUnitAssignment = {
+    findUnique: async () => null,
+    create: async ({ data }: { data: unknown }) => { unitAssignments.push(data); return data; },
+  };
+  db.phaseLearningProgress = { ...(db.phaseLearningProgress as object), findMany: async () => [] };
+  db.unitLearningProgress = { ...(db.unitLearningProgress as object), findUnique: async () => null };
   await ensureUserService({ firebaseUid: "fixture" });
+  assert.equal(unitAssignments.length, 2);
   console.log("PASS: all 15 legacy numbers and numberless users receive the same 27 cards; legacy rows ignored; concurrent/repeat rescue fills only missing cards; collection triggers rescue/evaluation; phase/evidence unchanged; registration no longer random.");
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
