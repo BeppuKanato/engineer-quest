@@ -144,7 +144,7 @@ assert.deepEqual(plain(final.props.summaries), {
 const finalHtml = renderToStaticMarkup(react.createElement(UnitFinalResult, final.props));
 assert(finalHtml.includes("深さ優先探索（DFS）マスター！"));
 assert(!finalHtml.includes("幅優先探索"));
-assert.equal((finalHtml.match(/>復習する<\/button>/g) || []).length, 7);
+assert.equal((finalHtml.match(/>復習する<\/button>/g) || []).length, 0, "The final result has no per-phase review buttons (2026-12-10)");
 
 final.props.onReviewPhase(1);
 draw();

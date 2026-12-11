@@ -2,6 +2,9 @@
 import { useEffect, useState, useRef } from "react";
 import { Alert, Box, Button, Paper, Stack, Typography } from "@mui/material";
 import FlagIcon from "@mui/icons-material/Flag";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
+import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import Link from "next/link";
 import { findOptionalPhase } from "@/features/learning/unit/optionalPhases";
 import { OptionalPhaseNote } from "@/features/learning/unit/OptionalPhaseNote";
@@ -359,7 +362,7 @@ function StagedReasonText({ text, enabled, active, instant, baseDelay }: {
   const sentences = splitSentences(text);
   let cursor = baseDelay;
   const starts = sentences.map((sentence) => { const at = cursor; cursor += sentenceBeatSec(sentence); return at; });
-  return <Typography sx={{ fontSize: 16, lineHeight: 1.8, mt: 0.75, overflowWrap: "anywhere", color: "#111827" }}>
+  return <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.8, mt: 0.75, overflowWrap: "anywhere", color: "#111827" }}>
     {enabled ? sentences.map((sentence, i) => (
       <StageReveal key={i} enabled={enabled} active={active} instant={instant} delay={starts[i]} inline>
         {sentence}
@@ -391,73 +394,61 @@ export function FeedbackCandidates({ candidates, onAction, framing = "choice", h
     // v2 以前の結果では inviteText が無いため、従来どおり nextStep が
     // 見出し位置にそのまま出る（表示は完全に同じ）。
     const invite = inviteText && inviteText.trim().length > 0 ? inviteText : null;
-    const headline = invite ?? lead.nextStep;
     const leadIsExplain = candidateCapabilities?.[0] === EXPLAIN_CAPABILITY_ID;
     const leadOptionalPhase = findOptionalPhase(lead.actionHref ? new URL(lead.actionHref, "http://localhost").searchParams.get("phase") : null);
     // 段階表示の拍（B5）：案内 → 見出し → カード（到達点の帯）→ 行動文 →
     // 理由文（文単位）→ 任意フェーズの注記・相談接続、の読み順で出す。
-    const reasonBaseDelay = destination ? 3.2 : 2.5;
+    // 並びと見出し（2026-12-11 所有者指示）：上から読めるように、やること → 到達点 →
+    // 理由 → 誘い（その一歩で得られること）の順のカードにし、どのカードにも
+    // 「できていること」と同じ形の見出しを付ける。文面は変えない。両条件で同じ表示。
+    const reasonCardAt = destination ? 2.9 : 2.1;
+    const reasonBaseDelay = reasonCardAt + 0.6;
     const reasonEndDelay = reasonBaseDelay + splitSentences(lead.reason).reduce((sum, s) => sum + sentenceBeatSec(s), 0);
+    const cardSx = { bgcolor: "#fff", border: "1px solid #dbe3ef", borderRadius: "16px", px: 2.75, py: 2.25 } as const;
+    const labelRow = (icon: React.ReactNode, label: string) => <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+      {icon}
+      <Typography sx={{ fontSize: 16, fontWeight: 800, color: "#111827" }}>{label}</Typography>
+    </Box>;
     return <Stack spacing={1.5} aria-label={framing === "next" ? "次の学習" : "次の学習候補（実行は任意）"}>
       <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={0.5}>
         <Typography sx={{ fontSize: 14, color: "#111827" }}>{framing === "next"
           ? "次の学習では、この内容に進みます。"
           : "取り組むかどうかは自分で選べます。やらずに進むこともできます。"}</Typography>
       </StageReveal>
-      {/* seg5 試作（2026-12-01）：destination（旧 nextGoal）がある場合、主役候補の
-          nextStep をカードの外（上）に見出しとして出し（適応箇所②の提示位置）、カードの
-          先頭に「ここまでできるようになる」の帯を置いて、行動と到達点を対で提示する。
-          destination が無い場合は従来の lead 表示と完全に同じ。帯のラベルは学習者の
-          言葉にする（2026-12-01 夜の所有者レビュー。「到達点」は設計側の用語）。 */}
-      {/* feedback-result-v4（2026-12-03 統合）：生成側でゴールと指針が
-          nextActionText に統合されたため、API は v4 の結果では nextGoal を
-          null で返す（destination 無し）。この分岐では見出し（誘い）の下に
-          統合欄（nextStep＝行動＋到達点）と理由がそのまま並び、ゴールの帯は
-          出ない。feedback-result-v5（同日、適応の置き場の修正）ではゴールと
-          指針が再び分離され、nextGoal が返るため帯も表示に戻る（v4 の保存
-          結果だけが帯なしのまま）。理由文は単一の地の文として出し、後半の
-          特性文だけを太字等で強調しない（条件間の差を文面だけに保つための
-          表示方針）。 */}
-      {/* fix3（2026-12-01）：nextStep（誘い）は指導者の文書として、常に見出し
-          として出す。アルドの吹き出しへ差し込む仕組み（旧 leadHeading）は廃止。 */}
-      {destination && <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={1.3}>
-        <Typography component="h3" data-feedback-framing-slot={invite ? "invite" : undefined} sx={{ fontSize: 22, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere", color: "#111827" }}>{headline}</Typography>
-      </StageReveal>}
-      <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={destination ? 2.0 : 1.3}>
-      <Paper component="article" variant="outlined" data-feedback-candidate-id={lead.candidateId} sx={{ p: 2, borderRadius: 2 }}>
-        {destination && <Box sx={{ bgcolor: "#f3f4f6", borderRadius: "12px", px: 2, py: 1.75, mb: 1.5 }}>
-          {/* 下地は playerTokens.layers.layer0（#f3f4f6）、旗は focus（#2563eb）。
-              このファイルは verify:feedback-candidates の VM 実行対象で新規 import を
-              足せないため、トークン値を直接書く（従来節の注記と同じ制約）。
-              本文色 #111827（playerTokens.text）も同じ理由で直接書く。 */}
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-            <FlagIcon sx={{ fontSize: 18, color: "#2563eb" }} />
-            <Typography sx={{ fontSize: 14, fontWeight: 800, color: "#111827" }}>ここまでできるようになる</Typography>
+      <Box component="article" data-feedback-candidate-id={lead.candidateId} sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={1.3}>
+          <Box data-feedback-next-card="action" sx={cardSx}>
+            {labelRow(<PlayCircleOutlineIcon sx={{ fontSize: 20, color: "#2563eb" }} />, "やること")}
+            <Typography component="h3" sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, mt: 0.75, overflowWrap: "anywhere", color: "#111827" }}>{lead.nextStep}</Typography>
+            {leadOptionalPhase && <Box sx={{ mt: 1 }}><OptionalPhaseNote phase={leadOptionalPhase} /></Box>}
+            {leadIsExplain ? (!hideFirstAction && <>
+              <Typography sx={{ fontSize: 14, mt: 1.5, color: "#111827" }}>{CONSULTATION_GUIDE_TEXT}</Typography>
+              <Button variant="contained"
+                sx={{ mt: 1, minHeight: 52, width: "100%", maxWidth: "100%", overflowWrap: "anywhere" }}
+                onClick={() => openConsultationWithTopic(lead.nextStep, { capabilityId: candidateCapabilities?.[0], feedbackResultId })}>アルドに説明してみる</Button>
+            </>) : (lead.actionHref && !hideFirstAction && <Button component={Link} href={lead.actionHref} variant="contained"
+              sx={{ mt: 1.5, minHeight: 52, width: "100%", maxWidth: "100%", overflowWrap: "anywhere" }} onClick={event=>{if(onAction?.(lead.actionHref)) event.preventDefault();}}>{lead.actionLabel}</Button>)}
           </Box>
-          <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.6, mt: 0.5, overflowWrap: "anywhere", color: "#111827" }}>{destination}</Typography>
-        </Box>}
-        {!destination && <Typography component="h3" data-feedback-framing-slot={invite ? "invite" : undefined} sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere", color: "#111827" }}>{headline}</Typography>}
-        {/* 誘いが見出しを担う場合だけ、行動文をカード内に行動の見出しとして
-            続ける（到達点の帯がある場合はその下、無い場合は誘いの直下）。
-            誘いが無い場合はこの行自体が出ない。 */}
-        {invite && <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={destination ? 2.6 : 1.9}>
-          <Typography sx={destination
-            ? { fontSize: 18, fontWeight: 800, lineHeight: 1.6, overflowWrap: "anywhere", color: "#111827" }
-            : { fontSize: 16, fontWeight: 700, lineHeight: 1.6, mt: 0.5, overflowWrap: "anywhere", color: "#111827" }}>{lead.nextStep}</Typography>
+        </StageReveal>
+        {destination && <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={2.1}>
+          <Box data-feedback-next-card="destination" sx={cardSx}>
+            {labelRow(<FlagIcon sx={{ fontSize: 22, color: "#2563eb" }} />, "ここまでできるようになる")}
+            <Typography sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.8, mt: 0.75, overflowWrap: "anywhere", color: "#111827" }}>{destination}</Typography>
+          </Box>
         </StageReveal>}
-        <StagedReasonText text={lead.reason} enabled={staged} active={stagedActive} instant={stagedInstant} baseDelay={reasonBaseDelay} />
-        {leadOptionalPhase && <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={reasonEndDelay + 0.3}>
-          <Box sx={{ mt: 1 }}><OptionalPhaseNote phase={leadOptionalPhase} /></Box>
+        <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={reasonCardAt}>
+          <Box data-feedback-next-card="reason" sx={cardSx}>
+            {labelRow(<HelpOutlineIcon sx={{ fontSize: 22, color: "#64748b" }} />, "なぜこれをするのか")}
+            <StagedReasonText text={lead.reason} enabled={staged} active={stagedActive} instant={stagedInstant} baseDelay={reasonBaseDelay} />
+          </Box>
+        </StageReveal>
+        {invite && <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={reasonEndDelay + 0.3}>
+          <Box data-feedback-next-card="invite" sx={cardSx}>
+            {labelRow(<AutoAwesomeIcon sx={{ fontSize: 22, color: "#d97706" }} />, "この一歩で得られること")}
+            <Typography data-feedback-framing-slot="invite" sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.8, mt: 0.75, overflowWrap: "anywhere", color: "#111827" }}>{invite}</Typography>
+          </Box>
         </StageReveal>}
-        {leadIsExplain ? (!hideFirstAction && <StageReveal enabled={staged} active={stagedActive} instant={stagedInstant} delay={reasonEndDelay + 0.3}>
-          <Typography sx={{ fontSize: 14, mt: 1.5, color: "#111827" }}>{CONSULTATION_GUIDE_TEXT}</Typography>
-          <Button variant="contained"
-            sx={{ mt: 1, minHeight: 52, width: "100%", maxWidth: "100%", overflowWrap: "anywhere" }}
-            onClick={() => openConsultationWithTopic(lead.nextStep, { capabilityId: candidateCapabilities?.[0], feedbackResultId })}>アルドに説明してみる</Button>
-        </StageReveal>) : (lead.actionHref && !hideFirstAction && <Button component={Link} href={lead.actionHref} variant="contained"
-          sx={{ mt: 1.5, minHeight: 52, width: "100%", maxWidth: "100%", overflowWrap: "anywhere" }} onClick={event=>{if(onAction?.(lead.actionHref)) event.preventDefault();}}>{lead.actionLabel}</Button>)}
-      </Paper>
-      </StageReveal>
+      </Box>
     </Stack>;
   }
   return <Stack spacing={1.5} aria-label={framing === "next" ? "次の学習" : "次の学習候補（実行は任意）"}>

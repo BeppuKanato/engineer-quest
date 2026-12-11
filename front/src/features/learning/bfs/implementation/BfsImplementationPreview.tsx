@@ -24,6 +24,8 @@ function BfsWaveCelebration() {
 }
 
 const config: ProgramImplementationConfig<ProgramTest, TestOutcome, FreeExecutionResult> = {
+  // 実装の橋渡し（6.5）は出さない（2026-12-10 所有者指示）。最初に選ぶ3つの書き方は残す。
+  optionalBridge: false,
   content,
   text: bfsEditorText,
   exampleProgram: bfsExampleProgram,

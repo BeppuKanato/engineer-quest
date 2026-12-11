@@ -520,6 +520,11 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
   ] : [];
 
   const sectionCount = sections.length;
+  // 行動のボタン（推薦の行動・進む）は、最後の「次の一歩」のパートまで進むまで押せない
+  // （2026-12-10 所有者指示：途中で押し間違えて、フィードバックを読まずに離れるのを防ぐ）。
+  // 同じフィードバックを開き直したとき（revisit）は、最初から押せる。両条件で同じ。
+  const feedforwardIndex = sections.findIndex((section) => section.key === "feedforward");
+  const actionsUnlocked = revisit || feedforwardIndex < 0 || [...seenSections].some((index) => index >= feedforwardIndex);
   sectionKeysRef.current = sections.map((s) => s.key);
   const sectionKeysSignature = sectionKeysRef.current.join(",");
   useEffect(() => {
@@ -754,7 +759,7 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
             </Box>
           )}
         </Box>
-        {showBottomBar && <Box sx={{ height: f?.actionNotices?.length ? 160 : 92, flexShrink: 0 }} />}
+        {showBottomBar && <Box sx={{ height: (f?.actionNotices?.length ? 160 : 92) + (actionsUnlocked ? 0 : 30), flexShrink: 0 }} />}
       </motion.div>
     )}
     </AnimatePresence>
@@ -765,23 +770,26 @@ export function FeedbackScreen({ kind, eventId, heading, header, summary, scene,
       {!!f?.actionNotices?.length && <Box id="feedback-common-action-notices" sx={{ maxWidth: 1060, mx: "auto", px: 2, pt: 1, maxHeight: "25vh", overflowY: "auto" }}>
         {f.actionNotices.map(notice => <Typography key={notice} sx={{ fontSize: 13, color: playerTokens.text, lineHeight: 1.45 }}>{notice}</Typography>)}
       </Box>}
+      {!actionsUnlocked && <Typography data-feedback-actions-locked sx={{ maxWidth: 1060, mx: "auto", px: 2, pt: 1, fontSize: 14, fontWeight: 700, color: playerTokens.text, textAlign: "center" }}>
+        最後のパート「次の一歩」まで進むと、下のボタンを押せるようになります。
+      </Typography>}
       <Box sx={{ maxWidth: 1060, mx: "auto", px: 2, py: 1.5, display: "flex", alignItems: "center", gap: 2 }}>
         {topCandidate?.actionHref ? (
-          <Button variant="contained" sx={{ ...primaryButtonSx, flex: 1, minHeight: 52, maxWidth: 760 }}
+          <Button variant="contained" disabled={!actionsUnlocked} sx={{ ...primaryButtonSx, flex: 1, minHeight: 52, maxWidth: 760 }}
             data-feedback-href={topCandidate.actionHref} data-feedback-candidate-id={topCandidate.candidateId} data-feedback-recommendation-cta
             aria-describedby={f?.actionNotices?.length ? "feedback-common-action-notices" : undefined}
             onClick={() => { dwellRef.current?.flushAll(); if (!onAction?.(topCandidate.actionHref) && topCandidate.actionHref) window.location.href = topCandidate.actionHref; }}>
             {topCandidate.actionLabel}
           </Button>
         ) : leadIsExplain && topCandidate ? (
-          <Button variant="contained" sx={{ ...primaryButtonSx, flex: 1, minHeight: 52, maxWidth: 760 }}
+          <Button variant="contained" disabled={!actionsUnlocked} sx={{ ...primaryButtonSx, flex: 1, minHeight: 52, maxWidth: 760 }}
             data-feedback-capability="explain-reasoning" data-feedback-candidate-id={topCandidate.candidateId} data-feedback-recommendation-cta
             aria-describedby={f?.actionNotices?.length ? "feedback-common-action-notices" : undefined}
             onClick={() => { dwellRef.current?.flushAll(); openConsultationWithTopic(topCandidate.nextStep, { capabilityId: candidateCapabilities[0], feedbackResultId: result?.id ?? null }); }}>
             アルドに相談する
           </Button>
         ) : null}
-        <Button data-feedback-skip variant="outlined" onClick={() => { dwellRef.current?.flushAll(); onProceed(); }}
+        <Button data-feedback-skip variant="outlined" disabled={!actionsUnlocked} onClick={() => { dwellRef.current?.flushAll(); onProceed(); }}
           sx={{ minHeight: 52, px: 2.5, fontSize: 16, fontWeight: 700, flexShrink: 0, color: playerTokens.text, borderColor: playerTokens.control }}>
           {proceedLabel}
         </Button>

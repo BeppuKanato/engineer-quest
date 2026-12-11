@@ -24,6 +24,19 @@ export const unitOptionalPhases: readonly UnitOptionalPhase[] = [
   { id: "optional-bridge", name: "実装の橋渡し", anchorPhase: 6, side: "below", timing: "段階6のあと", icon: "bridge", availability: "mission" },
 ];
 
+/**
+ * 実装の橋渡し（6.5）を出さない単元（2026-12-10 所有者指示、実験2の BFS・DFS）。
+ * 単元画面の地図に 6.5 を置かず、フェーズ7でも橋渡しを出さない。
+ */
+const bridgeDisabledCourseIds: ReadonlySet<string> = new Set([
+  "course-algorithm-breadth-first-search-v1",
+  "course-algorithm-depth-first-search-v1",
+]);
+
+/** その単元の地図に載せる任意フェーズ。 */
+export const optionalPhasesForCourse = (courseId: string): readonly UnitOptionalPhase[] =>
+  unitOptionalPhases.filter(phase => !(phase.id === "optional-bridge" && bridgeDisabledCourseIds.has(courseId)));
+
 /** 実装の橋渡し（6.5）のカタログ ID。フェーズ7の橋渡しダイアログが、自分の所在を汎用仕組みへ名乗るために使う。 */
 export const bridgeOptionalPhaseId = "optional-bridge";
 

@@ -62,7 +62,8 @@ assert(readFront('src/features/learning/app/unitRegistry.ts').includes('intro: b
 const optionalCatalog = readFront('src/features/learning/unit/optionalPhases.ts');
 assert(optionalCatalog.includes('anchorPhase: 6'), 'the catalog must anchor optional phases to required phases');
 assert(!optionalCatalog.includes('optional-prediction'), 'the catalog must not carry the abolished 1.5 prediction phase');
-assert(overview.includes('unitOptionalPhases'), 'the wave map must read the optional-phase catalog');
+assert(overview.includes('optionalPhasesForCourse'), 'the wave map must read the optional-phase catalog');
+assert(optionalCatalog.includes('course-algorithm-breadth-first-search-v1') && optionalCatalog.includes('course-algorithm-depth-first-search-v1'), 'BFS and DFS hide the bridge (2026-12-10)');
 assert(!mapSection.includes('予測・実験') && !mapSection.includes('実装の橋渡し'), 'the wave map must not hardcode optional-phase names');
 assert(overview.includes('OptionalPhaseChip'), 'the wave map must mark optional nodes with the shared chip');
 assert(readFront('src/features/learning/unit/LearningUnitPreview.tsx').includes('findOptionalPhase'), 'the player header must resolve the active optional phase from the catalog');
