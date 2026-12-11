@@ -24,7 +24,7 @@ import { startLearningUnit } from "@/api/learning.api";
 import { appLearningTokens as tokens } from "./appLearning.tokens";
 import { findLearningUnit, learnUrl, resumePhaseIndex, type LearningUnit } from "./unitRegistry";
 import { learningPhaseIcons } from "./learningPhaseIcons";
-import { unitOptionalPhases } from "../unit/optionalPhases";
+import { optionalPhasesForCourse } from "../unit/optionalPhases";
 import { OptionalPhaseChip } from "../unit/OptionalPhaseNote";
 import { WAVE, wavePath, wavePoint } from "./unitPathGeometry";
 import { useLearningProgress, learningErrorMessage } from "./useLearningProgress";
@@ -224,7 +224,7 @@ function UnitPathMap({ unit, next, completedIds, hasProgress, starting, missionR
   const optionalOffsets = { above: { dx: -14, dy: -60 }, below: { dx: -95, dy: 126 } } as const;
   const optionals =
     count >= 7
-      ? unitOptionalPhases.map(o => ({
+      ? optionalPhasesForCourse(unit.courseId).map(o => ({
           ...o,
           t: (o.anchorPhase - 0.5) / (count - 1),
           ...optionalOffsets[o.side],
