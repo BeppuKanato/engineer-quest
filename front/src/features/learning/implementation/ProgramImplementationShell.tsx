@@ -124,6 +124,12 @@ export type ProgramImplementationConfig<TTest extends ProgramTestLike, TOutcome 
   }>;
   readonly HintContent: ComponentType<{ level: HintLevel; onInsert: (token: string) => void }>;
   readonly Console: ComponentType<{ result: TFreeResult | null; busy: boolean }>;
+  /**
+   * 任意フェーズ「実装の橋渡し（6.5）」を出すか（既定は出す）。false の単元では、途中の
+   * 「型を使う」ボタン・つまずいたときの案内・橋渡しのダイアログを出さない。最初に選ぶ
+   * 書き方（全部書く／骨格／穴埋め）は残る（2026-12-10、BFS・DFS で外した）。
+   */
+  readonly optionalBridge?: boolean;
 };
 
 /** 橋渡しカードのイラスト。実線の行＝もう書かれている、青い点線の空白＝自分で書く場所。 */
@@ -181,9 +187,10 @@ export function ProgramImplementationShell<TTest extends ProgramTestLike, TOutco
   useEffect(() => { onOptionalPhaseActive?.(bridgeOpen ? bridgeOptionalPhaseId : null); }, [bridgeOpen, onOptionalPhaseActive]);
   // プレイヤー上部の流れの要素から「実装の橋渡しを開く」要求が来たら、
   // 既存の橋渡しダイアログをそのまま開く（開閉の仕組みは一本のまま）。
+  const bridgeEnabled = config.optionalBridge !== false;
   useEffect(() => {
-    if (optionalPhaseOpenRequest?.phaseId === bridgeOptionalPhaseId) setBridgeOpen(true);
-  }, [optionalPhaseOpenRequest]);
+    if (bridgeEnabled && optionalPhaseOpenRequest?.phaseId === bridgeOptionalPhaseId) setBridgeOpen(true);
+  }, [bridgeEnabled, optionalPhaseOpenRequest]);
   const bridgeOptionalPhase = findOptionalPhase(bridgeOptionalPhaseId);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [celebrationDismissed, setCelebrationDismissed] = useState(false);
@@ -441,16 +448,16 @@ export function ProgramImplementationShell<TTest extends ProgramTestLike, TOutco
       </Box>}
       {started && complete && confettiReady && <ResultConfetti preset="final" />}
       {started && !complete && <Box sx={{ flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "flex-start", gap: 1, flexWrap: "wrap" }}>
-        <Typography component="p" sx={{ fontSize: 15 }}>書き方：<Box component="span" sx={{ fontWeight: 800 }}>{level === "full" ? content.freeForm.modeFree : `${content.freeForm.bridgeLabel}（${implementationInputLevelText.levels[level].label}）`}</Box></Typography>
+        <Typography component="p" sx={{ fontSize: 15 }}>書き方：<Box component="span" sx={{ fontWeight: 800 }}>{level === "full" ? content.freeForm.modeFree : bridgeEnabled ? `${content.freeForm.bridgeLabel}（${implementationInputLevelText.levels[level].label}）` : implementationInputLevelText.levels[level].label}</Box></Typography>
         {level === "full"
-          ? <Button size="small" onClick={() => { setBridgeOpen(true); }} sx={{ minHeight: 36, color: playerTokens.focus, fontWeight: 700 }}>{content.freeForm.bridgeButton}</Button>
+          ? bridgeEnabled && <Button size="small" onClick={() => { setBridgeOpen(true); }} sx={{ minHeight: 36, color: playerTokens.focus, fontWeight: 700 }}>{content.freeForm.bridgeButton}</Button>
           : <>
               <Button size="small" onClick={() => changeLevel("full")} sx={{ minHeight: 36, color: playerTokens.focus, fontWeight: 700 }}>{content.freeForm.bridgeBackButton}</Button>
-              <Button size="small" onClick={() => { setBridgeOpen(true); }} sx={{ minHeight: 36, color: playerTokens.focus, fontWeight: 700 }}>{content.freeForm.bridgeChangeButton}</Button>
+              {bridgeEnabled && <Button size="small" onClick={() => { setBridgeOpen(true); }} sx={{ minHeight: 36, color: playerTokens.focus, fontWeight: 700 }}>{content.freeForm.bridgeChangeButton}</Button>}
             </>}
       </Box>}
       {/* 支援のエスカレーション：テストに2回つまずいたら、橋渡し（型）を一度だけ提案する。 */}
-      {started && !complete && level === "full" && failedRuns >= 2 && !bannerDismissed && (
+      {bridgeEnabled && started && !complete && level === "full" && failedRuns >= 2 && !bannerDismissed && (
         <Box role="status" sx={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 1.5, border: "2px solid #2563eb", borderRadius: 2, bgcolor: "#fff", px: 2, py: 1 }}>
           <Typography component="p" sx={{ fontSize: 15, fontWeight: 700, flex: 1 }}>{content.freeForm.bannerText}</Typography>
           <Button variant="contained" size="small" onClick={() => { setBridgeOpen(true); }}
@@ -586,7 +593,7 @@ export function ProgramImplementationShell<TTest extends ProgramTestLike, TOutco
       </Box>}
     </Box>
     {/* 任意フェーズ6.5「実装の橋渡し」。型のコードはレベル別の下書きに残る。 */}
-    <Dialog open={bridgeOpen} onClose={() => setBridgeOpen(false)} maxWidth="md" fullWidth>
+    <Dialog open={bridgeEnabled && bridgeOpen} onClose={() => setBridgeOpen(false)} maxWidth="md" fullWidth>
       <DialogTitle sx={{ fontSize: 20, fontWeight: 900 }}>{content.freeForm.bridgeDialogTitle}</DialogTitle>
       <DialogContent>
         {bridgeOptionalPhase && <Box sx={{ mb: 2 }}><OptionalPhaseNote phase={bridgeOptionalPhase} /></Box>}

@@ -85,14 +85,15 @@ function StatTile({ label, value }: { label: string; value: string }) {
 }
 
 /** 単元完了時の最終リザルト。称号と締めの文はフェーズ7の完了表示と文言を揃える。 */
-export function UnitFinalResult({ phases, result, summaries, onReviewPhase, rewards, renderRewards, onShowFeedback, newAchievements, goalAchievement }: {
+export function UnitFinalResult({ phases, result, summaries, rewards, renderRewards, onShowFeedback, newAchievements, goalAchievement }: {
   phases: readonly UnitPhase[];
   result: { readonly title: string; readonly closing: string };
   rewards?: LearningRewards;
   renderRewards?: (rewards: LearningRewards) => ReactNode;
   newAchievements?: ReactNode;
   summaries: Readonly<Record<number, UnitPhaseSummary>>;
-  onReviewPhase: (index: number) => void;
+  /** 使っていない（段階ごとの復習ボタンは 2026-12-10 に外した）。呼び出し側の互換のため残す。 */
+  onReviewPhase?: (index: number) => void;
   /** フィードバック専用画面への入口（#369）。単元のフィードバックがある場合だけ渡される。 */
   onShowFeedback?: () => void;
   /** 大目標の達成の提示（#370）。単元完了と重なる達成を結果の一部として出す。紙吹雪はこの画面の既存の最大級が担い、追加では発火しない。 */
@@ -130,14 +131,14 @@ export function UnitFinalResult({ phases, result, summaries, onReviewPhase, rewa
     <Typography component="p" sx={{ fontWeight: 700, fontSize: 17 }}>{unitText.summaryHeading}</Typography>
     <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, width: "100%", maxWidth: 560 }}>
       {phases.map((phase, index) => {
+        // 段階ごとの「復習する」ボタンは置かない（2026-12-10 所有者指示：押して段階へ戻ったあと、
+        // リザルトとフィードバックへ戻れず迷うおそれがあるため）。復習は上のナビゲーションから行う。
         const line = summaryLine(summaries[index]);
         return <Box component="li" key={phase.id} sx={{ display: "flex", alignItems: "center", gap: 1, py: 0.75, borderBottom: `1px solid ${playerTokens.layers.layer1}` }}>
           <CheckCircleIcon aria-hidden sx={{ fontSize: 20, color: playerTokens.focus, flexShrink: 0 }} />
           <Typography component="p" sx={{ fontSize: 16 }}>
             {phase.phase}. {phase.formalName}{line ? ` ― ${line}` : ""}
           </Typography>
-          <Button size="small" onClick={() => onReviewPhase(index)}
-            sx={{ ml: "auto", minHeight: 36, color: playerTokens.control, whiteSpace: "nowrap" }}>復習する</Button>
         </Box>;
       })}
     </Box>
